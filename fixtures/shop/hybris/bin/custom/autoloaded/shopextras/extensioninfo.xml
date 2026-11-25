@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensioninfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="extensioninfo.xsd">
+	<extension name="shopextras" classprefix="Shopextras" abstractclassprefix="Generated" jaloLogicFree="true">
+		<requires-extension name="shopcore"/>
+		<coremodule generated="true" manager="com.example.shop.extras.jalo.ShopextrasManager" packageroot="com.example.shop.extras"/>
+	</extension>
+</extensioninfo>

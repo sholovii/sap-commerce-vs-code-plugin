@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<items>
+	<relations>
+		<relation code="CategoryProductRelation" localized="false">
+			<deployment table="Cat2ProdRel" typecode="143"/>
+			<sourceElement type="Category" qualifier="supercategories" cardinality="many"/>
+			<targetElement type="Product" qualifier="products" cardinality="many" collectiontype="list"/>
+		</relation>
+	</relations>
+
+	<itemtypes>
+		<itemtype code="Catalog" extends="GenericItem" jaloclass="de.hybris.platform.catalog.jalo.Catalog" autocreate="true" generate="true">
+			<deployment table="Catalogs" typecode="600"/>
+			<attributes>
+				<attribute qualifier="id" type="java.lang.String">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true" initial="true"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+		<itemtype code="CatalogVersion" extends="GenericItem" jaloclass="de.hybris.platform.catalog.jalo.CatalogVersion" autocreate="true" generate="true">
+			<deployment table="CatalogVersions" typecode="601"/>
+			<attributes>
+				<attribute qualifier="catalog" type="Catalog">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true" initial="true"/>
+				</attribute>
+				<attribute qualifier="version" type="java.lang.String">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true" initial="true"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+		<itemtype code="Category" extends="GenericItem" jaloclass="de.hybris.platform.category.jalo.Category" autocreate="true" generate="true">
+			<deployment table="Categories" typecode="142"/>
+			<attributes>
+				<attribute qualifier="code" type="java.lang.String">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true"/>
+				</attribute>
+				<attribute qualifier="catalogVersion" type="CatalogVersion">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+		<!-- Adds an attribute to a type declared in core. -->
+		<itemtype code="Product" autocreate="false" generate="false">
+			<attributes>
+				<attribute qualifier="catalogVersion" type="CatalogVersion">
+					<persistence type="property"/>
+					<modifiers optional="false" unique="true"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+	</itemtypes>
+</items>

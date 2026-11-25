@@ -15,8 +15,9 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/client",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:extension": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label fixture",
+    "test:extension": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label fixture --label fixture-custom-only",
     "test:smoke": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label smoke",
+    "smoke": "vitest run --config vitest.smoke.config.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:extension"
   },
   "devDependencies": {

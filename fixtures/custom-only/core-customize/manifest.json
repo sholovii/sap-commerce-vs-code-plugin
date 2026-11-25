@@ -1,0 +1,4 @@
+{
+  "commerceSuiteVersion": "2211",
+  "extensions": ["commercefacades", "shopcore"]
+}

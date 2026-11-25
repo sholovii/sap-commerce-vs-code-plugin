@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<alias name="defaultWarrantyFacade" alias="warrantyFacade"/>
+	<bean id="defaultWarrantyFacade" class="com.example.shop.facades.warranty.impl.DefaultWarrantyFacade">
+		<property name="warrantyService" ref="warrantyService"/>
+	</bean>
+
+	<bean id="shopWarrantyPopulator" class="com.example.shop.facades.populators.WarrantyPopulator">
+		<property name="warrantyService" ref="warrantyService"/>
+	</bean>
+
+	<bean parent="modifyPopulatorList">
+		<property name="list" ref="productConverter"/>
+		<property name="add" ref="shopWarrantyPopulator"/>
+	</bean>
+</beans>

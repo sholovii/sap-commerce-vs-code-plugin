@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<beans>
+	<bean class="de.hybris.platform.commercefacades.product.data.ProductData">
+		<property name="code" type="String"/>
+		<property name="name" type="String"/>
+		<property name="summary" type="String"/>
+	</bean>
+</beans>

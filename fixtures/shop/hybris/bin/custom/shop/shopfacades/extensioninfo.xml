@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensioninfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="extensioninfo.xsd">
+	<extension name="shopfacades" classprefix="Shopfacades" abstractclassprefix="Generated" jaloLogicFree="true">
+		<requires-extension name="shopcore"/>
+		<requires-extension name="commercefacades"/>
+		<coremodule generated="true" manager="com.example.shop.facades.jalo.ShopfacadesManager" packageroot="com.example.shop.facades"/>
+	</extension>
+</extensioninfo>

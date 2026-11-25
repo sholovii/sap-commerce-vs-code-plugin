@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<extensioninfo>
+	<extension name="unusedservices" classprefix="Unusedservices" abstractclassprefix="Generated">
+		<requires-extension name="commerceservices"/>
+		<coremodule generated="true" manager="de.hybris.platform.unusedservices.jalo.UnusedservicesManager" packageroot="de.hybris.platform.unusedservices"/>
+	</extension>
+</extensioninfo>

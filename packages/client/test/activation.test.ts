@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import path from 'node:path';
 import * as vscode from 'vscode';
 import type { HybrisExtensionApi } from '../src/extension';
 
@@ -19,10 +21,12 @@ suite('Activation', () => {
       api.layouts.every((l) => l.hybrisDir.startsWith(workspaceRoot)),
       'installations are inside the workspace',
     );
-    assert.ok(
-      api.layouts.some((l) => l.platformDir && l.localExtensionsFile),
-      'an installation with both the platform and localextensions.xml was found',
-    );
+    for (const layout of api.layouts) {
+      const hasPlatform = existsSync(path.join(layout.hybrisDir, 'bin', 'platform', 'project.properties'));
+      const hasConfig = existsSync(path.join(layout.hybrisDir, 'config', 'localextensions.xml'));
+      assert.equal(Boolean(layout.platformDir), hasPlatform, `platform detection for ${layout.hybrisDir}`);
+      assert.equal(Boolean(layout.localExtensionsFile), hasConfig, `localextensions.xml detection for ${layout.hybrisDir}`);
+    }
     assert.equal(api.statusBarText, '$(database) SAP Commerce');
 
     const info = await api.serverInfo();

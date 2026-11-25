@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<extensioninfo>
+	<extension name="commerceservices" classprefix="Commerceservices" abstractclassprefix="Generated">
+		<requires-extension name="catalog"/>
+		<coremodule generated="true" manager="de.hybris.platform.commerceservices.jalo.CommerceservicesManager" packageroot="de.hybris.platform.commerceservices"/>
+	</extension>
+</extensioninfo>

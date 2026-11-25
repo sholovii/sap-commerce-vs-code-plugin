@@ -1,6 +1,6 @@
 # VS Code extension for SAP Commerce: scope
 
-Status: agreed scope, not implemented yet. Last updated 2026-11-25.
+Status: agreed scope, implementation started (see plan.md). Last updated 2026-11-25.
 
 ## Goal
 
@@ -20,6 +20,9 @@ Three pillars:
 Guiding rule: everything except test running works from files on disk. No build,
 no running server, and no Java language server is required. That keeps the
 extension useful for quick code reviews.
+
+SAP's own code (the platform and every out-of-the-box extension) is read-only in the
+editor, so it can be browsed but not changed by accident.
 
 ## Out of scope
 
@@ -84,6 +87,20 @@ Commerce, with no buffer. Plan 20–30% extra overall.
 Jumps to Model and DTO classes need `ant all` or `ant build` to have run once, because
 those classes are generated into `bootstrap/gensrc`.
 
+### 1a. Read-only SAP code: 1–2 days
+
+| Feature | What's included | Days |
+|---|---|---|
+| Standard locations | The extension sets a default for VS Code's built-in `files.readonlyInclude` covering `hybris/bin/platform` and `hybris/bin/modules` (and the older `hybris/bin/ext-*` folders). Nothing is written to the project's settings. Editors show these files as read-only, they can't be saved, and the Explorer shows a lock | 0.5–1 |
+| Other locations and generated code | Out-of-the-box extensions that `localextensions.xml` loads from somewhere other than `bin/custom` are also opened read-only. So are `gensrc` folders in custom extensions, since every build overwrites them | 0.5–1 |
+
+- To change one file anyway, use VS Code's own **File: Set Active Editor Writeable in
+  Session** command. To turn the protection off for a folder, add it to
+  `files.readonlyExclude`.
+- VS Code replaces the default rather than merging when a project or user sets
+  `files.readonlyInclude` itself. The extension detects that and offers to add its
+  patterns to the workspace settings.
+
 ### 2. Language support and validation: 54–71 days
 
 | Feature | What's included | Days |
@@ -126,7 +143,7 @@ Speed on a project with hundreds of extensions, Windows paths, docs, local VSIX 
 
 | Release | Contents | Dev-days |
 |---|---|---|
-| 1. Navigation and tests | Foundation, navigation except the ImpEx parts, test spike plus one runner, ImpEx and FlexibleSearch highlighting | 50–70 |
+| 1. Navigation and tests | Foundation, navigation except the ImpEx parts, read-only SAP code, test spike plus one runner, ImpEx and FlexibleSearch highlighting | 51–72 |
 | 2. ImpEx and FlexibleSearch | Parsers, formatters, completion, validation, ImpEx go to definition and find usages, Polyglot Query, row to FlexibleSearch | 36–48 |
 | 3. Deeper checks and hardening | `items.xml` and `beans.xml` checks, Backoffice config, queries in Java strings, the second test runner if still wanted, final hardening | 31–45 |
 | **Everything** | | **about 120–160 (6–8 months for one person)** |

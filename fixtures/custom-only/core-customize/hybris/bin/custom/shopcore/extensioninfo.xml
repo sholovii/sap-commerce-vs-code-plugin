@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensioninfo>
+	<extension name="shopcore" classprefix="Shopcore" abstractclassprefix="Generated" jaloLogicFree="true">
+		<requires-extension name="commerceservices"/>
+		<coremodule generated="true" manager="com.example.shop.core.jalo.ShopcoreManager" packageroot="com.example.shop.core"/>
+	</extension>
+</extensioninfo>

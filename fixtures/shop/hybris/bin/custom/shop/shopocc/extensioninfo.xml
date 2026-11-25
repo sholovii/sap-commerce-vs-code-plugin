@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensioninfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="extensioninfo.xsd">
+	<extension name="shopocc" classprefix="Shopocc" abstractclassprefix="Generated" jaloLogicFree="true">
+		<requires-extension name="shopfacades"/>
+		<coremodule generated="true" manager="com.example.shop.occ.jalo.ShopoccManager" packageroot="com.example.shop.occ"/>
+		<webmodule jspcompile="false" webroot="/shopocc"/>
+	</extension>
+</extensioninfo>

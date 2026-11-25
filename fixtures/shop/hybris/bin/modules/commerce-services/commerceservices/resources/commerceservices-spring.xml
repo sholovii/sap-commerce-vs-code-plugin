@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<!-- Overridden by shopcore, which is loaded later. -->
+	<alias name="defaultCommercePriceService" alias="commercePriceService"/>
+	<bean id="defaultCommercePriceService" class="de.hybris.platform.commerceservices.price.impl.DefaultCommercePriceService">
+		<property name="modelService" ref="modelService"/>
+	</bean>
+
+	<bean id="modifyPopulatorList" class="de.hybris.platform.commerceservices.spring.config.ModifyPopulatorListBeanPostProcessor" abstract="true"/>
+</beans>

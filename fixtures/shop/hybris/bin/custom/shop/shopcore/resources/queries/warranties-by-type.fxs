@@ -1,0 +1,4 @@
+SELECT {w:code}, {w:name[en]}, {p:code}
+FROM {Warranty AS w JOIN Product AS p ON {w:product} = {p:pk}}
+WHERE {w:type} = ?type
+ORDER BY {w:code}

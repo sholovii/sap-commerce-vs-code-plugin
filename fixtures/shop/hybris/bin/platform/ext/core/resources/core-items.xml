@@ -1,0 +1,112 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<items>
+	<atomictypes>
+		<atomictype class="java.lang.Object" autocreate="true" generate="false"/>
+		<atomictype class="java.lang.Number" extends="java.lang.Object" autocreate="true" generate="false"/>
+		<atomictype class="java.lang.String" extends="java.lang.Object" autocreate="true" generate="false"/>
+		<atomictype class="java.lang.Boolean" extends="java.lang.Object" autocreate="true" generate="false"/>
+		<atomictype class="java.lang.Integer" extends="java.lang.Number" autocreate="true" generate="false"/>
+		<atomictype class="java.lang.Double" extends="java.lang.Number" autocreate="true" generate="false"/>
+		<atomictype class="java.util.Date" extends="java.lang.Object" autocreate="true" generate="false"/>
+	</atomictypes>
+
+	<maptypes>
+		<maptype code="localized:java.lang.String" argumenttype="Language" returntype="java.lang.String" autocreate="true" generate="false"/>
+	</maptypes>
+
+	<enumtypes>
+		<enumtype code="ArticleApprovalStatus" autocreate="true" generate="true" dynamic="false">
+			<value code="check"/>
+			<value code="approved"/>
+			<value code="unapproved"/>
+		</enumtype>
+	</enumtypes>
+
+	<itemtypes>
+		<itemtype code="Item" jaloclass="de.hybris.platform.jalo.Item" abstract="true" autocreate="true" generate="false">
+			<attributes>
+				<attribute qualifier="creationtime" type="java.util.Date">
+					<persistence type="property"/>
+					<modifiers write="false" initial="true"/>
+				</attribute>
+				<attribute qualifier="modifiedtime" type="java.util.Date">
+					<persistence type="property"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+		<itemtype code="ExtensibleItem" extends="Item" jaloclass="de.hybris.platform.jalo.ExtensibleItem" abstract="true" autocreate="true" generate="false"/>
+		<itemtype code="LocalizableItem" extends="ExtensibleItem" jaloclass="de.hybris.platform.jalo.c2l.LocalizableItem" abstract="true" autocreate="true" generate="false"/>
+		<itemtype code="GenericItem" extends="LocalizableItem" jaloclass="de.hybris.platform.jalo.GenericItem" abstract="true" autocreate="true" generate="false"/>
+
+		<typegroup name="Internationalization">
+			<itemtype code="Language" extends="GenericItem" jaloclass="de.hybris.platform.jalo.c2l.Language" autocreate="true" generate="true">
+				<deployment table="Languages" typecode="32"/>
+				<attributes>
+					<attribute qualifier="isocode" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
+
+		<typegroup name="Media">
+			<itemtype code="Media" extends="GenericItem" jaloclass="de.hybris.platform.jalo.media.Media" autocreate="true" generate="true">
+				<deployment table="Medias" typecode="30"/>
+				<attributes>
+					<attribute qualifier="code" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true"/>
+					</attribute>
+					<attribute qualifier="mime" type="java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
+
+		<typegroup name="Product">
+			<itemtype code="Product" extends="GenericItem" jaloclass="de.hybris.platform.jalo.product.Product" autocreate="true" generate="true">
+				<deployment table="Products" typecode="1"/>
+				<attributes>
+					<attribute qualifier="code" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+					<attribute qualifier="name" type="localized:java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="description" type="localized:java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="approvalStatus" type="ArticleApprovalStatus">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="picture" type="Media">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
+
+		<typegroup name="User">
+			<itemtype code="User" extends="GenericItem" jaloclass="de.hybris.platform.jalo.user.User" autocreate="true" generate="true">
+				<deployment table="Users" typecode="4"/>
+				<attributes>
+					<attribute qualifier="uid" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+			<itemtype code="Customer" extends="User" jaloclass="de.hybris.platform.jalo.user.Customer" autocreate="true" generate="true">
+				<attributes>
+					<attribute qualifier="customerID" type="java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
+	</itemtypes>
+</items>

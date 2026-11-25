@@ -1,0 +1,15 @@
+$productCatalog=shopProductCatalog
+$catalogVersion=catalogVersion(catalog(id[default=$productCatalog]),version[default='Staged'])[unique=true,default=$productCatalog:Staged]
+$supercategories=supercategories(code,$catalogVersion)
+
+#% impex.setLocale(Locale.ENGLISH);
+
+INSERT_UPDATE ShopProduct;code[unique=true];$catalogVersion;name[lang=en];$supercategories[mode=append];approvalStatus(code);refurbished
+;P-1000;;Coffee machine;kitchen;approved;false
+;P-1001;;Refurbished coffee machine;kitchen;refurbished;true
+
+$START_USERRIGHTS
+Type;UID;MemberOfGroups;Password;Target;read;change;create;remove;change_perm
+UserGroup;warrantymanagers;employeegroup;;;;;;;
+;;;;Warranty;+;+;+;-;-
+$END_USERRIGHTS

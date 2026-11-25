@@ -22,18 +22,21 @@ npm install
 | `npm run typecheck` | Type-check all packages |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest) |
-| `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/minimal` |
+| `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only` |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run check` | Everything above except the smoke test |
+| `npm run smoke` | Report of what's found in a real project: installations, extensions by area, file counts |
+| `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
-To try the extension, press F5 in VS Code and pick **Run extension (fixture)**. The
+To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which
+opens `fixtures/shop`. The
 status bar shows **SAP Commerce** once the language server is up; click it to see what
 the server found.
 
 ### Real project
 
-Smoke tests and the **Run extension (real project)** launch configuration use a real
-SAP Commerce project. Point `HYBRIS_SMOKE_PROJECT` at its folder (the one that contains
+`npm run smoke`, `npm run test:smoke` and the **Run extension (real project)** launch
+configuration use a real SAP Commerce project (`npm run smoke` falls back to
+`fixtures/shop` when none is set). Point `HYBRIS_SMOKE_PROJECT` at its folder (the one that contains
 `hybris/`):
 
 ```bash

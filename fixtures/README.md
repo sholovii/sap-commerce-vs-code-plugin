@@ -1,10 +1,52 @@
 # Test fixtures
 
-Synthetic SAP Commerce projects used by the tests. Everything here is written by us;
-never copy SAP files into this folder.
+Synthetic SAP Commerce projects used by the tests. Everything here is written by us.
+The files under `bin/platform` and `bin/modules` imitate the shape of SAP's files but
+are tiny stubs. Never copy SAP files, or code from real projects, into this folder.
 
-- `minimal/`: only the two marker files the extension looks for on activation
-  (`hybris/bin/platform/project.properties` and `hybris/config/localextensions.xml`).
+When a chunk needs a new case, add it here and list it below.
 
-Chunk 0.2 in [plan.md](../plan.md) adds a fuller project with extensions, `items.xml`,
-`beans.xml`, Spring XML, ImpEx and Java sources.
+## `shop/`
+
+A standard layout: `hybris/bin/{platform,modules,custom}` and `hybris/config`.
+
+| Area | Extensions |
+|---|---|
+| Platform (`bin/platform/ext`, always loaded) | `core`, `catalog` |
+| Modules (`bin/modules/commerce-services`) | `commerceservices`, `commercefacades`, `unusedservices` |
+| Custom (`bin/custom`) | `shopcore`, `shopfacades`, `shopocc`, `shopextras` |
+
+Cases it covers:
+
+- **`localextensions.xml` forms.** A path with `autoload="false"` (extensions found by
+  name), a path with `autoload="true"` (`custom/autoloaded`, which loads `shopextras`),
+  extensions listed by `name`, and one listed by `dir` (`shopocc`).
+- **Dependencies.** `commerceservices` isn't listed in `localextensions.xml`; it's loaded
+  because `shopcore` requires it. `unusedservices` is on disk but nothing loads it.
+- **Type system.** Item hierarchy `Item → ExtensibleItem → LocalizableItem → GenericItem`.
+  `Product` is declared in `core` and gets attributes from `catalog` (`catalogVersion`),
+  `commerceservices` (`summary`) and `shopcore` (`warrantyYears`). `Warranty` is declared
+  in `shopcore` and extended by `shopextras`. Also: atomic, collection and map types, a
+  localized attribute, an enum declared in `core` and extended in `shopcore`, a one-to-many
+  and a many-to-many relation, a subtype (`ShopProduct`), deployments and an index.
+- **Beans.** `ProductData` declared in `commercefacades` and extended in `shopfacades`;
+  a new bean (`WarrantyData`) and an enum (`WarrantyBadge`).
+- **Spring.** Aliases overridden by load order (`commercePriceService`: `commerceservices`
+  then `shopcore`), `parent` beans, `modifyPopulatorList`, `@Resource(name=…)` in Java,
+  and a web context (`shopocc/web/webroot/WEB-INF/web.xml`) that overrides
+  `warrantyFacade` only for the web. `shopoccWarrantyMapper` points to a class that
+  doesn't exist, on purpose.
+- **Generated code.** Model classes, an enum and DTOs in
+  `bin/platform/bootstrap/gensrc`, and generated constants in `shopcore/gensrc`.
+- **ImpEx.** Macros, `$config-` macros backed by `project.properties` and
+  `config/local.properties`, nested references, modifiers, quoted and multi-line values,
+  a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section.
+- **FlexibleSearch.** A `.fxs` file, and a query built from `WarrantyModel` constants
+  in `DefaultWarrantyService`.
+- **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
+
+## `custom-only/`
+
+A CCv2-style repository: `core-customize/hybris/config` and one custom extension, with
+no platform and no modules. `shopcore` extends `Product` and `GenericItem`, which aren't
+on disk, and `localextensions.xml` lists `commercefacades`, which isn't either.

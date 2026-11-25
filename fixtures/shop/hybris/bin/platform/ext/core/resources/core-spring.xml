@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<alias name="defaultModelService" alias="modelService"/>
+	<bean id="defaultModelService" class="de.hybris.platform.servicelayer.model.impl.DefaultModelService"/>
+
+	<alias name="defaultFlexibleSearchService" alias="flexibleSearchService"/>
+	<bean id="defaultFlexibleSearchService" class="de.hybris.platform.servicelayer.search.impl.DefaultFlexibleSearchService"/>
+
+	<bean id="abstractPopulatingConverter" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter" abstract="true"/>
+</beans>

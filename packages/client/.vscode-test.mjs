@@ -1,5 +1,5 @@
 // Profiles for `vscode-test`. Run them through the root scripts:
-//   npm run test:extension   the synthetic fixture project
+//   npm run test:extension   the synthetic fixture projects
 //   npm run test:smoke       a real project from HYBRIS_SMOKE_PROJECT
 import { defineConfig } from '@vscode/test-cli';
 import { fileURLToPath } from 'node:url';
@@ -15,7 +15,10 @@ const common = {
   mocha: { ui: 'tdd', timeout: 120_000 },
 };
 
-const profiles = [{ ...common, label: 'fixture', workspaceFolder: here('../../fixtures/minimal') }];
+const profiles = [
+  { ...common, label: 'fixture', workspaceFolder: here('../../fixtures/shop') },
+  { ...common, label: 'fixture-custom-only', workspaceFolder: here('../../fixtures/custom-only') },
+];
 
 const smokeProject = process.env.HYBRIS_SMOKE_PROJECT;
 if (smokeProject) {

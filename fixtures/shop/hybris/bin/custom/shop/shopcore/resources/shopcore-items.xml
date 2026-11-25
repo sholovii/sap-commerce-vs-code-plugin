@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="items.xsd">
+
+	<collectiontypes>
+		<collectiontype code="WarrantyCodeList" elementtype="java.lang.String" autocreate="true" generate="false" type="list"/>
+	</collectiontypes>
+
+	<maptypes>
+		<maptype code="WarrantyTermsMap" argumenttype="Language" returntype="java.lang.String" autocreate="true" generate="false"/>
+	</maptypes>
+
+	<enumtypes>
+		<enumtype code="WarrantyType" autocreate="true" generate="true" dynamic="false">
+			<value code="STANDARD"/>
+			<value code="EXTENDED"/>
+		</enumtype>
+		<!-- Adds a value to an enum declared in core. -->
+		<enumtype code="ArticleApprovalStatus" autocreate="false" generate="false">
+			<value code="refurbished"/>
+		</enumtype>
+	</enumtypes>
+
+	<relations>
+		<relation code="Product2WarrantyRelation" localized="false">
+			<sourceElement type="Product" qualifier="product" cardinality="one"/>
+			<targetElement type="Warranty" qualifier="warranties" cardinality="many" collectiontype="set"/>
+		</relation>
+	</relations>
+
+	<itemtypes>
+		<typegroup name="Warranty">
+			<itemtype code="Warranty" extends="GenericItem" jaloclass="com.example.shop.core.jalo.Warranty" autocreate="true" generate="true">
+				<deployment table="Warranties" typecode="25001"/>
+				<attributes>
+					<attribute qualifier="code" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+					<attribute qualifier="name" type="localized:java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="type" type="WarrantyType">
+						<persistence type="property"/>
+						<defaultvalue>em().getEnumerationValue("WarrantyType", "STANDARD")</defaultvalue>
+					</attribute>
+					<attribute qualifier="years" type="java.lang.Integer">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="aliases" type="WarrantyCodeList">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="terms" type="WarrantyTermsMap">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+				<indexes>
+					<index name="warrantyCodeIdx" unique="true">
+						<key attribute="code"/>
+					</index>
+				</indexes>
+			</itemtype>
+		</typegroup>
+
+		<typegroup name="Product">
+			<!-- Adds an attribute to a type declared in core. -->
+			<itemtype code="Product" autocreate="false" generate="false">
+				<attributes>
+					<attribute qualifier="warrantyYears" type="java.lang.Integer">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+			<itemtype code="ShopProduct" extends="Product" jaloclass="com.example.shop.core.jalo.ShopProduct" autocreate="true" generate="true">
+				<attributes>
+					<attribute qualifier="refurbished" type="java.lang.Boolean">
+						<persistence type="property"/>
+						<modifiers optional="false"/>
+						<defaultvalue>Boolean.FALSE</defaultvalue>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
+	</itemtypes>
+</items>

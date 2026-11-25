@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<items xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="items.xsd">
+	<itemtypes>
+		<!-- Adds an attribute to a type declared in another custom extension. -->
+		<itemtype code="Warranty" autocreate="false" generate="false">
+			<attributes>
+				<attribute qualifier="extendedCoverage" type="java.lang.Boolean">
+					<persistence type="property"/>
+				</attribute>
+			</attributes>
+		</itemtype>
+	</itemtypes>
+</items>

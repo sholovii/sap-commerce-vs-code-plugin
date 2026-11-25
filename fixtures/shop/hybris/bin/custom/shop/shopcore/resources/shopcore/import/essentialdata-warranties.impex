@@ -1,0 +1,17 @@
+# Warranties shipped with every installation.
+$productCatalog=shopProductCatalog
+$catalogVersion=catalogVersion(catalog(id[default=$productCatalog]),version[default='Staged'])[unique=true,default=$productCatalog:Staged]
+$lang=$config-shop.default.language
+$defaultYears=$config-shop.warranty.default.years
+
+INSERT_UPDATE Warranty;code[unique=true];name[lang=$lang];type(code);years[default=$defaultYears];product(code,$catalogVersion)
+;basic;Basic warranty;STANDARD;;P-1000
+;extended;"Extended warranty; covers accidents";EXTENDED;5;P-1000
+;long-text;"A value that continues \
+on the next line";STANDARD;3;P-1001
+
+UPDATE Product;code[unique=true];$catalogVersion;warrantyYears
+;P-1000;;2
+
+REMOVE Warranty;code[unique=true]
+;obsolete

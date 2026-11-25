@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hybrisconfig>
+	<extensions>
+		<path dir="${HYBRIS_BIN_DIR}" autoload="false"/>
+		<!-- Not on disk: the platform and modules aren't part of this repository. -->
+		<extension name="commercefacades"/>
+		<extension name="shopcore"/>
+	</extensions>
+</hybrisconfig>

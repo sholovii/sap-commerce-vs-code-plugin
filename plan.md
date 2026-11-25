@@ -58,10 +58,10 @@ docs/        spike results and decisions
 |---|---|---|---|---|
 | **0** | **Groundwork** | **8–11** | | |
 | 0.1 | Repo skeleton | 2–3 | – | done |
-| 0.2 | Fixture project and smoke script | 1 | 0.1 | todo |
+| 0.2 | Fixture project and smoke script | 1 | 0.1 | done |
 | 0.3 | Project discovery | 3–4 | 0.2 | todo |
 | 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
-| **1** | **Type system navigation** (checkpoint v0.1) | **17–23** | | |
+| **1** | **Type system navigation** (checkpoint v0.1) | **18–25** | | |
 | 1.1 | XML layer and type index | 4–5 | 0.3 | todo |
 | 1.2 | Incremental updates and disk cache | 2–3 | 1.1 | todo |
 | 1.3 | Schema hookup with Red Hat XML | 1 | 0.1 | todo |
@@ -70,6 +70,7 @@ docs/        spike results and decisions
 | 1.6 | Extensions tree view | 2–3 | 0.3 | todo |
 | 1.7 | `localextensions.xml` and `extensioninfo.xml` support | 2–3 | 0.3 | todo |
 | 1.8 | ImpEx and FlexibleSearch highlighting and snippets | 2–3 | 0.1 | todo |
+| 1.9 | Read-only SAP code | 1–2 | 0.3 | todo |
 | **2** | **Generated code and Spring** (checkpoint v0.2) | **17–23** | | |
 | 2.1 | Java file finder | 1 | 0.3 | todo |
 | 2.2 | `items.xml` ↔ Model class | 3–4 | 1.1, 2.1 | todo |
@@ -119,7 +120,7 @@ is chunk 6.8.
 ### What can run in parallel
 
 - 0.4 (spike) runs alongside 0.3.
-- 1.3, 1.6, 1.7 and 1.8 don't depend on each other.
+- 1.3, 1.6, 1.7, 1.8 and the first part of 1.9 don't depend on each other.
 - The parsers in 4.1–4.2 and 5.1 need only the skeleton. They can be built alongside
   phases 1–3 by a second person.
 - 6.1, 6.6 and 3.3 only need the foundation and can be picked up whenever there's a gap.
@@ -154,12 +155,24 @@ is chunk 6.8.
   variable.
 - Done when the fixture is committed and the smoke script prints the extension count
   for a real project.
+- Outcome: `fixtures/shop` (9 extensions across platform, modules and custom, laid out
+  like the reference project) and `fixtures/custom-only` (CCv2-style, no platform),
+  replacing `fixtures/minimal`. [fixtures/README.md](fixtures/README.md) lists the cases
+  each one covers. `npm run smoke` prints a report for `HYBRIS_SMOKE_PROJECT`, or for
+  the shop fixture with exact expected counts when it's unset. On the reference project
+  it finds 622 extensions (21 platform, 577 modules, 24 custom) in about 1.2 s. The
+  extension tests now run on both fixtures.
 
 **0.3 Project discovery** (3–4 days). Needs: 0.2.
 - Parse `localextensions.xml`: `extension name`, `dir`, `path dir autoload`,
   `${HYBRIS_BIN_DIR}`.
 - Find each `extensioninfo.xml`, build the `requires-extension` graph and load order,
   always include platform extensions, warn about missing ones.
+- Every extension in `bin/platform/ext` is loaded automatically (the platform's own
+  `extensions.xml` says so), and an extension that a loaded one requires is loaded even
+  if `localextensions.xml` doesn't list it. Both cases are in `fixtures/shop`.
+- Replace the file counting in `packages/core/smoke/project.smoke.ts` with the
+  discovery result.
 - Done when `core` returns the extension list and load order for the fixture and a
   real project, with unit tests for each `localextensions.xml` form.
 
@@ -221,6 +234,22 @@ is chunk 6.8.
 **1.8 ImpEx and FlexibleSearch highlighting and snippets** (2–3 days). Needs: 0.1.
 - TextMate grammars and snippets for `.impex` and `.fxs` files.
 - Done when a sample of real ImpEx files highlights correctly.
+
+**1.9 Read-only SAP code** (1–2 days). Needs: 0.3 (the first part needs only 0.1).
+- Contribute a `configurationDefaults` entry for VS Code's `files.readonlyInclude`
+  (a resource-scoped setting, so extensions may set its default) with
+  `**/hybris/bin/platform/**`, `**/hybris/bin/modules/**` and `**/hybris/bin/ext-*/**`.
+- On activation, check whether the user or project set `files.readonlyInclude`
+  themselves, which replaces the default. If so, offer to add the patterns to the
+  workspace settings. Never write settings without that click.
+- Using the extension list from 0.3, open out-of-the-box extensions that live outside
+  `bin/custom` and `bin/platform`/`bin/modules` as read-only too, plus `gensrc` folders
+  of custom extensions. Do this per editor with VS Code's
+  `workbench.action.files.setActiveEditorReadonlyInSession` command, behind a
+  `hybris.readonly.extraLocations` setting.
+- Done when platform and module files on the fixture and the reference project open
+  read-only with a lock in the Explorer, custom extensions stay editable, and
+  **File: Set Active Editor Writeable in Session** still unlocks a single file.
 
 **Checkpoint v0.1**: install the VSIX and use it on a real project.
 

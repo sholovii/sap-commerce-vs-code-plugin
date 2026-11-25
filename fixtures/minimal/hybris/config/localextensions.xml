@@ -1,8 +1,0 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!-- Synthetic stub written for vscode-hybris tests. Not an SAP file. -->
-<hybrisconfig>
-	<extensions>
-		<path dir="${HYBRIS_BIN_DIR}" autoload="false"/>
-		<extension name="shopcore"/>
-	</extensions>
-</hybrisconfig>

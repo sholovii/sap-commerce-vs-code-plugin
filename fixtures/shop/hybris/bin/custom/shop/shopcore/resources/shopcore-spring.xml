@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<alias name="defaultWarrantyService" alias="warrantyService"/>
+	<bean id="defaultWarrantyService" class="com.example.shop.core.warranty.impl.DefaultWarrantyService"/>
+
+	<!-- Wins over commerceservices' alias because shopcore is loaded later. -->
+	<alias name="shopCommercePriceService" alias="commercePriceService"/>
+	<bean id="shopCommercePriceService" class="com.example.shop.core.price.impl.ShopCommercePriceService" parent="defaultCommercePriceService">
+		<property name="warrantyService" ref="warrantyService"/>
+	</bean>
+</beans>

@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<hybrisconfig>
+	<extensions>
+		<!-- Every extension in ${HYBRIS_BIN_DIR}/platform/ext is loaded automatically. -->
+		<path dir="${HYBRIS_BIN_DIR}"/>
+	</extensions>
+</hybrisconfig>

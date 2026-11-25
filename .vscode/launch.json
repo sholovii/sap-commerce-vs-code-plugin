@@ -7,7 +7,7 @@
       "request": "launch",
       "args": [
         "--extensionDevelopmentPath=${workspaceFolder}/packages/client",
-        "${workspaceFolder}/fixtures/minimal"
+        "${workspaceFolder}/fixtures/shop"
       ],
       "outFiles": ["${workspaceFolder}/packages/client/dist/**/*.js"],
       "preLaunchTask": "build"

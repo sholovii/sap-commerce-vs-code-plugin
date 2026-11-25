@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<hybrisconfig xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="resources/schemas/extensions.xsd">
+	<extensions>
+		<!-- Extensions below this path are found by name; nothing is loaded automatically. -->
+		<path dir="${HYBRIS_BIN_DIR}" autoload="false"/>
+		<!-- Every extension below this path is loaded. -->
+		<path dir="${HYBRIS_BIN_DIR}/custom/autoloaded" autoload="true"/>
+
+		<extension name="commercefacades"/>
+		<extension name="shopcore" />
+		<extension name="shopfacades"/>
+		<!-- Loaded by folder instead of by name. -->
+		<extension dir="${HYBRIS_BIN_DIR}/custom/shop/shopocc"/>
+	</extensions>
+</hybrisconfig>

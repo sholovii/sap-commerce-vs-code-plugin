@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="beans.xsd">
+
+	<bean class="com.example.shop.facades.data.WarrantyData">
+		<description>A warranty as shown in the storefront.</description>
+		<property name="code" type="String"/>
+		<property name="name" type="String"/>
+		<property name="type" type="com.example.shop.core.enums.WarrantyType"/>
+		<property name="years" type="int"/>
+	</bean>
+
+	<!-- Adds a property to a bean declared in commercefacades. -->
+	<bean class="de.hybris.platform.commercefacades.product.data.ProductData">
+		<property name="warranties" type="java.util.List&lt;com.example.shop.facades.data.WarrantyData>"/>
+	</bean>
+
+	<enum class="com.example.shop.facades.data.WarrantyBadge">
+		<value>NONE</value>
+		<value>GOLD</value>
+	</enum>
+</beans>

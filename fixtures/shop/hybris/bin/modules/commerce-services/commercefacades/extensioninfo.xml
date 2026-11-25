@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<extensioninfo>
+	<extension name="commercefacades" classprefix="Commercefacades" abstractclassprefix="Generated">
+		<requires-extension name="commerceservices"/>
+		<coremodule generated="true" manager="de.hybris.platform.commercefacades.jalo.CommercefacadesManager" packageroot="de.hybris.platform.commercefacades"/>
+	</extension>
+</extensioninfo>
