@@ -24,6 +24,11 @@ import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 export type QueryLanguage = 'flexibleSearch' | 'polyglot';
 
+/** Turns a span of the query text into a place in a document: the query file, or the Java file holding it. */
+export type SpanPlacer = (span: { start: number; end: number }) => Location;
+
+export const placeIn = (doc: FxsDocument, uri: string): SpanPlacer => (span) => ({ uri, range: doc.lines.range(span) });
+
 const SEVERITY: Record<FxsProblem['severity'], DiagnosticSeverity> = {
   error: DiagnosticSeverity.Error,
   warning: DiagnosticSeverity.Warning,
@@ -57,7 +62,7 @@ export function fxsDiagnostics(project: ProjectState, doc: FxsDocument, fileLang
   }));
 }
 
-export function fxsDefinition(project: ProjectState, doc: FxsDocument, target: FxsTarget, uri: string): Location[] {
+export function fxsDefinition(project: ProjectState, target: FxsTarget, place: SpanPlacer): Location[] {
   const types = project.types;
   switch (target.kind) {
     case 'type': {
@@ -67,7 +72,7 @@ export function fxsDefinition(project: ProjectState, doc: FxsDocument, target: F
     }
     case 'alias': {
       const alias = target.ref.alias;
-      return alias ? [{ uri, range: doc.lines.range(alias.span) }] : [];
+      return alias ? [place(alias.span)] : [];
     }
     case 'attribute':
       return attributeLocations(types, target).map(toLocation);
@@ -89,9 +94,9 @@ function attributeLocations(types: TypeIndex, target: Extract<FxsTarget, { kind:
   return [];
 }
 
-export function fxsReferences(project: ProjectState, doc: FxsDocument, target: FxsTarget, uri: string, includeDeclaration: boolean): Location[] {
+export function fxsReferences(project: ProjectState, doc: FxsDocument, target: FxsTarget, place: SpanPlacer, includeDeclaration: boolean): Location[] {
   const types = project.types;
-  const here = (span: { start: number; end: number }): Location => ({ uri, range: doc.lines.range(span) });
+  const here = place;
   switch (target.kind) {
     case 'type': {
       const info = types.get(target.ref.code);
@@ -146,9 +151,8 @@ export function fxsHover(project: ProjectState, target: FxsTarget): Hover | unde
 
 const SUGGEST_AGAIN = { title: 'Suggest', command: 'editor.action.triggerSuggest' };
 
-export function fxsCompletions(project: ProjectState, doc: FxsDocument, completion: FxsCompletion): CompletionItem[] {
+export function fxsCompletions(project: ProjectState, doc: FxsDocument, completion: FxsCompletion, range = doc.lines.range(completion.span)): CompletionItem[] {
   const types = project.types;
-  const range = doc.lines.range(completion.span);
   switch (completion.kind) {
     case 'type':
       return typeCompletionItems(types, range);

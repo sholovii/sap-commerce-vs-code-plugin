@@ -38,7 +38,7 @@ import {
   extensionHover,
   extensionTargetAt,
 } from './features/extensionConfig';
-import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences } from './features/flexibleSearch';
+import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences, placeIn } from './features/flexibleSearch';
 import {
   impexCompletions,
   impexDefinition,
@@ -50,6 +50,15 @@ import {
 } from './features/impex';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
 import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
+import {
+  JavaQueryCache,
+  javaQueryCompletions,
+  javaQueryDefinition,
+  javaQueryDiagnostics,
+  javaQueryHover,
+  javaQueryReferences,
+  type JavaQueryHere,
+} from './features/javaQueries';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { toUri } from './lsp';
@@ -148,8 +157,10 @@ connection.onDefinition(async ({ textDocument, position }) => {
       const target = springTargetAt(at.text, at.offset, at.project.java);
       return target ? springDefinition(at.project, target, at.file, at.range(target)) : null;
     }
-    case 'java':
-      return javaDefinition(at.project, at.file, at.text, position);
+    case 'java': {
+      const inQuery = javaQueryDefinition(javaHere(at));
+      return inQuery?.length ? inQuery : javaDefinition(at.project, at.file, at.text, position);
+    }
     case 'impex': {
       const doc = impexDocument(at.uri, at.text);
       const target = impexTargetAt(doc, at.project.types, at.offset);
@@ -159,7 +170,7 @@ connection.onDefinition(async ({ textDocument, position }) => {
     case 'polyglot': {
       const doc = fxsDocument(at.uri, at.text);
       const target = fxsTargetAt(doc, at.project.types, at.offset);
-      return target ? fxsDefinition(at.project, doc, target, at.uri) : null;
+      return target ? fxsDefinition(at.project, target, placeIn(doc, at.uri)) : null;
     }
     case 'localextensions':
     case 'extensioninfo': {
@@ -191,12 +202,13 @@ connection.onReferences(async ({ textDocument, position, context }) => {
   if (at.kind === 'flexibleSearch' || at.kind === 'polyglot') {
     const doc = fxsDocument(at.uri, at.text);
     const target = fxsTargetAt(doc, at.project.types, at.offset);
-    return target ? fxsReferences(at.project, doc, target, at.uri, context.includeDeclaration) : null;
+    return target ? fxsReferences(at.project, doc, target, placeIn(doc, at.uri), context.includeDeclaration) : null;
   }
   if (at.kind === 'beans') {
     const target = beansTargetAt(at.text, at.offset);
     return target ? beansReferences(at.project.beans, target, context.includeDeclaration) : null;
   }
+  if (at.kind === 'java') return javaQueryReferences(javaHere(at), context.includeDeclaration) ?? null;
   if (at.kind === 'spring') {
     const target = springTargetAt(at.text, at.offset, at.project.java);
     return target ? springReferences(at.project.spring, target, context.includeDeclaration) : null;
@@ -224,7 +236,7 @@ connection.onHover(async ({ textDocument, position }) => {
       return hover && target ? { ...hover, range: at.range(target) } : null;
     }
     case 'java':
-      return javaHover(at.project, at.file, at.text, position) ?? null;
+      return javaQueryHover(javaHere(at)) ?? javaHover(at.project, at.file, at.text, position) ?? null;
     case 'impex': {
       const doc = impexDocument(at.uri, at.text);
       const target = impexTargetAt(doc, at.project.types, at.offset);
@@ -268,6 +280,8 @@ connection.onCompletion(async ({ textDocument, position }) => {
     const completion = fxsCompletionAt(doc, at.project.types, at.offset);
     return completion ? fxsCompletions(at.project, doc, completion) : null;
   }
+  // In a Java string that holds a query, or is starting to.
+  if (at.kind === 'java') return javaQueryCompletions(javaHere(at, true), { start: position, end: position }) ?? null;
   return null;
 });
 
@@ -343,15 +357,16 @@ const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
 documents.onDidChangeContent(({ document }) => {
   scheduleUpdate(document.uri, 300);
-  if (scriptKind(document)) scheduleScriptValidation(document.uri, 300);
+  if (isValidated(document)) scheduleScriptValidation(document.uri, 300);
 });
 documents.onDidClose(({ document }) => {
   scheduleUpdate(document.uri, 0);
-  if (scriptKind(document)) {
+  if (isValidated(document)) {
     clearTimeout(pendingValidations.get(document.uri));
     pendingValidations.delete(document.uri);
     impexDocuments.delete(document.uri);
     fxsDocuments.delete(document.uri);
+    javaQueries.forget(document.uri);
     void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
   }
 });
@@ -410,6 +425,17 @@ function scriptKind(document: TextDocument): ScriptKind | undefined {
   return undefined;
 }
 
+/** Documents whose problems we publish while they're open: ours, and Java for the queries in it. */
+function isValidated(document: TextDocument): boolean {
+  return Boolean(scriptKind(document)) || document.languageId === 'java' || document.uri.endsWith('.java');
+}
+
+const javaQueries = new JavaQueryCache();
+
+function javaHere(at: { project: ProjectState; uri: string; text: string; offset: number }, partial = false): JavaQueryHere {
+  return { project: at.project, uri: at.uri, text: at.text, offset: at.offset, queries: javaQueries.queries(at.uri, at.text, at.project.types, partial) };
+}
+
 function fxsDocument(uri: string, text: string): FxsDocument {
   const cached = fxsDocuments.get(uri);
   if (cached?.text === text) return cached.doc;
@@ -443,11 +469,13 @@ async function validateScript(uri: string): Promise<void> {
   if (at?.kind === 'impex') void connection.sendDiagnostics({ uri, diagnostics: impexDiagnostics(at.project, impexDocument(uri, at.text)) });
   else if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') {
     void connection.sendDiagnostics({ uri, diagnostics: fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind) });
+  } else if (at?.kind === 'java') {
+    void connection.sendDiagnostics({ uri, diagnostics: javaQueryDiagnostics(at.project, javaQueries.queries(uri, at.text, at.project.types), at.text) });
   }
 }
 
 function validateOpenScripts(): void {
-  for (const document of documents.all()) if (scriptKind(document)) scheduleScriptValidation(document.uri, 0);
+  for (const document of documents.all()) if (isValidated(document)) scheduleScriptValidation(document.uri, 0);
 }
 
 documents.listen(connection);

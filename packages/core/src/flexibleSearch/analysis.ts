@@ -3,6 +3,7 @@
 import { isFullyKnown, isLocalized } from '../impex/analysis';
 import type { Span } from '../impex/parser';
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeIndex';
+import { onLiteral, onUnknown, type JavaQuery } from './javaQueries';
 import { allQueries, type FxsColumn, type FxsDocument, type FxsName, type FxsQuery, type FxsToken, type FxsTypeRef } from './parser';
 
 /** Attributes every relation has, whether or not the `Link` type is indexed. */
@@ -86,15 +87,21 @@ export interface FxsValidationContext {
   languages?: ReadonlySet<string>;
   /** The file's language: a .pgq file holds Polyglot queries only. Any by default. */
   fileLanguage?: 'flexibleSearch' | 'polyglot';
+  /**
+   * Parts of the query aren't known (a query built in Java from variables): skip what they
+   * may explain, syntax errors, unknown aliases and attributes without an alias.
+   */
+  incomplete?: boolean;
 }
 
 /** What Polyglot Query understands besides braces and parameters. */
-const POLYGLOT_WORDS = new Set(['get', 'where', 'and', 'or', 'not', 'is', 'null', 'order', 'by', 'asc', 'desc']);
+// SAP's own code uses IN (?values) and LIMIT n.
+const POLYGLOT_WORDS = new Set(['get', 'where', 'and', 'or', 'not', 'is', 'null', 'order', 'by', 'asc', 'desc', 'in', 'limit']);
 const POLYGLOT_PUNCTUATION = new Set(['=', '<>', '!=', '<', '>', '<=', '>=', '(', ')', ',']);
 
 export function validateFlexibleSearch(doc: FxsDocument, context: FxsValidationContext): FxsProblem[] {
   const { types } = context;
-  const problems: FxsProblem[] = doc.errors.map((e) => ({ severity: 'error', code: 'syntax', message: e.message, span: e.span }));
+  const problems: FxsProblem[] = context.incomplete ? [] : doc.errors.map((e) => ({ severity: 'error', code: 'syntax', message: e.message, span: e.span }));
   const unknownSeverity = context.platformInstalled ? 'error' : 'info';
   const separators: { char: string; span: Span }[] = [];
 
@@ -160,6 +167,8 @@ function checkPolyglot(problems: FxsProblem[], doc: FxsDocument, query: FxsQuery
     if (token.kind === 'param') continue;
     if (token.kind === 'word' && POLYGLOT_WORDS.has(lower(token.text))) continue;
     if (token.kind === 'punct' && POLYGLOT_PUNCTUATION.has(token.text)) continue;
+    const previous = doc.tokens[doc.tokens.indexOf(token) - 1];
+    if (token.kind === 'number' && previous?.kind === 'word' && lower(previous.text) === 'limit') continue;
     unsupported(token, token.kind === 'string' || token.kind === 'number' ? 'literal values; use a parameter' : `"${token.text}"`);
   }
 }
@@ -172,12 +181,14 @@ function checkColumn(problems: FxsProblem[], resolved: ResolvedColumn, context: 
   while (root.parent) root = root.parent;
   if (!root.types.length) return;
   if (column.alias && !resolved.typeRef) {
+    if (context.incomplete) return;
     problems.push({ severity: 'error', code: 'unknown-alias', message: `No type in FROM has the alias "${column.alias.name}"`, span: column.alias.span });
     return;
   }
   const attribute = column.attribute;
   if (!attribute || !resolved.type) return;
   if (!resolved.attribute && !resolved.relationColumn) {
+    if (context.incomplete && !column.alias) return;
     // Without an alias, every type of the query must be known to be sure.
     const candidates = column.alias ? [resolved.type] : column.query.types.map((t) => context.types.get(t.code));
     if (candidates.every((t) => t && isFullyKnown(context.types, t))) {
@@ -320,3 +331,13 @@ export const FXS_KEYWORD_COMPLETIONS = [
   'LEFT JOIN', 'ON', 'GROUP BY', 'HAVING', 'ORDER BY', 'ASC', 'DESC', 'UNION', 'UNION ALL', 'COUNT', 'CASE', 'WHEN', 'THEN', 'ELSE', 'END',
 ];
 export const POLYGLOT_KEYWORD_COMPLETIONS = ['GET', 'WHERE', 'AND', 'OR', 'IS NULL', 'IS NOT NULL', 'ORDER BY', 'ASC', 'DESC'];
+
+/**
+ * Problems of a query found in Java: only those on its literal text (a constant's own problems
+ * are reported where it's declared), and none on the parts that aren't known.
+ */
+export function validateJavaQuery(query: JavaQuery, context: FxsValidationContext): FxsProblem[] {
+  return validateFlexibleSearch(query.doc, { ...context, incomplete: query.incomplete || context.incomplete === true }).filter(
+    (p) => onLiteral(query, p.span) && !onUnknown(query, p.span),
+  );
+}

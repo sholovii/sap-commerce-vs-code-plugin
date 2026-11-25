@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { toUri } from '../lsp';
 import { Workspace } from '../workspace';
-import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences, projectLanguages } from './flexibleSearch';
+import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences, placeIn, projectLanguages } from './flexibleSearch';
 
 const shop = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
 const hybris = path.join(shop, 'hybris');
@@ -41,22 +41,22 @@ describe('FlexibleSearch in the server', () => {
 
   it('goes to types, aliases and attributes', () => {
     const type = open(fxs, 'Warranty AS');
-    expect(fxsDefinition(project!, type.doc, type.target!, type.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-items.xml:32:20']);
+    expect(fxsDefinition(project!, type.target!, placeIn(type.doc, type.uri)).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-items.xml:32:20']);
     const alias = open(fxs, 'w:code');
-    expect(fxsDefinition(project!, alias.doc, alias.target!, alias.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/queries/warranties-by-type.fxs:2:19']);
+    expect(fxsDefinition(project!, alias.target!, placeIn(alias.doc, alias.uri)).map(where)).toEqual(['bin/custom/shop/shopcore/resources/queries/warranties-by-type.fxs:2:19']);
     const attribute = open(fxs, 'type}');
-    expect(fxsDefinition(project!, attribute.doc, attribute.target!, attribute.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-items.xml:42:28']);
+    expect(fxsDefinition(project!, attribute.target!, placeIn(attribute.doc, attribute.uri)).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-items.xml:42:28']);
     const inherited = open(fxs, 'pk}');
-    expect(fxsDefinition(project!, inherited.doc, inherited.target!, inherited.uri).map(where)).toEqual(['bin/platform/ext/core/resources/core-items.xml:37:27']);
+    expect(fxsDefinition(project!, inherited.target!, placeIn(inherited.doc, inherited.uri)).map(where)).toEqual(['bin/platform/ext/core/resources/core-items.xml:37:27']);
   });
 
   it('finds the usages of an alias and of an attribute, ImpEx files included', () => {
     const alias = open(fxs, 'AS w');
     const aliasTarget = fxsTargetAt(alias.doc, project!.types, alias.doc.text.indexOf('AS w') + 3)!;
-    expect(fxsReferences(project!, alias.doc, aliasTarget, alias.uri, true).length).toBe(6);
+    expect(fxsReferences(project!, alias.doc, aliasTarget, placeIn(alias.doc, alias.uri), true).length).toBe(6);
     const code = open(fxs, 'p:code');
     const codeTarget = fxsTargetAt(code.doc, project!.types, code.doc.text.indexOf('p:code') + 3)!;
-    expect(fxsReferences(project!, code.doc, codeTarget, code.uri, false).map(where)).toEqual(
+    expect(fxsReferences(project!, code.doc, codeTarget, placeIn(code.doc, code.uri), false).map(where)).toEqual(
       expect.arrayContaining(['bin/custom/shop/shopcore/resources/shopcore/import/sampledata-products.impex:7:27']),
     );
   });

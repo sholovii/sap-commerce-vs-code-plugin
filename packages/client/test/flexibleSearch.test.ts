@@ -72,6 +72,38 @@ const labels = (list: vscode.CompletionList) => list.items.map((i) => (typeof i.
     assert.equal(document.getText(), 'SELECT {pk}\nFROM {Warranty}\nWHERE {code} = ?c');
   });
 
+  test('checks, navigates and completes queries in Java strings', async () => {
+    const dao = path.join(hybris, 'bin/custom/shop/shopcore/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java');
+    const document = await vscode.workspace.openTextDocument(dao);
+    await vscode.window.showTextDocument(document);
+    const anchor = document.positionAt(document.getText().indexOf('\t@Resource'));
+    const added =
+      '\tprivate static final String CHECK = "SELECT {w.code} FROM {" + WarrantyModel._TYPECODE + " AS w} WHERE {w.colour} IS NULL";\n' +
+      '\tprivate static final String PARTIAL = "SELECT {w.} FROM {Warranty AS w}";\n';
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, anchor, added);
+    await vscode.workspace.applyEdit(edit);
+    try {
+      const diagnostics = await eventually(() => {
+        const found = vscode.languages.getDiagnostics(document.uri).filter((d) => d.source === 'SAP Commerce');
+        return found.length ? found : undefined;
+      }, 'diagnostics in the Java file');
+      // {w.} is there for completion, and is reported too.
+      assert.deepEqual(diagnostics.map((d) => `${d.code} ${document.getText(d.range)}`).sort(), ['syntax {w.}', 'unknown-attribute colour']);
+
+      const text = document.getText();
+      const code = document.positionAt(text.indexOf('w.code}') + 3);
+      const locations = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', document.uri, code);
+      assert.ok(locations.some((l) => l.uri.fsPath === shopcoreItems), JSON.stringify(locations.map((l) => l.uri.fsPath)));
+
+      const cursor = document.positionAt(text.indexOf('{w.}') + 3);
+      const list = await vscode.commands.executeCommand<vscode.CompletionList>('vscode.executeCompletionItemProvider', document.uri, cursor);
+      for (const expected of ['code', 'years']) assert.ok(labels(list).includes(expected), labels(list).join(', '));
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+  });
+
   test('checks a Polyglot query and completes its attributes', async () => {
     const document = await untitled('polyglotquery', "GET {Warranty} WHERE {code} = 'w1' AND {}");
     const diagnostics = await eventually(() => {

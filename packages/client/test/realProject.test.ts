@@ -161,6 +161,26 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('catalog-items.xml')));
   });
 
+  test('goes from an attribute in a Java query to items.xml', async () => {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const pattern = /"SELECT \{(\w+)\.(\w+)\}[^"]*FROM \{\w+ AS \1/i;
+    const file = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('.java') && pattern.test(text));
+    assert.ok(file, 'a custom Java file with a query exists');
+    const document = await vscode.workspace.openTextDocument(file);
+    await vscode.window.showTextDocument(document);
+    const match = pattern.exec(document.getText())!;
+    const position = document.positionAt(match.index + match[0].indexOf(`.${match[2]}`) + 2);
+    const started = Date.now();
+    const locations = await definitions(document.uri, position);
+    await new Promise((r) => setTimeout(r, 1500));
+    const diagnostics = vscode.languages.getDiagnostics(document.uri).filter((d) => d.source === 'SAP Commerce');
+    console.log(
+      `    ${path.relative(hybris, file)}: ${match[1]}.${match[2]} → ${locations.map((l) => l.uri.fsPath.split(path.sep).at(-1)).join(', ')} ` +
+        `in ${Date.now() - started - 1500} ms; ${diagnostics.length} query problems`,
+    );
+    assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')));
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

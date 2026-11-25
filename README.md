@@ -93,6 +93,15 @@ Running tests is turned off until the workspace is trusted.
 - **Format Document** puts clauses on their own lines, lines up joins and indents
   subqueries.
 
+### Phase 6 (so far)
+
+- **Queries in Java code**: FlexibleSearch and Polyglot queries in string literals, text
+  blocks and StringBuilders, also when joined with Model constants
+  (`"SELECT {" + ProductModel.PK + "} FROM {" + ProductModel._TYPECODE + "}"`), are checked
+  like `.fxs` files, with the same go to definition, find references, hover and completion
+  inside the strings. Parts that can't be resolved, such as variables, turn off the checks
+  that would depend on them.
+
 ## Development
 
 Needs Node 22.13 or later.
@@ -110,7 +119,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, the ImpEx grammar, parser, formatter and checks on every `.impex` file, the ImpEx usage index, and the FlexibleSearch parser, formatter and checks on the queries in Java and XML |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, the ImpEx grammar, parser, formatter and checks on every `.impex` file, the ImpEx usage index, the FlexibleSearch parser, formatter and checks on the queries in Java and XML, and the queries rebuilt from Java code with Model constants |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which

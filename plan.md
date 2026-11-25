@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–5 done (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–5 done, and 6.4–6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -105,8 +105,8 @@ docs/        spike results and decisions
 | 6.1 | `items.xml` structural checks | 3–4 | 1.1 | todo |
 | 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | todo |
 | 6.3 | `beans.xml` checks | 2 | 2.3 | todo |
-| 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | todo |
-| 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | todo |
+| 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | done |
+| 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | done |
 | 6.6 | Backoffice config: references | 3–4 | 1.1 | todo |
 | 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | todo |
 | 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | todo |
@@ -582,8 +582,29 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 **6.4 Queries in Java strings: detection and errors** (3–4 days). Needs: 5.3, 2.2.
 - Find FlexibleSearch in Java string literals, including ones joined with
   `ProductModel._TYPECODE`, and report errors inside them.
+- Outcome: `core/src/flexibleSearch/javaQueries.ts`. A query is rebuilt from string
+  literals and text blocks joined with `+`, and from the appends of a `StringBuilder` or
+  `StringBuffer`. Constants are replaced by what they stand for: `XModel._TYPECODE`,
+  `XModel.ATTRIBUTE` (inherited ones too), the older `X.ATTRIBUTE` and `GeneratedX.ATTRIBUTE`,
+  `…Constants.TC.X`, and String constants of the same file. Every character remembers
+  where it was written, so problems land on the Java text that has them. What can't be
+  resolved (variables, method calls, other classes' constants) makes the query incomplete:
+  then syntax errors, unknown aliases and attributes without an alias aren't reported,
+  since the missing part may explain them. So are pieces of queries: a constant that other
+  expressions build on, a string grown with `+=`, appends spread over statements (they may
+  be conditional). Problems are reported only on literal text, and never on a constant's
+  value (that's reported where it's declared). Format templates (`%s`, `{0}`) and regular
+  expressions are skipped. On the two projects: 107 and 526 queries in custom code (the
+  latter 182 with constants, 737 constants resolved, 192 not), about 1,000 in SAP code;
+  0.3 ms per Java file. What's reported are real problems, mostly in tests that build
+  invalid queries on purpose. Polyglot Query gained `IN` and `LIMIT`, which SAP's own code
+  uses.
 
 **6.5 Queries in Java strings: completion and navigation** (3–4 days). Needs: 6.4.
+- Outcome: go to definition, find references and hover inside the strings of a query, as in
+  a `.fxs` file, with alias references found across the joined strings. Completion works in
+  a query still being written (a string with SELECT or GET and a brace). Red Hat Java's own
+  results stay; ours are added only inside query strings.
 
 **6.6 Backoffice config: references** (3–4 days). Needs: 1.1.
 - Type and attribute references in Backoffice config files.
