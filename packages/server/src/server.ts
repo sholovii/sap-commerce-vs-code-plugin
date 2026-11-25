@@ -1,8 +1,20 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beansXmlPath, discoverTests, itemsXmlPath } from '@vscode-hybris/core';
+import {
+  beansXmlPath,
+  discoverTests,
+  formatImpex,
+  impexCompletionAt,
+  impexTargetAt,
+  itemsXmlPath,
+  parseImpex,
+  rowToFlexibleSearch,
+  type ImpexDocument,
+} from '@vscode-hybris/core';
 import {
   createConnection,
+  DocumentFormattingRequest,
+  DocumentRangeFormattingRequest,
   FileChangeType,
   ProposedFeatures,
   TextDocuments,
@@ -22,6 +34,15 @@ import {
   extensionHover,
   extensionTargetAt,
 } from './features/extensionConfig';
+import {
+  impexCompletions,
+  impexDefinition,
+  impexDiagnostics,
+  impexHover,
+  impexReferences,
+  impexUsagesOfAttribute,
+  impexUsagesOfType,
+} from './features/impex';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
 import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
@@ -29,6 +50,7 @@ import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols
 import { toUri } from './lsp';
 import {
   EXTENSIONS_METHOD,
+  IMPEX_ROW_QUERY_METHOD,
   JAVA_HOVER_LINKS_METHOD,
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
@@ -36,6 +58,7 @@ import {
   TESTS_METHOD,
   TYPES_METHOD,
   type ExtensionListEntry,
+  type ImpexRowQuery,
   type InitializationOptions,
   type ServerInfo,
   type TestListEntry,
@@ -64,25 +87,39 @@ connection.onInitialize((params): InitializeResult => {
       hoverProvider: true,
       workspaceSymbolProvider: true,
       codeLensProvider: {},
-      completionProvider: { triggerCharacters: ['"'] },
+      // " for XML attribute values; the others for ImpEx headers, modifiers and macros.
+      completionProvider: { triggerCharacters: ['"', '$', ';', '[', '(', ',', '='] },
     },
     serverInfo: { name: SERVER_NAME, version: __EXTENSION_VERSION__ },
   };
 });
 
 connection.onInitialized(() => {
+  // Formatting only for ImpEx: registered statically it would compete with the XML and Java formatters.
+  const impexSelector = { documentSelector: [{ language: 'impex' }] };
+  void connection.client.register(DocumentFormattingRequest.type, impexSelector);
+  void connection.client.register(DocumentRangeFormattingRequest.type, impexSelector);
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
   publishDiagnostics();
   markReady();
+  validateOpenImpex();
+  // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks.
+  setTimeout(() => {
+    for (const project of workspace?.projects ?? []) {
+      project.impex.warm(project.types);
+      connection.console.info(`${project.layout.hybrisDir}: ${project.impex.impexFiles().length} ImpEx files indexed in ${project.impex.lastRefreshMs} ms`);
+    }
+  }, 3000);
 });
 
 // --- Requests -----------------------------------------------------------------------
 
 /** What kind of file a document is to us. */
-type FileKind = 'items' | 'beans' | 'spring' | 'localextensions' | 'extensioninfo' | 'java';
+type FileKind = 'items' | 'beans' | 'spring' | 'localextensions' | 'extensioninfo' | 'java' | 'impex';
 
 function kindOf(project: ProjectState, file: string): FileKind | undefined {
+  if (file.endsWith('.impex')) return 'impex';
   if (project.isItemsFile(file)) return 'items';
   if (project.isBeansFile(file)) return 'beans';
   if (project.isSpringFile(file)) return 'spring';
@@ -108,6 +145,11 @@ connection.onDefinition(async ({ textDocument, position }) => {
     }
     case 'java':
       return javaDefinition(at.project, at.file, at.text, position);
+    case 'impex': {
+      const doc = impexDocument(at.uri, at.text);
+      const target = impexTargetAt(doc, at.project.types, at.offset);
+      return target ? impexDefinition(at.project, doc, target, at.uri) : null;
+    }
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -121,7 +163,19 @@ connection.onReferences(async ({ textDocument, position, context }) => {
   if (!at) return null;
   if (at.kind === 'items') {
     const target = itemsTargetAt(at.text, at.offset);
-    return target ? itemsReferences(at.project.types, target, context.includeDeclaration) : null;
+    if (!target) return null;
+    const inImpex =
+      target.kind === 'type'
+        ? impexUsagesOfType(at.project, target.code)
+        : target.kind === 'attribute'
+          ? impexUsagesOfAttribute(at.project, target.owner, target.qualifier)
+          : [];
+    return [...itemsReferences(at.project.types, target, context.includeDeclaration), ...inImpex];
+  }
+  if (at.kind === 'impex') {
+    const doc = impexDocument(at.uri, at.text);
+    const target = impexTargetAt(doc, at.project.types, at.offset);
+    return target ? impexReferences(at.project, doc, target, at.uri, context.includeDeclaration) : null;
   }
   if (at.kind === 'beans') {
     const target = beansTargetAt(at.text, at.offset);
@@ -155,6 +209,12 @@ connection.onHover(async ({ textDocument, position }) => {
     }
     case 'java':
       return javaHover(at.project, at.file, at.text, position) ?? null;
+    case 'impex': {
+      const doc = impexDocument(at.uri, at.text);
+      const target = impexTargetAt(doc, at.project.types, at.offset);
+      const hover = target && impexHover(at.project, target);
+      return hover && target ? { ...hover, range: at.range(target.span) } : null;
+    }
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -175,7 +235,30 @@ connection.onCompletion(async ({ textDocument, position }) => {
     const target = springTargetAt(at.text, at.offset, at.project.java);
     return target ? springCompletions(at.project.spring, target, at.text, at.file) : null;
   }
+  if (at.kind === 'impex') {
+    const doc = impexDocument(at.uri, at.text);
+    const completion = impexCompletionAt(doc, at.project.types, at.offset);
+    return completion ? impexCompletions(at.project, doc, completion) : null;
+  }
   return null;
+});
+
+connection.onDocumentFormatting(async ({ textDocument }) => impexFormatting(textDocument.uri));
+
+connection.onDocumentRangeFormatting(async ({ textDocument, range }) => impexFormatting(textDocument.uri, range));
+
+async function impexFormatting(uri: string, range?: { start: Position; end: Position }) {
+  const at = await locate(uri, { line: 0, character: 0 });
+  if (at?.kind !== 'impex') return null;
+  const doc = impexDocument(uri, at.text);
+  const span = range && { start: doc.lines.offsetAt(range.start), end: doc.lines.offsetAt(range.end) };
+  return formatImpex(doc, span).map((edit) => ({ range: at.range(edit.span), newText: edit.newText }));
+}
+
+connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<ImpexRowQuery | null> => {
+  const at = await locate(textDocument.uri, position);
+  if (at?.kind !== 'impex') return null;
+  return rowToFlexibleSearch(impexDocument(at.uri, at.text), at.project.types, at.offset, at.project.propertyMap()) ?? null;
 });
 
 connection.onCodeLens(async ({ textDocument }) => {
@@ -228,8 +311,19 @@ connection.onRequest(SERVER_INFO_METHOD, async (): Promise<ServerInfo> => {
 
 const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
-documents.onDidChangeContent(({ document }) => scheduleUpdate(document.uri, 300));
-documents.onDidClose(({ document }) => scheduleUpdate(document.uri, 0));
+documents.onDidChangeContent(({ document }) => {
+  scheduleUpdate(document.uri, 300);
+  if (isImpex(document)) scheduleImpexValidation(document.uri, 300);
+});
+documents.onDidClose(({ document }) => {
+  scheduleUpdate(document.uri, 0);
+  if (isImpex(document)) {
+    clearTimeout(pendingValidations.get(document.uri));
+    pendingValidations.delete(document.uri);
+    impexDocuments.delete(document.uri);
+    void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
+  }
+});
 
 connection.onDidChangeWatchedFiles(async ({ changes }) => {
   await ready;
@@ -240,13 +334,17 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
     if (!file || !project) continue;
     const addedOrRemoved = change.type !== FileChangeType.Changed;
     if (isExtensionConfigFile(file) || (addedOrRemoved && /-(items|beans)\.xml$/.test(file))) reload.add(project);
-    else if (!documents.get(change.uri)) project.updateFile(file);
+    else if (file.endsWith('.impex')) {
+      if (addedOrRemoved) project.impex.forgetFileList();
+    } else if (!documents.get(change.uri)) project.updateFile(file);
   }
   for (const project of reload) logProject(project, project.load());
   if (reload.size > 0) {
     publishDiagnostics();
     void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
   }
+  // Types or properties may have changed under the open ImpEx files.
+  if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenImpex();
 });
 
 function scheduleUpdate(uri: string, delayMs: number): void {
@@ -259,8 +357,48 @@ function scheduleUpdate(uri: string, delayMs: number): void {
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
+      if (project.isItemsFile(file)) validateOpenImpex();
     }, delayMs),
   );
+}
+
+// --- ImpEx documents -----------------------------------------------------------------
+
+const impexDocuments = new Map<string, { text: string; doc: ImpexDocument }>();
+const pendingValidations = new Map<string, ReturnType<typeof setTimeout>>();
+
+function isImpex(document: TextDocument): boolean {
+  return document.languageId === 'impex' || document.uri.endsWith('.impex');
+}
+
+/** The parsed document, reused while its text doesn't change. */
+function impexDocument(uri: string, text: string): ImpexDocument {
+  const cached = impexDocuments.get(uri);
+  if (cached?.text === text) return cached.doc;
+  const doc = parseImpex(text);
+  impexDocuments.set(uri, { text, doc });
+  return doc;
+}
+
+function scheduleImpexValidation(uri: string, delayMs: number): void {
+  clearTimeout(pendingValidations.get(uri));
+  pendingValidations.set(
+    uri,
+    setTimeout(() => {
+      pendingValidations.delete(uri);
+      void validateImpexDocument(uri);
+    }, delayMs),
+  );
+}
+
+async function validateImpexDocument(uri: string): Promise<void> {
+  const at = await locate(uri, { line: 0, character: 0 });
+  if (at?.kind !== 'impex') return;
+  void connection.sendDiagnostics({ uri, diagnostics: impexDiagnostics(at.project, impexDocument(uri, at.text)) });
+}
+
+function validateOpenImpex(): void {
+  for (const document of documents.all()) if (isImpex(document)) scheduleImpexValidation(document.uri, 0);
 }
 
 documents.listen(connection);
@@ -284,16 +422,23 @@ function fileOf(uri: string): string | undefined {
   return candidates.find((candidate) => workspace?.projectFor(candidate) && existsSync(candidate));
 }
 
-/** The project, text and cursor offset for a request; undefined outside SAP Commerce files. */
+/**
+ * The project, text and cursor offset for a request; undefined outside SAP Commerce files. An
+ * ImpEx file outside the installation, or not saved yet, belongs to the only project if there's one.
+ */
 async function locate(uri: string, position: Position) {
   await ready;
-  const file = fileOf(uri);
-  const project = file ? workspace?.projectFor(file) : undefined;
   const document = documents.get(uri);
-  const kind = file && project ? kindOf(project, file) : undefined;
-  if (!file || !project || !document || !kind) return undefined;
+  if (!document) return undefined;
+  const file = fileOf(uri);
+  const impex = isImpex(document);
+  const only = workspace?.projects.length === 1 ? workspace.projects[0] : undefined;
+  const project = (file ? workspace?.projectFor(file) : undefined) ?? (impex ? only : undefined);
+  const kind: FileKind | undefined = impex ? 'impex' : file && project ? kindOf(project, file) : undefined;
+  if (!project || !kind || (!file && !impex)) return undefined;
   return {
-    file,
+    uri,
+    file: file ?? '',
     project,
     kind,
     text: document.getText(),

@@ -72,7 +72,15 @@ export class TypeIndex {
     }
     for (const info of this.types.values()) {
       const declaredExtends = (info.creator ?? info.declarations.find((d) => d.extends))?.extends;
-      const defaultExtends = info.kind === 'item' && info.code !== 'Item' ? 'GenericItem' : undefined;
+      // Item types extend GenericItem; enums and relations extend the platform's EnumerationValue and Link.
+      const defaultExtends =
+        info.kind === 'item' && info.code !== 'Item'
+          ? 'GenericItem'
+          : info.kind === 'enum' && this.types.has('enumerationvalue')
+            ? 'EnumerationValue'
+            : info.kind === 'relation' && this.types.has('link')
+              ? 'Link'
+              : undefined;
       info.extends = declaredExtends ?? defaultExtends;
       if (info.extends) {
         const key = info.extends.toLowerCase();

@@ -153,7 +153,7 @@ export function typeMarkdown(types: TypeIndex, code: string): string | undefined
   return lines.join('\n');
 }
 
-function attributeMarkdown(types: TypeIndex, owner: string, qualifier: string): string | undefined {
+export function attributeMarkdown(types: TypeIndex, owner: string, qualifier: string): string | undefined {
   const found = types.findAttribute(owner, qualifier);
   if (!found) return undefined;
   const a = found.attribute;

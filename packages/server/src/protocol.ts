@@ -85,3 +85,14 @@ export interface ServerInfo {
   layouts: HybrisLayout[];
   projects: ProjectSummary[];
 }
+
+/** Custom request: the FlexibleSearch query for the ImpEx data row at a position (a TextDocumentPositionParams). */
+export const IMPEX_ROW_QUERY_METHOD = 'hybris/impexRowQuery';
+
+export interface ImpexRowQuery {
+  query: string;
+  /** Type searched. */
+  type: string;
+  /** 1-based line of the row. */
+  line: number;
+}

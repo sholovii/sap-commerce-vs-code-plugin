@@ -40,7 +40,9 @@ Cases it covers:
   `bin/platform/bootstrap/gensrc`, and generated constants in `shopcore/gensrc`.
 - **ImpEx.** Macros, `$config-` macros backed by `project.properties` and
   `config/local.properties`, nested references, modifiers, quoted and multi-line values,
-  a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section.
+  a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section. Both files
+  validate without problems; the ImpEx tests rely on that, and on the line numbers of the
+  declarations in `shopcore-items.xml` and `core-items.xml`.
 - **FlexibleSearch.** A `.fxs` file, and a query built from `WarrantyModel` constants
   in `DefaultWarrantyService`.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.

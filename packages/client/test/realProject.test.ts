@@ -120,6 +120,29 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(titles.some((t) => t.startsWith('items.xml:')));
   });
 
+  test('validates a custom ImpEx file and goes from its header type to items.xml', async () => {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const impex = (await vscode.workspace.findFiles(new vscode.RelativePattern(path.join(hybris, 'bin', 'custom'), '**/resources/**/*.impex'), '**/node_modules/**', 200))
+      .map((u) => u.fsPath)
+      .sort()
+      .find((f) => /^(INSERT_UPDATE|INSERT|UPDATE) [A-Z]\w+[;[ ]/m.test(readFileSync(f, 'utf8')));
+    assert.ok(impex, 'a custom ImpEx file with a header exists');
+    const document = await vscode.workspace.openTextDocument(impex);
+    await vscode.window.showTextDocument(document);
+    const header = /^(INSERT_UPDATE|INSERT|UPDATE) ([A-Z]\w+)/m.exec(document.getText())!;
+    const position = document.positionAt(header.index + header[1]!.length + 2);
+    const started = Date.now();
+    const locations = await definitions(document.uri, position);
+    // Diagnostics arrive on their own; give them a moment.
+    await new Promise((r) => setTimeout(r, 1500));
+    const diagnostics = vscode.languages.getDiagnostics(document.uri);
+    console.log(
+      `    ${path.relative(hybris, impex)}: ${header[2]} → ${path.relative(hybris, locations[0]?.uri.fsPath ?? '?')} in ${Date.now() - started - 1500} ms; ` +
+        `${diagnostics.length} diagnostics${diagnostics.length ? ` (${[...new Set(diagnostics.map((d) => d.code))].join(', ')})` : ''}`,
+    );
+    assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')), `definition of ${header[2]} found`);
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

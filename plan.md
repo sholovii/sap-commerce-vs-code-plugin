@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: planned, nothing implemented yet. Last updated 2026-11-25.
+Status: phases 0–4 done (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -88,14 +88,14 @@ docs/        spike results and decisions
 | 3.A2 | Fallback route: run through ant | 4–5 | 3.A1 | done |
 | 3.3 | Attach to running server | 0.5–1 | 0.1 | done |
 | **4** | **ImpEx** | **24–32** | | |
-| 4.1 | Parser: headers | 3–4 | 0.1 | todo |
-| 4.2 | Parser: values and sections | 3–4 | 4.1 | todo |
-| 4.3 | Go to definition and find usages | 4–5 | 4.2, 1.1 | todo |
-| 4.4 | Completion | 4–5 | 4.2, 1.1 | todo |
-| 4.5 | Validation: references | 3–4 | 4.2, 1.1 | todo |
-| 4.6 | Validation: values and structure | 3–4 | 4.5 | todo |
-| 4.7 | Formatter | 3–4 | 4.2 | todo |
-| 4.8 | Row to FlexibleSearch | 1–2 | 4.2, 1.1 | todo |
+| 4.1 | Parser: headers | 3–4 | 0.1 | done |
+| 4.2 | Parser: values and sections | 3–4 | 4.1 | done |
+| 4.3 | Go to definition and find usages | 4–5 | 4.2, 1.1 | done |
+| 4.4 | Completion | 4–5 | 4.2, 1.1 | done |
+| 4.5 | Validation: references | 3–4 | 4.2, 1.1 | done |
+| 4.6 | Validation: values and structure | 3–4 | 4.5 | done |
+| 4.7 | Formatter | 3–4 | 4.2 | done |
+| 4.8 | Row to FlexibleSearch | 1–2 | 4.2, 1.1 | done |
 | **5** | **FlexibleSearch and Polyglot Query** (checkpoint v0.5 = release 2) | **12–16** | | |
 | 5.1 | FlexibleSearch parser | 4–5 | 0.1 | todo |
 | 5.2 | FlexibleSearch formatter | 1–2 | 5.1 | todo |
@@ -422,34 +422,94 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 **4.1 Parser: headers** (3–4 days). Needs: 0.1.
 - Header modes, type, attributes, modifiers, nested references such as
   `catalogVersion(catalog(id),version)`. Error-tolerant, with positions.
+- Outcome: `core/src/impex/parser.ts`. Besides the above: `Type.qualifier` and
+  `Type.$macro`, `&docId` columns, modifiers before or after the parentheses, quoted
+  modifier values with doubled quotes (`'yyyy-MM-dd''T''HH:mm'`), commas inside a value
+  (`dateformat=MMM d, yyyy`), header types given as a macro, and `[$u]` with
+  `$u=unique=true` (a macro standing for modifiers). Macro references are expanded from
+  the definition above them; spans inside an expansion point at the reference.
 
 **4.2 Parser: values and sections** (3–4 days). Needs: 4.1.
 - Data rows, quoted and multi-line values, macros including `$config-`, comments,
   Groovy/BeanShell lines, user rights sections.
 - Done when it parses every ImpEx file in a real project without crashing, and the
   errors it reports are real.
+- Outcome: all 3,113 files of the reference project and 4,972 of the ant project parse
+  without crashing, in about 1.4 and 2.7 seconds. The 15 errors in each are real: SAP files
+  with rows above any header (meant to be pasted, or test input). Spreadsheet padding
+  (`;;;;` lines, trailing `;` on headers and macros) is ignored.
 
 **4.3 Go to definition and find usages** (4–5 days). Needs: 4.2, 1.1.
 - Types and attributes → `items.xml`, macros → declaration, usages across all ImpEx
   files in the workspace.
+- Outcome: `core/src/impex/navigation.ts`, `server/src/impexIndex.ts`. Definition for
+  header types, `Type.` qualifiers, attributes (through references, macros and
+  inheritance, to the declaring `items.xml`), relation `source`/`target`, macros, and
+  `$config-` keys (to the line in `project.properties` or `local.properties`). Find usages
+  of a macro in its file, and of types and attributes across the ImpEx files of custom
+  extensions; find references in `items.xml` includes them too. An attribute counts as
+  used on the type that declares it (`INSERT_UPDATE ShopProduct;code` uses `Product.code`);
+  what a macro brings in is reported at the macro reference. The index is built a few
+  seconds after startup (2,056 files in about 2 seconds on the ant project), then a
+  query takes a few milliseconds. Hover for modes, types, attributes, modifiers, macros
+  (their value) and `$config-` keys (the property value). Also for ImpEx files outside
+  the installation and unsaved ones, when the workspace has one installation.
 
 **4.4 Completion** (4–5 days). Needs: 4.2, 1.1.
 - Modes, types, attributes (inherited and from relations), modifiers and their values,
   macros, enum values.
+- Outcome: `core/src/impex/completion.ts`. Also inside references (`catalogVersion(catalog(`
+  offers Catalog's attributes), after `Type.`, relation `source` and `target`, `$config-`
+  keys, and in data rows enum values and true/false by the column. Own attributes come
+  first, then inherited ones. Typing `;`, `(`, `,`, `[`, `=` or `$` opens the list.
 
 **4.5 Validation: references** (3–4 days). Needs: 4.2, 1.1.
 - Unknown type, attribute, macro or modifier; unused macro; name case mismatch.
+- Outcome: `core/src/impex/analysis.ts`; diagnostics for open ImpEx files, saved or not.
+  The modifier lists come from `ImpExConstants.Syntax.Modifier` (impexserver.jar, 2211)
+  plus the interceptor switches. Severities were picked by running the checks on every
+  file of both real projects:
+  - unknown type or attribute: error (information when the platform isn't installed).
+    Not reported when a supertype isn't declared, inside maps and atomic values, or for
+    enum values when `EnumerationValue` isn't indexed;
+  - unknown macro: warning (add-on files get their macros prepended at import);
+  - unknown modifier: warning, but any modifier is fine on `@` columns and on columns with
+    a translator or cell decorator;
+  - case mismatch and unused macros: hints, unused macros shown faded.
+  On the ant project's custom files this finds 101 unknown attributes (mostly attributes
+  set on a type that only a sibling or a subtype declares), 5 unknown types, and 8
+  `[append=true]` written where `[mode=append]` was meant.
+  Side fixes: enums and relations extend `EnumerationValue` and `Link` in the type index,
+  and attribute qualifiers are trimmed (a qualifier with a trailing space exists in real
+  code).
 
 **4.6 Validation: values and structure** (3–4 days). Needs: 4.5.
 - Invalid modifier values, `lang` on a non-localized attribute, unknown config property
   (indexes `project.properties` and `local.properties`), wrong column count, missing
   unique key.
+- Outcome: as planned. "Wrong column count" is a row with more values than columns
+  (trailing `;` don't count): a warning, 183 of them in the ant project's custom files,
+  mostly a value shifted by one column. A missing unique key is a warning for UPDATE and
+  REMOVE and information for INSERT_UPDATE. Values aren't checked against enum values yet.
 
 **4.7 Formatter** (3–4 days). Needs: 4.2.
 - Column alignment per block.
+- Outcome: `core/src/impex/format.ts`, as Format Document and Format Selection, for ImpEx
+  files only (registered dynamically so it doesn't compete with the XML and Java
+  formatters). The `;` of a header and its rows line up, with one space after each;
+  trailing empty fields go. Blocks with a multi-line header or value are left alone. On
+  all 8,085 files of both projects formatting keeps every value and a second run changes
+  nothing.
 
 **4.8 Row to FlexibleSearch** (1–2 days). Needs: 4.2, 1.1.
 - Build a query from the current data row.
+- Outcome: `core/src/impex/flexibleSearch.ts`. **SAP Commerce: Open Row as FlexibleSearch
+  Query** in the editor context menu of ImpEx files opens the query next to the file.
+  Conditions come from the unique columns (all columns when none is unique); references
+  become `{{ }}` subqueries, their value split by the path delimiter; empty parts take the
+  column's default; macros and `$config-` keys are replaced; `lang` gives `{name[de]}`;
+  numbers and booleans aren't quoted; a subtype in the first field is the type searched.
+  It's a command rather than a code action so that data rows don't all show a light bulb.
 
 ### Phase 5: FlexibleSearch and Polyglot Query
 

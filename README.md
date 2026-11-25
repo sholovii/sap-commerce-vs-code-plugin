@@ -65,6 +65,24 @@ example for a CCv2 project with a local configuration folder:
 
 Running tests is turned off until the workspace is trusted.
 
+### Phase 4
+
+- **ImpEx validation** in open files, saved or not: unknown types, attributes, macros and
+  modifiers, invalid modifier values, `lang` on an attribute that isn't localized, unknown
+  `$config-` keys, rows with more values than columns, and UPDATE or REMOVE without a
+  unique column. Name case mismatches and unused macros show as hints.
+- **Navigation**: header types, attributes (also inside references and macros) and
+  `Type.` qualifiers go to `items.xml`; macros go to their definition, `$config-` keys to
+  the properties file. Find references works on all of those and lists usages in the
+  ImpEx files of your own extensions; find references in `items.xml` lists them too.
+  Hovers for modes, types, attributes, modifiers, macros and `$config-` values.
+- **Completion**: modes, types, attributes of the type in scope (inherited ones and
+  relation ends included), modifiers and their values, macros, `$config-` keys, and enum
+  values in data rows.
+- **Format Document** aligns the `;` of each block.
+- **SAP Commerce: Open Row as FlexibleSearch Query** (editor context menu): the query that
+  finds the item of the data row under the cursor.
+
 ## Development
 
 Needs Node 22.13 or later.
@@ -82,7 +100,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, and the ImpEx grammar on every `.impex` file |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, the ImpEx grammar, parser, formatter and checks on every `.impex` file, and the ImpEx usage index |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which

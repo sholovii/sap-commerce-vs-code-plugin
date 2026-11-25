@@ -212,7 +212,8 @@ export function parseItemsXml(text: string, file: string, extension: string): It
 
     for (const attributes of childElements(element, 'attributes')) {
       for (const a of childElements(attributes, 'attribute')) {
-        const qualifier = attribute(a, 'qualifier');
+        // Trimmed: qualifiers with a trailing space happen in real projects.
+        const qualifier = attribute(a, 'qualifier')?.trim();
         const qualifierLocation = locate(a, 'qualifier');
         const type = attribute(a, 'type');
         if (!qualifier || !qualifierLocation || !type) continue;

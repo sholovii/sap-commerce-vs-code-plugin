@@ -9,6 +9,8 @@ import {
   itemsFilesOf,
   JavaFiles,
   parseBeansXml,
+  projectProperties,
+  readProperties,
   parseItemsXml,
   parseSpringXml,
   springContextsOf,
@@ -21,6 +23,7 @@ import {
   type SpringFile,
 } from '@vscode-hybris/core';
 import { FileCache } from './fileCache';
+import { ImpexIndex } from './impexIndex';
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -48,6 +51,8 @@ export class ProjectState {
   beans!: BeanIndex;
   spring!: SpringIndex;
   java!: JavaFiles;
+  impex!: ImpexIndex;
+  private properties?: Map<string, string>;
   private itemsFileOrder: { file: string; extension: string }[] = [];
   private beansFileOrder: { file: string; extension: string }[] = [];
   private readonly itemsFiles = new Map<string, ItemsFile>();
@@ -65,6 +70,8 @@ export class ProjectState {
     const before = this.cacheCounts();
     this.model = discoverProject(this.layout);
     this.java = new JavaFiles(this.model);
+    this.impex = new ImpexIndex(this.model, this.openText);
+    this.properties = undefined;
 
     const timed = (build: () => void) => {
       const started = performance.now();
@@ -137,6 +144,7 @@ export class ProjectState {
       this.springFiles.delete(file);
       this.rebuildSpring();
     } else if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
+      this.properties = undefined;
       this.rebuildSpring();
     } else if (file.endsWith('.java') && this.java.isGenerated(file)) {
       this.java.invalidateGenerated();
@@ -146,6 +154,25 @@ export class ProjectState {
     }
     this.saveCaches();
     return true;
+  }
+
+  /** Properties of the platform, the extensions' project.properties and local.properties, later ones winning. */
+  propertyMap(): Map<string, string> {
+    if (!this.properties) {
+      const merged = this.layout.platformDir ? readProperties(path.join(this.layout.platformDir, 'project.properties')) : new Map<string, string>();
+      for (const [k, v] of projectProperties(this.model)) merged.set(k, v);
+      this.properties = merged;
+    }
+    return this.properties;
+  }
+
+  /** The files propertyMap reads, in order. */
+  propertyFiles(): string[] {
+    return [
+      ...(this.layout.platformDir ? [path.join(this.layout.platformDir, 'project.properties')] : []),
+      ...this.model.extensions.map((e) => path.join(e.dir, 'project.properties')),
+      path.join(this.layout.configDir, 'local.properties'),
+    ];
   }
 
   private parseItems(file: string, extension: string): ItemsFile {

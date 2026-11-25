@@ -4,6 +4,7 @@ import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerO
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
   EXTENSIONS_METHOD,
+  IMPEX_ROW_QUERY_METHOD,
   JAVA_HOVER_LINKS_METHOD,
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
@@ -11,6 +12,7 @@ import {
   TESTS_METHOD,
   TYPES_METHOD,
   type ExtensionListEntry,
+  type ImpexRowQuery,
   type InitializationOptions,
   type ProjectSummary,
   type ServerInfo,
@@ -74,6 +76,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     ),
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
+    vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -141,11 +144,11 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
     // No scheme filter, so features also work in diff and PR views.
-    documentSelector: [{ language: 'xml' }, { language: 'java' }],
+    documentSelector: [{ language: 'xml' }, { language: 'java' }, { language: 'impex' }],
     initializationOptions,
     synchronize: {
       fileEvents: [
-        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties}'),
+        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex}'),
         vscode.workspace.createFileSystemWatcher('**/bootstrap/gensrc/**/*.java', false, true, false),
       ],
     },
@@ -175,6 +178,24 @@ async function showLocations(uri: string, position: { line: number; character: n
     new vscode.Position(position.line, position.character),
     locations.map((l) => new vscode.Location(vscode.Uri.parse(l.uri), toRange(l.range))),
   );
+}
+
+/** Opens the FlexibleSearch query for the ImpEx data row under the cursor, next to the ImpEx file. */
+async function openRowQuery(languageClient: LanguageClient): Promise<vscode.TextDocument | undefined> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'impex') return undefined;
+  const result = await languageClient.sendRequest<ImpexRowQuery | null>(IMPEX_ROW_QUERY_METHOD, {
+    textDocument: { uri: editor.document.uri.toString() },
+    position: editor.selection.active,
+  });
+  if (!result) {
+    void vscode.window.showInformationMessage('Put the cursor on an ImpEx data row to build its FlexibleSearch query.');
+    return undefined;
+  }
+  // No comment line: the query should paste as it is into the hAC FlexibleSearch console.
+  const document = await vscode.workspace.openTextDocument({ language: 'flexiblesearch', content: `${result.query}\n` });
+  await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: true });
+  return document;
 }
 
 /** Checks the usual folders first; searches the whole workspace only if that finds nothing. */

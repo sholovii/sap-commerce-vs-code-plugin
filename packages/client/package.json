@@ -142,6 +142,11 @@
         "title": "Attach Debugger to Server",
         "category": "SAP Commerce",
         "icon": "$(debug-alt)"
+      },
+      {
+        "command": "hybris.impex.rowToFlexibleSearch",
+        "title": "Open Row as FlexibleSearch Query",
+        "category": "SAP Commerce"
       }
     ],
     "views": {
@@ -182,6 +187,17 @@
         {
           "command": "hybris.showLocations",
           "when": "false"
+        },
+        {
+          "command": "hybris.impex.rowToFlexibleSearch",
+          "when": "hybris.active && editorLangId == impex"
+        }
+      ],
+      "editor/context": [
+        {
+          "command": "hybris.impex.rowToFlexibleSearch",
+          "when": "hybris.active && editorLangId == impex",
+          "group": "navigation@90"
         }
       ]
     }
