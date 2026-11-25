@@ -1,0 +1,55 @@
+// Bundles the extension and the language server into packages/client/dist,
+// and the extension tests into packages/client/out/test.
+//   node scripts/build.mjs               development build
+//   node scripts/build.mjs --watch       rebuild on change
+//   node scripts/build.mjs --production  minified, no tests, no source maps
+import * as esbuild from 'esbuild';
+import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+
+const root = fileURLToPath(new URL('..', import.meta.url));
+const watch = process.argv.includes('--watch');
+const production = process.argv.includes('--production');
+const { version } = JSON.parse(readFileSync(new URL('../packages/client/package.json', import.meta.url), 'utf8'));
+
+/** @type {esbuild.BuildOptions} */
+const common = {
+  absWorkingDir: root,
+  bundle: true,
+  platform: 'node',
+  format: 'cjs',
+  target: 'node22',
+  external: ['vscode'],
+  sourcemap: !production,
+  minify: production,
+  logLevel: 'info',
+  define: { __EXTENSION_VERSION__: JSON.stringify(version) },
+};
+
+/** @type {esbuild.BuildOptions[]} */
+const builds = [
+  {
+    ...common,
+    entryPoints: {
+      extension: 'packages/client/src/extension.ts',
+      server: 'packages/server/src/server.ts',
+    },
+    outdir: 'packages/client/dist',
+  },
+];
+if (!production) {
+  builds.push({
+    ...common,
+    entryPoints: ['packages/client/test/**/*.test.ts'],
+    outdir: 'packages/client/out/test',
+  });
+}
+
+if (watch) {
+  for (const options of builds) {
+    const context = await esbuild.context(options);
+    await context.watch();
+  }
+} else {
+  await Promise.all(builds.map((options) => esbuild.build(options)));
+}

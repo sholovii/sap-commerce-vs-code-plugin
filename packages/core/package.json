@@ -1,0 +1,10 @@
+{
+  "name": "@vscode-hybris/core",
+  "version": "0.0.1",
+  "private": true,
+  "description": "Project discovery, parsers and indexes for SAP Commerce. No VS Code imports.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  }
+}

@@ -25,6 +25,12 @@ What we build and why is in [scope.md](scope.md). This file is how we build it.
   optional: features use them when they're installed and ready, and fall back to
   text-based lookups otherwise.
 - Repository is local only. No remote, no publishing.
+- A workspace may have no platform: CCv2 repositories often contain only
+  `hybris/config` and `hybris/bin/custom`, and many projects gitignore `bin/platform`
+  and `bin/modules`. Everything must work with custom extensions alone, and checks must
+  not report platform types as unknown when the platform isn't there.
+- The real project for smoke checks is passed in `HYBRIS_SMOKE_PROJECT` (see README).
+  The current reference is a standard-layout SAP Commerce 2211-jdk21 project.
 
 ## Code layout (set up in 0.1)
 
@@ -51,7 +57,7 @@ docs/        spike results and decisions
 | ID | Chunk | Days | Needs | Status |
 |---|---|---|---|---|
 | **0** | **Groundwork** | **8–11** | | |
-| 0.1 | Repo skeleton | 2–3 | – | todo |
+| 0.1 | Repo skeleton | 2–3 | – | done |
 | 0.2 | Fixture project and smoke script | 1 | 0.1 | todo |
 | 0.3 | Project discovery | 3–4 | 0.2 | todo |
 | 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
@@ -131,6 +137,13 @@ is chunk 6.8.
 - Pick the XML parser library. It must report element and attribute positions.
 - Done when F5 opens the fixture workspace, the status bar shows "SAP Commerce", and
   the server answers a test request.
+- Outcome: htmlparser2 for XML, TypeScript 6.0, VS Code `^1.101.0`. Reasons and
+  benchmark in [docs/decisions/0001](docs/decisions/0001-tooling-and-xml-parser.md).
+  A `fixtures/minimal` project with just the two marker files was added for the
+  activation test; 0.2 builds the full fixture. No CI, since the repository has no remote.
+  The extension tests (`npm run test:extension`, `npm run test:smoke`) cover what F5
+  checks by hand. On the reference project, startup to a ready language server takes
+  about 1.6 s, mostly the workspace search for marker files; look at this again in 0.3.
 
 **0.2 Fixture project and smoke script** (1 day). Needs: 0.1.
 - A synthetic `hybris/` tree written by us: a stub platform with a few core types, and
@@ -157,6 +170,10 @@ is chunk 6.8.
 - Run one `@UnitTest` and one `@IntegrationTest` through Test Runner for Java with
   `java.test.config`.
 - Check that the Java extension's compile output doesn't clash with ant's `classes` folders.
+- The reference project builds with SAP's Gradle plugin (`sap.commerce.build`) from a
+  `build.gradle.kts` at its root, and 17 of its 24 custom extensions have Eclipse files.
+  Check what Red Hat Java's automatic Gradle import does with that, and whether it
+  should be turned off for these workspaces.
 - Done when `docs/spikes/java-classpath.md` records the results and picks the route
   for phase 3.
 

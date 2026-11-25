@@ -1,0 +1,35 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Run extension (fixture)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/packages/client",
+        "${workspaceFolder}/fixtures/minimal"
+      ],
+      "outFiles": ["${workspaceFolder}/packages/client/dist/**/*.js"],
+      "preLaunchTask": "build"
+    },
+    {
+      "name": "Run extension (real project)",
+      "type": "extensionHost",
+      "request": "launch",
+      "args": [
+        "--extensionDevelopmentPath=${workspaceFolder}/packages/client",
+        "${env:HYBRIS_SMOKE_PROJECT}"
+      ],
+      "outFiles": ["${workspaceFolder}/packages/client/dist/**/*.js"],
+      "preLaunchTask": "build"
+    },
+    {
+      "name": "Attach to language server",
+      "type": "node",
+      "request": "attach",
+      "port": 6009,
+      "restart": true,
+      "outFiles": ["${workspaceFolder}/packages/client/dist/**/*.js"]
+    }
+  ]
+}
