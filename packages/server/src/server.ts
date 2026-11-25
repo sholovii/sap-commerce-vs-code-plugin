@@ -4,11 +4,15 @@ import {
   beansXmlPath,
   discoverTests,
   formatImpex,
+  fxsCompletionAt,
+  fxsTargetAt,
   impexCompletionAt,
   impexTargetAt,
   itemsXmlPath,
+  parseFlexibleSearch,
   parseImpex,
   rowToFlexibleSearch,
+  type FxsDocument,
   type ImpexDocument,
 } from '@vscode-hybris/core';
 import {
@@ -34,6 +38,7 @@ import {
   extensionHover,
   extensionTargetAt,
 } from './features/extensionConfig';
+import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences } from './features/flexibleSearch';
 import {
   impexCompletions,
   impexDefinition,
@@ -87,23 +92,24 @@ connection.onInitialize((params): InitializeResult => {
       hoverProvider: true,
       workspaceSymbolProvider: true,
       codeLensProvider: {},
-      // " for XML attribute values; the others for ImpEx headers, modifiers and macros.
-      completionProvider: { triggerCharacters: ['"', '$', ';', '[', '(', ',', '='] },
+      // " for XML attribute values; the others for ImpEx headers, modifiers and macros, and
+      // FlexibleSearch braces, aliases and languages.
+      completionProvider: { triggerCharacters: ['"', '$', ';', '[', '(', ',', '=', '{', '.', ':'] },
     },
     serverInfo: { name: SERVER_NAME, version: __EXTENSION_VERSION__ },
   };
 });
 
 connection.onInitialized(() => {
-  // Formatting only for ImpEx: registered statically it would compete with the XML and Java formatters.
-  const impexSelector = { documentSelector: [{ language: 'impex' }] };
-  void connection.client.register(DocumentFormattingRequest.type, impexSelector);
-  void connection.client.register(DocumentRangeFormattingRequest.type, impexSelector);
+  // Formatting only for our languages: registered statically it would compete with the XML and Java formatters.
+  const selector = { documentSelector: [{ language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }] };
+  void connection.client.register(DocumentFormattingRequest.type, selector);
+  void connection.client.register(DocumentRangeFormattingRequest.type, selector);
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
   publishDiagnostics();
   markReady();
-  validateOpenImpex();
+  validateOpenScripts();
   // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks.
   setTimeout(() => {
     for (const project of workspace?.projects ?? []) {
@@ -116,10 +122,9 @@ connection.onInitialized(() => {
 // --- Requests -----------------------------------------------------------------------
 
 /** What kind of file a document is to us. */
-type FileKind = 'items' | 'beans' | 'spring' | 'localextensions' | 'extensioninfo' | 'java' | 'impex';
+type FileKind = 'items' | 'beans' | 'spring' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
 
 function kindOf(project: ProjectState, file: string): FileKind | undefined {
-  if (file.endsWith('.impex')) return 'impex';
   if (project.isItemsFile(file)) return 'items';
   if (project.isBeansFile(file)) return 'beans';
   if (project.isSpringFile(file)) return 'spring';
@@ -150,6 +155,12 @@ connection.onDefinition(async ({ textDocument, position }) => {
       const target = impexTargetAt(doc, at.project.types, at.offset);
       return target ? impexDefinition(at.project, doc, target, at.uri) : null;
     }
+    case 'flexibleSearch':
+    case 'polyglot': {
+      const doc = fxsDocument(at.uri, at.text);
+      const target = fxsTargetAt(doc, at.project.types, at.offset);
+      return target ? fxsDefinition(at.project, doc, target, at.uri) : null;
+    }
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -176,6 +187,11 @@ connection.onReferences(async ({ textDocument, position, context }) => {
     const doc = impexDocument(at.uri, at.text);
     const target = impexTargetAt(doc, at.project.types, at.offset);
     return target ? impexReferences(at.project, doc, target, at.uri, context.includeDeclaration) : null;
+  }
+  if (at.kind === 'flexibleSearch' || at.kind === 'polyglot') {
+    const doc = fxsDocument(at.uri, at.text);
+    const target = fxsTargetAt(doc, at.project.types, at.offset);
+    return target ? fxsReferences(at.project, doc, target, at.uri, context.includeDeclaration) : null;
   }
   if (at.kind === 'beans') {
     const target = beansTargetAt(at.text, at.offset);
@@ -215,6 +231,13 @@ connection.onHover(async ({ textDocument, position }) => {
       const hover = target && impexHover(at.project, target);
       return hover && target ? { ...hover, range: at.range(target.span) } : null;
     }
+    case 'flexibleSearch':
+    case 'polyglot': {
+      const doc = fxsDocument(at.uri, at.text);
+      const target = fxsTargetAt(doc, at.project.types, at.offset);
+      const hover = target && fxsHover(at.project, target);
+      return hover && target ? { ...hover, range: at.range(target.span) } : null;
+    }
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -240,15 +263,22 @@ connection.onCompletion(async ({ textDocument, position }) => {
     const completion = impexCompletionAt(doc, at.project.types, at.offset);
     return completion ? impexCompletions(at.project, doc, completion) : null;
   }
+  if (at.kind === 'flexibleSearch' || at.kind === 'polyglot') {
+    const doc = fxsDocument(at.uri, at.text);
+    const completion = fxsCompletionAt(doc, at.project.types, at.offset);
+    return completion ? fxsCompletions(at.project, doc, completion) : null;
+  }
   return null;
 });
 
-connection.onDocumentFormatting(async ({ textDocument }) => impexFormatting(textDocument.uri));
+connection.onDocumentFormatting(async ({ textDocument }) => scriptFormatting(textDocument.uri));
 
-connection.onDocumentRangeFormatting(async ({ textDocument, range }) => impexFormatting(textDocument.uri, range));
+connection.onDocumentRangeFormatting(async ({ textDocument, range }) => scriptFormatting(textDocument.uri, range));
 
-async function impexFormatting(uri: string, range?: { start: Position; end: Position }) {
+/** ImpEx formats the blocks in the range; a query file is formatted whole. */
+async function scriptFormatting(uri: string, range?: { start: Position; end: Position }) {
   const at = await locate(uri, { line: 0, character: 0 });
+  if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') return fxsFormatting(fxsDocument(uri, at.text));
   if (at?.kind !== 'impex') return null;
   const doc = impexDocument(uri, at.text);
   const span = range && { start: doc.lines.offsetAt(range.start), end: doc.lines.offsetAt(range.end) };
@@ -313,14 +343,15 @@ const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
 documents.onDidChangeContent(({ document }) => {
   scheduleUpdate(document.uri, 300);
-  if (isImpex(document)) scheduleImpexValidation(document.uri, 300);
+  if (scriptKind(document)) scheduleScriptValidation(document.uri, 300);
 });
 documents.onDidClose(({ document }) => {
   scheduleUpdate(document.uri, 0);
-  if (isImpex(document)) {
+  if (scriptKind(document)) {
     clearTimeout(pendingValidations.get(document.uri));
     pendingValidations.delete(document.uri);
     impexDocuments.delete(document.uri);
+    fxsDocuments.delete(document.uri);
     void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
   }
 });
@@ -343,8 +374,8 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
     publishDiagnostics();
     void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
   }
-  // Types or properties may have changed under the open ImpEx files.
-  if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenImpex();
+  // Types or properties may have changed under the open ImpEx and query files.
+  if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();
 });
 
 function scheduleUpdate(uri: string, delayMs: number): void {
@@ -357,18 +388,34 @@ function scheduleUpdate(uri: string, delayMs: number): void {
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
-      if (project.isItemsFile(file)) validateOpenImpex();
+      if (project.isItemsFile(file)) validateOpenScripts();
     }, delayMs),
   );
 }
 
-// --- ImpEx documents -----------------------------------------------------------------
+// --- ImpEx and query documents -------------------------------------------------------
+
+/** Documents in our own languages, which work saved or not and outside the installation. */
+type ScriptKind = 'impex' | 'flexibleSearch' | 'polyglot';
 
 const impexDocuments = new Map<string, { text: string; doc: ImpexDocument }>();
+const fxsDocuments = new Map<string, { text: string; doc: FxsDocument }>();
 const pendingValidations = new Map<string, ReturnType<typeof setTimeout>>();
 
-function isImpex(document: TextDocument): boolean {
-  return document.languageId === 'impex' || document.uri.endsWith('.impex');
+function scriptKind(document: TextDocument): ScriptKind | undefined {
+  const uri = document.uri.toLowerCase();
+  if (document.languageId === 'impex' || uri.endsWith('.impex')) return 'impex';
+  if (document.languageId === 'polyglotquery' || uri.endsWith('.pgq')) return 'polyglot';
+  if (document.languageId === 'flexiblesearch' || uri.endsWith('.fxs') || uri.endsWith('.flexsearch')) return 'flexibleSearch';
+  return undefined;
+}
+
+function fxsDocument(uri: string, text: string): FxsDocument {
+  const cached = fxsDocuments.get(uri);
+  if (cached?.text === text) return cached.doc;
+  const doc = parseFlexibleSearch(text);
+  fxsDocuments.set(uri, { text, doc });
+  return doc;
 }
 
 /** The parsed document, reused while its text doesn't change. */
@@ -380,25 +427,27 @@ function impexDocument(uri: string, text: string): ImpexDocument {
   return doc;
 }
 
-function scheduleImpexValidation(uri: string, delayMs: number): void {
+function scheduleScriptValidation(uri: string, delayMs: number): void {
   clearTimeout(pendingValidations.get(uri));
   pendingValidations.set(
     uri,
     setTimeout(() => {
       pendingValidations.delete(uri);
-      void validateImpexDocument(uri);
+      void validateScript(uri);
     }, delayMs),
   );
 }
 
-async function validateImpexDocument(uri: string): Promise<void> {
+async function validateScript(uri: string): Promise<void> {
   const at = await locate(uri, { line: 0, character: 0 });
-  if (at?.kind !== 'impex') return;
-  void connection.sendDiagnostics({ uri, diagnostics: impexDiagnostics(at.project, impexDocument(uri, at.text)) });
+  if (at?.kind === 'impex') void connection.sendDiagnostics({ uri, diagnostics: impexDiagnostics(at.project, impexDocument(uri, at.text)) });
+  else if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') {
+    void connection.sendDiagnostics({ uri, diagnostics: fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind) });
+  }
 }
 
-function validateOpenImpex(): void {
-  for (const document of documents.all()) if (isImpex(document)) scheduleImpexValidation(document.uri, 0);
+function validateOpenScripts(): void {
+  for (const document of documents.all()) if (scriptKind(document)) scheduleScriptValidation(document.uri, 0);
 }
 
 documents.listen(connection);
@@ -424,18 +473,19 @@ function fileOf(uri: string): string | undefined {
 
 /**
  * The project, text and cursor offset for a request; undefined outside SAP Commerce files. An
- * ImpEx file outside the installation, or not saved yet, belongs to the only project if there's one.
+ * ImpEx or query file outside the installation, or not saved yet, belongs to the only project if
+ * there's one.
  */
 async function locate(uri: string, position: Position) {
   await ready;
   const document = documents.get(uri);
   if (!document) return undefined;
   const file = fileOf(uri);
-  const impex = isImpex(document);
+  const script = scriptKind(document);
   const only = workspace?.projects.length === 1 ? workspace.projects[0] : undefined;
-  const project = (file ? workspace?.projectFor(file) : undefined) ?? (impex ? only : undefined);
-  const kind: FileKind | undefined = impex ? 'impex' : file && project ? kindOf(project, file) : undefined;
-  if (!project || !kind || (!file && !impex)) return undefined;
+  const project = (file ? workspace?.projectFor(file) : undefined) ?? (script ? only : undefined);
+  const kind: FileKind | undefined = script ?? (file && project ? kindOf(project, file) : undefined);
+  if (!project || !kind || (!file && !script)) return undefined;
   return {
     uri,
     file: file ?? '',

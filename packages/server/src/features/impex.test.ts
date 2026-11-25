@@ -47,7 +47,7 @@ describe('ImpEx in the server', () => {
     expect(attribute.target).toMatchObject({ kind: 'attribute', qualifier: 'type', declaredOn: 'Warranty' });
     expect(impexDefinition(project!, attribute.doc, attribute.target!, attribute.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-items.xml:42']);
     const inherited = open(products, 'code[unique=true]');
-    expect(impexDefinition(project!, inherited.doc, inherited.target!, inherited.uri).map(where)).toEqual(['bin/platform/ext/core/resources/core-items.xml:73']);
+    expect(impexDefinition(project!, inherited.doc, inherited.target!, inherited.uri).map(where)).toEqual(['bin/platform/ext/core/resources/core-items.xml:77']);
   });
 
   it('goes from a macro to its definition, and from $config- to the property', () => {

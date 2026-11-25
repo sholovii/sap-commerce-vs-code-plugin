@@ -54,7 +54,7 @@ describe('TypeIndex on fixtures/shop', () => {
     const names = attributeNames('ShopProduct');
     expect(names[0]).toBe('refurbished@shopcore');
     expect(names).toContain('warrantyYears@shopcore');
-    expect(names.slice(-2)).toEqual(['creationtime@core', 'modifiedtime@core']);
+    expect(names.slice(-3)).toEqual(['creationtime@core', 'modifiedtime@core', 'pk@core']);
     expect(index.findAttribute('ShopProduct', 'CatalogVersion')?.declaredOn).toBe('Product');
   });
 

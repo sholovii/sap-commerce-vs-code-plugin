@@ -43,8 +43,11 @@ Cases it covers:
   a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section. Both files
   validate without problems; the ImpEx tests rely on that, and on the line numbers of the
   declarations in `shopcore-items.xml` and `core-items.xml`.
-- **FlexibleSearch.** A `.fxs` file, and a query built from `WarrantyModel` constants
-  in `DefaultWarrantyService`.
+- **FlexibleSearch.** A `.fxs` file (a join, a localized attribute, a parameter), a `.pgq`
+  Polyglot query, and a query built from `WarrantyModel` constants in
+  `DefaultWarrantyService`. Both query files validate without problems; `lang.packs` in
+  `bin/platform/project.properties` gives the languages (`en`, `de`). `Item` declares `pk`,
+  as the platform does.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
   `bin/platform/setantenv.sh` and `bin/platform/apache-ant/bin/ant` are fakes: the "ant"
   writes a JUnit report for `DefaultWarrantyServiceTest` into `hybris/log/junit` (ignored by

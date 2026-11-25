@@ -15,6 +15,7 @@ const SYNTAXES = path.resolve(import.meta.dirname, '../../syntaxes');
 const GRAMMAR_FILES: Record<string, string> = {
   'source.impex': 'impex.tmLanguage.json',
   'source.flexiblesearch': 'flexiblesearch.tmLanguage.json',
+  'source.polyglotquery': 'polyglotquery.tmLanguage.json',
 };
 
 let registry: vsctm.Registry | undefined;

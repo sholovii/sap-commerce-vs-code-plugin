@@ -144,7 +144,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
     // No scheme filter, so features also work in diff and PR views.
-    documentSelector: [{ language: 'xml' }, { language: 'java' }, { language: 'impex' }],
+    documentSelector: [{ language: 'xml' }, { language: 'java' }, { language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }],
     initializationOptions,
     synchronize: {
       fileEvents: [

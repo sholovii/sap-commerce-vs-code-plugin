@@ -1,0 +1,64 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "Polyglot Query",
+  "scopeName": "source.polyglotquery",
+  "patterns": [
+    { "include": "#get" },
+    { "include": "#braces" },
+    { "include": "#parameter" },
+    { "include": "#keyword" },
+    { "include": "#string" },
+    { "include": "#number" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "get": {
+      "match": "(?i)\\b(get)\\s*(\\{)\\s*([A-Za-z_]\\w*)\\s*(\\})",
+      "captures": {
+        "1": { "name": "keyword.other.polyglotquery" },
+        "2": { "name": "punctuation.section.braces.begin.polyglotquery" },
+        "3": { "name": "entity.name.type.polyglotquery" },
+        "4": { "name": "punctuation.section.braces.end.polyglotquery" }
+      }
+    },
+    "braces": {
+      "name": "meta.braces.polyglotquery",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.braces.begin.polyglotquery" } },
+      "endCaptures": { "0": { "name": "punctuation.section.braces.end.polyglotquery" } },
+      "patterns": [
+        {
+          "match": "(\\[)([\\w\\-]+)(\\])",
+          "captures": {
+            "1": { "name": "punctuation.definition.locale.begin.polyglotquery" },
+            "2": { "name": "constant.language.locale.polyglotquery" },
+            "3": { "name": "punctuation.definition.locale.end.polyglotquery" }
+          }
+        },
+        { "match": "\\b[A-Za-z_]\\w*\\b", "name": "variable.other.property.polyglotquery" }
+      ]
+    },
+    "parameter": {
+      "match": "\\?[A-Za-z_][\\w.]*",
+      "name": "variable.parameter.polyglotquery"
+    },
+    "keyword": {
+      "match": "(?i)\\b(get|where|and|or|not|is|null|order|by|asc|desc)\\b",
+      "name": "keyword.other.polyglotquery"
+    },
+    "string": {
+      "name": "string.quoted.single.polyglotquery",
+      "begin": "'",
+      "end": "'(?!')"
+    },
+    "number": {
+      "match": "\\b\\d+(\\.\\d+)?\\b",
+      "name": "constant.numeric.polyglotquery"
+    },
+    "operator": {
+      "match": "<>|!=|<=|>=|=|<|>",
+      "name": "keyword.operator.polyglotquery"
+    }
+  }
+}

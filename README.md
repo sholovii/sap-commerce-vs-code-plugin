@@ -83,6 +83,16 @@ Running tests is turned off until the workspace is trusted.
 - **SAP Commerce: Open Row as FlexibleSearch Query** (editor context menu): the query that
   finds the item of the data row under the cursor.
 
+### Phase 5
+
+- **FlexibleSearch** (`.fxs`, `.flexsearch`) and **Polyglot Query** (`.pgq`), saved or not:
+  checks for unknown types, aliases and attributes, `[lang]` on an attribute that isn't
+  localized, languages that aren't in `lang.packs`, and what Polyglot Query doesn't support.
+- Go to definition, find references and hover for types, aliases, attributes and
+  parameters; completion of types, aliases, attributes, languages and keywords.
+- **Format Document** puts clauses on their own lines, lines up joins and indents
+  subqueries.
+
 ## Development
 
 Needs Node 22.13 or later.
@@ -100,7 +110,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, the ImpEx grammar, parser, formatter and checks on every `.impex` file, and the ImpEx usage index |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, the ImpEx grammar, parser, formatter and checks on every `.impex` file, the ImpEx usage index, and the FlexibleSearch parser, formatter and checks on the queries in Java and XML |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which

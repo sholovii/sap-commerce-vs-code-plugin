@@ -9,6 +9,7 @@
 		<atomictype class="java.lang.Integer" extends="java.lang.Number" autocreate="true" generate="false"/>
 		<atomictype class="java.lang.Double" extends="java.lang.Number" autocreate="true" generate="false"/>
 		<atomictype class="java.util.Date" extends="java.lang.Object" autocreate="true" generate="false"/>
+		<atomictype class="de.hybris.platform.core.PK" extends="java.lang.Object" autocreate="true" generate="false"/>
 	</atomictypes>
 
 	<maptypes>
@@ -31,6 +32,9 @@
 					<modifiers write="false" initial="true"/>
 				</attribute>
 				<attribute qualifier="modifiedtime" type="java.util.Date">
+					<persistence type="property"/>
+				</attribute>
+				<attribute qualifier="pk" type="de.hybris.platform.core.PK">
 					<persistence type="property"/>
 				</attribute>
 			</attributes>

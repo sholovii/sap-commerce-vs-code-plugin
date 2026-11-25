@@ -29,7 +29,8 @@ import {
 } from 'vscode-languageserver';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
-import { attributeMarkdown, formatType, typeMarkdown } from './itemsXml';
+import { attributeMarkdown, typeMarkdown } from './itemsXml';
+import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 const SEVERITY: Record<ImpexProblem['severity'], DiagnosticSeverity> = {
   error: DiagnosticSeverity.Error,
@@ -170,34 +171,9 @@ export function impexCompletions(project: ProjectState, doc: ImpexDocument, comp
     case 'mode':
       return Object.entries(MODE_DOCS).map(([mode, documentation]) => item(mode, CompletionItemKind.Keyword, { insertText: `${mode} `, documentation, command: SUGGEST_AGAIN }));
     case 'type':
-      return types
-        .all()
-        .filter((t) => (t.kind === 'item' || t.kind === 'relation' || t.kind === 'enum') && (t.creator || t.declarations.length))
-        .map((t) =>
-          item(t.code, t.kind === 'enum' ? CompletionItemKind.Enum : t.kind === 'relation' ? CompletionItemKind.Interface : CompletionItemKind.Class, {
-            detail: `${t.kind === 'item' ? 'item type' : t.kind}${t.creator ? ` · ${t.creator.extension}` : ''}`,
-          }),
-        );
-    case 'attribute': {
-      if (!completion.owner) return [];
-      const owner = completion.owner;
-      const relation = owner.creator?.relation;
-      const ends = relation
-        ? [
-            item('source', CompletionItemKind.Field, { detail: `${relation.source.type} · relation source`, sortText: '0source' }),
-            item('target', CompletionItemKind.Field, { detail: `${relation.target.type} · relation target`, sortText: '0target' }),
-          ]
-        : [];
-      const attributes = types.attributesOf(owner.code).map((a, i) =>
-        item(a.attribute.qualifier, CompletionItemKind.Field, {
-          detail: `${formatType(a.attribute)} · ${a.declaredOn}`,
-          ...(a.attribute.description ? { documentation: a.attribute.description } : {}),
-          // Own attributes first, then inherited ones from the nearest type up.
-          sortText: `1${String(i).padStart(4, '0')}`,
-        }),
-      );
-      return [...ends, ...attributes];
-    }
+      return typeCompletionItems(types, range);
+    case 'attribute':
+      return completion.owner ? attributeCompletionItems(types, completion.owner, range) : [];
     case 'modifier': {
       const names = completion.level === 'header' ? TYPE_MODIFIERS : ATTRIBUTE_MODIFIERS;
       return names.map((name) =>

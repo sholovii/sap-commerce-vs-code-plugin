@@ -1,0 +1,12 @@
+{
+  "GET": {
+    "prefix": "get",
+    "body": ["GET {${1:Product}} WHERE {${2:code}} = ?${3:code}"],
+    "description": "Polyglot query for one type"
+  },
+  "GET ORDER BY": {
+    "prefix": "getorder",
+    "body": ["GET {${1:Product}} WHERE {${2:code}} = ?${3:code} ORDER BY {${4:code}} ${5|ASC,DESC|}"],
+    "description": "Polyglot query, sorted"
+  }
+}

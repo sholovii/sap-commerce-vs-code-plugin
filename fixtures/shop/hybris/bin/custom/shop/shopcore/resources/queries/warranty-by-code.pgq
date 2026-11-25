@@ -1,0 +1,1 @@
+GET {Warranty} WHERE {code} = ?code AND {name[en]} IS NOT NULL ORDER BY {code} ASC

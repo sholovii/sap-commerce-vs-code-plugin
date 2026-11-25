@@ -23,3 +23,6 @@ export * from './impex/navigation';
 export * from './impex/completion';
 export * from './impex/format';
 export * from './impex/flexibleSearch';
+export * from './flexibleSearch/parser';
+export * from './flexibleSearch/format';
+export * from './flexibleSearch/analysis';

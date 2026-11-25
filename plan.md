@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–4 done (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–5 done (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -97,10 +97,10 @@ docs/        spike results and decisions
 | 4.7 | Formatter | 3–4 | 4.2 | done |
 | 4.8 | Row to FlexibleSearch | 1–2 | 4.2, 1.1 | done |
 | **5** | **FlexibleSearch and Polyglot Query** (checkpoint v0.5 = release 2) | **12–16** | | |
-| 5.1 | FlexibleSearch parser | 4–5 | 0.1 | todo |
-| 5.2 | FlexibleSearch formatter | 1–2 | 5.1 | todo |
-| 5.3 | FlexibleSearch completion and validation | 4–5 | 5.1, 1.1 | todo |
-| 5.4 | Polyglot Query | 3–4 | 5.3 | todo |
+| 5.1 | FlexibleSearch parser | 4–5 | 0.1 | done |
+| 5.2 | FlexibleSearch formatter | 1–2 | 5.1 | done |
+| 5.3 | FlexibleSearch completion and validation | 4–5 | 5.1, 1.1 | done |
+| 5.4 | Polyglot Query | 3–4 | 5.3 | done |
 | **6** | **Deeper checks** (release 3) | **26–37** | | |
 | 6.1 | `items.xml` structural checks | 3–4 | 1.1 | todo |
 | 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | todo |
@@ -516,16 +516,54 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 **5.1 FlexibleSearch parser** (4–5 days). Needs: 0.1.
 - Clauses, `{Type AS a JOIN …}`, `{a:attr[lang]}`, `{{subqueries}}`, `?params`.
   Error-tolerant, with positions.
+- Outcome: `core/src/flexibleSearch/parser.ts`. SQL stays tokens; the parser finds the
+  FROM blocks (types, aliases, `Type!`, joins, comma-separated types), the attribute
+  braces (`.` or `:`, `[lang]`, `:o` and other one-letter markers) and subqueries, with
+  correlated subqueries seeing the aliases around them. `}}` is never a token, so
+  `ON {a.x} = {b.pk}}` closes a column and a block. FROM inside a function
+  (`EXTRACT(YEAR FROM …)`) doesn't start a FROM clause, and any word after AS is an alias
+  (`{Order AS or}` is in SAP's code). Checked on the queries written out in full in the
+  Java and XML of both projects (737 and 991, of which about 90 Polyglot): no crashes, all
+  parsed in about 20 ms; the 13–14 errors left are in strings that aren't whole queries
+  (test input, log messages, pieces glued together in code).
 
 **5.2 FlexibleSearch formatter** (1–2 days). Needs: 5.1.
+- Outcome: `core/src/flexibleSearch/format.ts`: clauses on their own lines, AND and OR of
+  WHERE indented, joins lined up under the first type, short subqueries inline and long
+  ones on lines of their own, keywords in capitals. Only whitespace and keyword case
+  change; text with syntax errors is left alone. On all real queries the tokens stay the
+  same and a second run changes nothing.
 
 **5.3 FlexibleSearch completion and validation** (4–5 days). Needs: 5.1, 1.1.
 - Completion for types, attributes and aliases.
 - Checks for unknown type, attribute or alias, localized marker on a non-localized
   attribute, unsupported language, and colon separator.
+- Outcome: `core/src/flexibleSearch/analysis.ts`. Checks: unknown type (with the platform
+  only), unknown alias, unknown attribute (when the type and its supertypes are all
+  declared), `[lang]` on an attribute that isn't localized, a language not in `lang.packs`
+  (`[ANY]` is fine), the same alias twice, and a hint for a type written in another case.
+  "Colon separator" became a hint when a query mixes `.` and `:`, since both work. Tuned
+  on the real queries:
+  - an attribute without an alias is looked up on every type of the query, as SAP's and
+    the ant project's code relies on;
+  - no case hint for attributes: `{PK}` is everywhere;
+  - a statement without FROM is a piece of a query (a search restriction, a WHERE added in
+    code), so its aliases aren't checked.
+  What's left are real problems, mostly in tests that build invalid queries on purpose,
+  and an alias `ug` used with `{UserGroup AS u}` in an SAP test.
+  Also go to definition, find references and hover for types, aliases, attributes and
+  parameters (find references on an attribute includes ImpEx usages), and completion of
+  types, aliases (with the separator the file uses), attributes, languages and keywords.
+  Works in `.fxs` and `.flexsearch` files, saved or not, like the query opened from an
+  ImpEx row.
 
 **5.4 Polyglot Query** (3–4 days). Needs: 5.3.
 - Parser, highlighting, completion and validation, reusing the FlexibleSearch parts.
+- Outcome: `.pgq` files, with their own grammar and snippets. The FlexibleSearch parser
+  reads `GET {Type} …` too; checks add aliases (not allowed), more than one type,
+  subqueries, literal values and anything besides comparisons, IS [NOT] NULL, AND, OR, NOT
+  and ORDER BY, and a `.pgq` statement that doesn't start with GET. SAP's 90-odd Polyglot
+  queries pass these checks.
 
 **Checkpoint v0.5 = release 2.**
 

@@ -55,6 +55,17 @@
           ".flexsearch"
         ],
         "configuration": "./languages/flexiblesearch.language-configuration.json"
+      },
+      {
+        "id": "polyglotquery",
+        "aliases": [
+          "Polyglot Query",
+          "pgq"
+        ],
+        "extensions": [
+          ".pgq"
+        ],
+        "configuration": "./languages/polyglotquery.language-configuration.json"
       }
     ],
     "grammars": [
@@ -67,6 +78,11 @@
         "language": "flexiblesearch",
         "scopeName": "source.flexiblesearch",
         "path": "./syntaxes/flexiblesearch.tmLanguage.json"
+      },
+      {
+        "language": "polyglotquery",
+        "scopeName": "source.polyglotquery",
+        "path": "./syntaxes/polyglotquery.tmLanguage.json"
       }
     ],
     "snippets": [
@@ -77,6 +93,10 @@
       {
         "language": "flexiblesearch",
         "path": "./snippets/flexiblesearch.json"
+      },
+      {
+        "language": "polyglotquery",
+        "path": "./snippets/polyglotquery.json"
       }
     ],
     "configuration": {

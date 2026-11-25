@@ -143,6 +143,24 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')), `definition of ${header[2]} found`);
   });
 
+  test('checks an unsaved FlexibleSearch query against the platform types', async () => {
+    const document = await vscode.workspace.openTextDocument({
+      language: 'flexiblesearch',
+      content: 'SELECT {p.pk} FROM {Product AS p JOIN CatalogVersion AS cv ON {p.catalogVersion} = {cv.pk}} WHERE {cv.version} = ?v AND {p.nosuch} IS NULL',
+    });
+    await vscode.window.showTextDocument(document);
+    const started = Date.now();
+    let diagnostics: vscode.Diagnostic[] = [];
+    for (let i = 0; i < 50 && !diagnostics.length; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      diagnostics = vscode.languages.getDiagnostics(document.uri);
+    }
+    const locations = await definitions(document.uri, document.positionAt(document.getText().indexOf('CatalogVersion AS') + 1));
+    console.log(`    query: ${diagnostics.map((d) => `${d.code} ${document.getText(d.range)}`).join(', ')}; CatalogVersion → ${locations[0]?.uri.fsPath.split(path.sep).at(-1)} (${Date.now() - started} ms)`);
+    assert.deepEqual(diagnostics.map((d) => `${d.code} ${document.getText(d.range)}`), ['unknown-attribute nosuch']);
+    assert.ok(locations.some((l) => l.uri.fsPath.endsWith('catalog-items.xml')));
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

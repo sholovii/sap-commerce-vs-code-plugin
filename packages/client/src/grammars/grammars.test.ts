@@ -66,3 +66,16 @@ describe('FlexibleSearch grammar', async () => {
     expect(last(scopesOf(nested, "''"))).toBe('constant.character.escape.flexiblesearch');
   });
 });
+
+describe('Polyglot Query grammar', async () => {
+  const tokens = await tokenize('source.polyglotquery', read('queries/warranty-by-code.pgq'));
+
+  it('highlights GET and its type, attributes, languages, parameters and keywords', () => {
+    expect(last(scopesOf(tokens, 'GET'))).toBe('keyword.other.polyglotquery');
+    expect(last(scopesOf(tokens, 'Warranty'))).toBe('entity.name.type.polyglotquery');
+    expect(last(scopesOf(tokens, 'code'))).toBe('variable.other.property.polyglotquery');
+    expect(last(scopesOf(tokens, 'en'))).toBe('constant.language.locale.polyglotquery');
+    expect(last(scopesOf(tokens, '?code'))).toBe('variable.parameter.polyglotquery');
+    expect(last(scopesOf(tokens, 'ORDER'))).toBe('keyword.other.polyglotquery');
+  });
+});
