@@ -1,0 +1,9 @@
+# Only the bundles, the language files and the manifest go into the VSIX.
+src/**
+test/**
+out/**
+smoke/**
+tsconfig.json
+dist/**/*.map
+.vscode-test.mjs
+**/*.ts

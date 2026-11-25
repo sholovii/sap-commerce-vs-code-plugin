@@ -31,3 +31,4 @@ export * from './itemsChecks';
 export * from './beansChecks';
 export * from './backofficeConfig';
 export * from './backofficeChecks';
+export * from './paths';

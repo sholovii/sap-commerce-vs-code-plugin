@@ -2,6 +2,7 @@
 // fully qualified name → file in an extension's source folders or the generated sources.
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
+import { isInside } from './paths';
 import type { ProjectModel } from './discovery';
 
 /** Source folders of an extension, in the order they're searched. */
@@ -55,19 +56,19 @@ export class JavaFiles {
   }
 
   isGenerated(file: string): boolean {
-    return Boolean(this.generatedDir && file.startsWith(this.generatedDir + path.sep));
+    return Boolean(this.generatedDir && isInside(this.generatedDir, file));
   }
 
   /** The fully qualified name a file has by its location in a source folder. */
   qualifiedNameOf(file: string): string | undefined {
-    const root = this.roots.find((r) => file.startsWith(r.dir + path.sep));
+    const root = this.roots.find((r) => isInside(r.dir, file));
     if (!root || !file.endsWith('.java')) return undefined;
     return path.relative(root.dir, file).slice(0, -'.java'.length).split(path.sep).join('.');
   }
 
   /** The extension whose source folders contain the file. */
   extensionOf(file: string): string | undefined {
-    return this.roots.find((r) => file.startsWith(r.dir + path.sep))?.extension;
+    return this.roots.find((r) => isInside(r.dir, file))?.extension;
   }
 }
 

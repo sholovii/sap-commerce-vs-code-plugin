@@ -9,6 +9,7 @@ import {
   impexCompletionAt,
   impexTargetAt,
   itemsXmlPath,
+  normalizeDrive,
   parseBackofficeConfig,
   parseFlexibleSearch,
   parseImpex,
@@ -132,10 +133,11 @@ connection.onInitialized(() => {
   publishDiagnostics();
   markReady();
   validateOpenScripts();
-  // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks.
-  setTimeout(() => {
+  // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks,
+  // a few files at a time so requests are answered in between.
+  setTimeout(async () => {
     for (const project of workspace?.projects ?? []) {
-      project.impex.warm(project.types);
+      await project.impex.warmInBackground(project.types);
       connection.console.info(`${project.layout.hybrisDir}: ${project.impex.impexFiles().length} ImpEx files indexed in ${project.impex.lastRefreshMs} ms`);
     }
   }, 3000);
@@ -391,6 +393,7 @@ documents.onDidChangeContent(({ document }) => {
 });
 documents.onDidClose(({ document }) => {
   scheduleUpdate(document.uri, 0);
+  backofficeDocuments.delete(document.uri);
   if (isValidated(document)) {
     clearTimeout(pendingValidations.get(document.uri));
     pendingValidations.delete(document.uri);
@@ -549,7 +552,7 @@ function openText(file: string): string | undefined {
  */
 function fileOf(uri: string): string | undefined {
   const parsed = URI.parse(uri);
-  if (parsed.scheme === 'file') return parsed.fsPath;
+  if (parsed.scheme === 'file') return normalizeDrive(parsed.fsPath);
   const candidates = [parsed.fsPath, ...(options.workspaceFolders ?? []).map((folder) => path.join(folder, parsed.path))];
   return candidates.find((candidate) => workspace?.projectFor(candidate) && existsSync(candidate));
 }

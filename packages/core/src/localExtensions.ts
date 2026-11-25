@@ -5,6 +5,7 @@
 // - <extension name> is looked up in the scanned paths; <extension dir> points at a folder.
 // - Relative folders are resolved from the platform folder.
 import path from 'node:path';
+import { normalizeDrive } from './paths';
 import type { HybrisLayout } from './layout';
 import type { Problem } from './problems';
 import { LineIndex, type Range } from './text';
@@ -113,5 +114,5 @@ export function resolveDir(
     });
     return undefined;
   }
-  return path.resolve(platformHome, expanded);
+  return normalizeDrive(path.resolve(platformHome, expanded));
 }

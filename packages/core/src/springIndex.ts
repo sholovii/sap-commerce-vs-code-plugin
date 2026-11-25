@@ -9,6 +9,7 @@
 // an imported file comes before the file importing it.
 import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
+import { isInside } from './paths';
 import type { LoadedExtension, ProjectModel } from './discovery';
 import { readProperties } from './properties';
 import { parseSpringXml, type SpringAlias, type SpringBean, type SpringFile, type SpringReference } from './springXml';
@@ -74,7 +75,7 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
     return undefined;
   };
   const extensionOf = (file: string) =>
-    project.extensions.find((e) => file.startsWith(e.dir + path.sep))?.name ?? project.extensions[0]?.name ?? '';
+    project.extensions.find((e) => isInside(e.dir, file))?.name ?? project.extensions[0]?.name ?? '';
 
   /** Resolves one location; `baseDir` is used for relative paths, otherwise the classpath. */
   const resolve = (value: string, from: LoadedExtension | undefined, baseDir?: string) => {

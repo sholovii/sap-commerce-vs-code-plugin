@@ -7,6 +7,8 @@ import { impexUsages, parseImpex, type Location, type ProjectModel, type TypeInd
 interface Entry {
   mtimeMs: number;
   size: number;
+  /** For a file open in the editor: the text it was read from. */
+  openText?: string;
   /** `kind:key` → locations. */
   usages: Map<string, Location[]>;
 }
@@ -43,41 +45,88 @@ export class ImpexIndex {
     this.refresh(types);
   }
 
+  /**
+   * Reads every file, giving way to other work every few dozen milliseconds, so the server
+   * keeps answering while a large project is read. Stops if the type system changes.
+   */
+  async warmInBackground(types: TypeIndex, sliceMs = 40): Promise<void> {
+    const started = performance.now();
+    this.reset(types);
+    let slice = performance.now();
+    for (const file of this.impexFiles()) {
+      if (this.indexedTypes !== types) return;
+      this.update(file, types);
+      if (performance.now() - slice >= sliceMs) {
+        await new Promise((resolve) => setImmediate(resolve));
+        slice = performance.now();
+      }
+    }
+    this.lastRefreshMs = Math.round(performance.now() - started);
+  }
+
   usages(types: TypeIndex, kind: 'type' | 'attribute', key: string): Location[] {
     this.refresh(types);
     const id = `${kind}:${key.toLowerCase()}`;
     return [...this.entries.values()].flatMap((e) => e.usages.get(id) ?? []);
   }
 
+  private reset(types: TypeIndex): void {
+    if (types === this.indexedTypes) return;
+    this.entries.clear();
+    this.indexedTypes = types;
+  }
+
   private refresh(types: TypeIndex): void {
     const started = performance.now();
-    if (types !== this.indexedTypes) {
-      this.entries.clear();
-      this.indexedTypes = types;
-    }
+    this.reset(types);
     const files = new Set(this.impexFiles());
     for (const file of this.entries.keys()) if (!files.has(file)) this.entries.delete(file);
-    for (const file of files) {
-      const open = this.openText(file);
-      let stat;
-      try {
-        stat = statSync(file);
-      } catch {
-        this.entries.delete(file);
-        continue;
-      }
-      const known = this.entries.get(file);
-      if (open === undefined && known && known.mtimeMs === stat.mtimeMs && known.size === stat.size) continue;
-      const text = open ?? readText(file);
-      // Open files are read again on every refresh: their text may differ from the disk.
-      this.entries.set(file, { mtimeMs: open === undefined ? stat.mtimeMs : -1, size: stat.size, usages: usagesOf(text, file, types) });
-    }
+    for (const file of files) this.update(file, types);
     this.lastRefreshMs = Math.round(performance.now() - started);
+  }
+
+  /** Reads a file again if it changed: on disk, or in the editor. */
+  private update(file: string, types: TypeIndex): void {
+    const open = this.openText(file);
+    const known = this.entries.get(file);
+    if (open !== undefined) {
+      // The editor's text, read again only when it changed.
+      if (known?.openText !== open) this.entries.set(file, { mtimeMs: -1, size: open.length, openText: open, usages: usagesOf(open, file, types) });
+      return;
+    }
+    let stat;
+    try {
+      stat = statSync(file);
+    } catch {
+      this.entries.delete(file);
+      return;
+    }
+    if (known && known.openText === undefined && known.mtimeMs === stat.mtimeMs && known.size === stat.size) return;
+    this.entries.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, usages: usagesOf(readText(file), file, types) });
   }
 }
 
+const HEADER_OR_MACRO = /^\s*(?:(?:INSERT_UPDATE|INSERT|UPDATE|REMOVE)\s|\$)/i;
+
+/**
+ * The text with only headers and macro definitions (and their continuation lines) left;
+ * other lines are emptied, keeping line numbers. Usages are all in headers, and data files
+ * are mostly rows.
+ */
+export function headersOnly(text: string): string {
+  let continued = false;
+  return text
+    .split('\n')
+    .map((line) => {
+      const keep = continued || HEADER_OR_MACRO.test(line);
+      continued = keep && /\\\r?$/.test(line);
+      return keep ? line : '';
+    })
+    .join('\n');
+}
+
 function usagesOf(text: string, file: string, types: TypeIndex): Map<string, Location[]> {
-  const doc = parseImpex(text);
+  const doc = parseImpex(headersOnly(text));
   const result = new Map<string, Location[]>();
   for (const usage of impexUsages(doc, types)) {
     const id = `${usage.kind}:${usage.key}`;

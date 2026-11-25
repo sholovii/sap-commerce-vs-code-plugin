@@ -1,5 +1,6 @@
 // Reads an extension's extensioninfo.xml.
 import path from 'node:path';
+import { isInside } from './paths';
 import type { HybrisLayout } from './layout';
 import type { Problem } from './problems';
 import { LineIndex, type Range } from './text';
@@ -88,10 +89,10 @@ export function parseExtensionInfo(
 }
 
 export function areaOf(layout: HybrisLayout, dir: string): ExtensionArea {
-  const isInside = (parent: string) => dir.startsWith(parent + path.sep);
-  if (isInside(path.join(layout.binDir, 'platform', 'ext'))) return 'platform';
-  if (isInside(path.join(layout.binDir, 'modules'))) return 'modules';
-  if (isInside(layout.customDir)) return 'custom';
+  const inside = (parent: string) => isInside(parent, dir);
+  if (inside(path.join(layout.binDir, 'platform', 'ext'))) return 'platform';
+  if (inside(path.join(layout.binDir, 'modules'))) return 'modules';
+  if (inside(layout.customDir)) return 'custom';
   return 'other';
 }
 

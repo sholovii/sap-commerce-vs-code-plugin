@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–5 done, and 6.1–6.7 (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–7 done except the optional 6.8; 7.2 is prepared but not run on Windows. Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -111,9 +111,9 @@ docs/        spike results and decisions
 | 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | done |
 | 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | todo |
 | **7** | **Hardening and release** | **5–8** | | |
-| 7.1 | Performance pass | 2–3 | – | todo |
-| 7.2 | Windows paths and edge cases | 1–2 | – | todo |
-| 7.3 | Docs and VSIX packaging | 2–3 | – | todo |
+| 7.1 | Performance pass | 2–3 | – | done |
+| 7.2 | Windows paths and edge cases | 1–2 | – | prepared, not run on Windows |
+| 7.3 | Docs and VSIX packaging | 2–3 | – | done |
 | | **Total** | **about 120–160** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -684,7 +684,28 @@ There's also a short performance check at every checkpoint.
 
 **7.1 Performance pass** (2–3 days). Startup, indexing time and memory on the largest
 real project available.
+- Outcome: `server/smoke/performance.smoke.ts` measures it. On the ant project (184
+  extensions, 3,285 types): startup 0.8 s without the cache and 0.3 s with it, 75 MB of
+  heap; on every configuration change the items.xml, beans.xml and Backoffice checks take
+  under 30 ms together; editing its largest items.xml (555 KB) costs 11 ms to parse and 6 ms
+  to rebuild the types; completion lists and symbols under 5 ms; finding the queries in a
+  large DAO a few ms. Fixed: the ImpEx usage index took 2 s in one go, so requests waited.
+  It now reads only header and macro lines (data files are mostly rows) and gives way every
+  40 ms: 0.9 s in all, and the server waits at most 81 ms. Open ImpEx files are read again
+  only when their text changed (a 15.8 MB data file took 160 ms on every find references).
 
 **7.2 Windows paths and edge cases** (1–2 days).
+- Outcome: prepared, not run on Windows. Folders are compared without case and with either
+  separator on Windows (`core/src/paths.ts`), and drive letters get one spelling (`c:`, as
+  VS Code writes them), so an absolute `C:\…` folder in `localextensions.xml` still
+  matches the documents VS Code opens. The ant runner already uses `cmd.exe`,
+  `setantenv.bat` and `taskkill` (3.A2), and limits command lines to what Windows allows.
+  Running the tests on Windows is still to do.
 
 **7.3 Docs and VSIX packaging** (2–3 days). README, settings reference, local VSIX build.
+- Outcome: a user guide in `packages/client/README.md`, which is also the extension's page
+  in VS Code: requirements, features by area, settings reference (including the defaults it
+  sets for `files.readonlyInclude` and `xml.symbols.excluded`), commands, known
+  limitations. `npm run package` builds `vscode-hybris.vsix` (352 KB: the two bundles,
+  language files, manifest and guide) with `@vscode/vsce`; checked by installing it into
+  a separate VS Code profile.

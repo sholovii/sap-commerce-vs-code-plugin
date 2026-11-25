@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import { normalizeDrive } from './paths';
 
 /** Marker for an installed platform, relative to the `hybris` folder. */
 const PLATFORM_MARKER = path.join('bin', 'platform', 'project.properties');
@@ -78,7 +79,9 @@ function matchMarker(file: string): { kind: 'platform' | 'config'; hybrisDir: st
   return undefined;
 }
 
-function emptyLayout(hybrisDir: string): HybrisLayout {
+function emptyLayout(dir: string): HybrisLayout {
+  // One spelling of the drive (c:), as VS Code gives it, so paths compare as equal.
+  const hybrisDir = normalizeDrive(dir);
   const binDir = path.join(hybrisDir, 'bin');
   return {
     hybrisDir,

@@ -6,6 +6,7 @@ import {
   beansFilesOf,
   dependencyChecker,
   discoverProject,
+  isInside,
   itemsFilesOf,
   JavaFiles,
   parseBeansXml,
@@ -114,7 +115,7 @@ export class ProjectState {
   }
 
   contains(file: string): boolean {
-    return file.startsWith(this.layout.hybrisDir + path.sep);
+    return isInside(this.layout.hybrisDir, file);
   }
 
   isItemsFile(file: string): boolean {

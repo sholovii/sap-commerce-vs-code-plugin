@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
+  isInside,
   identifierAt,
   LineIndex,
   parseJavaOutline,
@@ -136,7 +137,7 @@ export function javaHoverLinks(project: JavaProject, file: string, text: string,
 function contextOf(project: JavaProject, file: string): string {
   const extension = project.java.extensionOf(file);
   const web = extension ? project.model.extensions.find((e) => e.name === extension && e.webModule) : undefined;
-  return web && file.startsWith(path.join(web.dir, 'web') + path.sep) ? project.spring.contextFor(file, web.name) : 'core';
+  return web && isInside(path.join(web.dir, 'web'), file) ? project.spring.contextFor(file, web.name) : 'core';
 }
 
 /** The property behind a getter/setter declared at the cursor: getWarrantyYears → warrantyYears. */
