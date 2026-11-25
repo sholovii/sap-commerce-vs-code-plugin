@@ -137,7 +137,11 @@
         "**/hybris/bin/modules/**": true,
         "**/hybris/bin/ext-*/**": true,
         "**/hybris/bin/custom/**/gensrc/**": true
-      }
+      },
+      "xml.symbols.excluded": [
+        "**/*-items.xml",
+        "**/*-beans.xml"
+      ]
     },
     "commands": [
       {

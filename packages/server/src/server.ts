@@ -18,6 +18,7 @@ import {
 import {
   createConnection,
   DocumentFormattingRequest,
+  DocumentSymbolRequest,
   DocumentRangeFormattingRequest,
   FileChangeType,
   ProposedFeatures,
@@ -48,6 +49,8 @@ import {
   impexUsagesOfAttribute,
   impexUsagesOfType,
 } from './features/impex';
+import { itemsDiagnosticsByFile } from './features/itemsChecks';
+import { beansOutline, itemsOutline } from './features/outline';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
 import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
 import {
@@ -114,6 +117,13 @@ connection.onInitialized(() => {
   const selector = { documentSelector: [{ language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }] };
   void connection.client.register(DocumentFormattingRequest.type, selector);
   void connection.client.register(DocumentRangeFormattingRequest.type, selector);
+  // Outlines only where we name things better than the generic XML outline.
+  void connection.client.register(DocumentSymbolRequest.type, {
+    documentSelector: [
+      { language: 'xml', pattern: '**/*-items.xml' },
+      { language: 'xml', pattern: '**/*-beans.xml' },
+    ],
+  });
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
   publishDiagnostics();
@@ -305,6 +315,15 @@ connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: 
   return rowToFlexibleSearch(impexDocument(at.uri, at.text), at.project.types, at.offset, at.project.propertyMap()) ?? null;
 });
 
+connection.onDocumentSymbol(({ textDocument }) => {
+  const document = documents.get(textDocument.uri);
+  if (!document) return null;
+  const name = URI.parse(textDocument.uri).path;
+  if (name.endsWith('-items.xml')) return itemsOutline(document.getText());
+  if (name.endsWith('-beans.xml')) return beansOutline(document.getText());
+  return null;
+});
+
 connection.onCodeLens(async ({ textDocument }) => {
   const at = await locate(textDocument.uri, { line: 0, character: 0 });
   if (!at) return null;
@@ -374,6 +393,7 @@ documents.onDidClose(({ document }) => {
 connection.onDidChangeWatchedFiles(async ({ changes }) => {
   await ready;
   const reload = new Set<ProjectState>();
+  let itemsChanged = false;
   for (const change of changes) {
     const file = fileOf(change.uri);
     const project = file ? workspace?.projectFor(file) : undefined;
@@ -382,11 +402,14 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
     if (isExtensionConfigFile(file) || (addedOrRemoved && /-(items|beans)\.xml$/.test(file))) reload.add(project);
     else if (file.endsWith('.impex')) {
       if (addedOrRemoved) project.impex.forgetFileList();
-    } else if (!documents.get(change.uri)) project.updateFile(file);
+    } else if (!documents.get(change.uri)) {
+      project.updateFile(file);
+      if (project.isItemsFile(file)) itemsChanged = true;
+    }
   }
   for (const project of reload) logProject(project, project.load());
+  if (reload.size > 0 || itemsChanged) publishDiagnostics();
   if (reload.size > 0) {
-    publishDiagnostics();
     void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
   }
   // Types or properties may have changed under the open ImpEx and query files.
@@ -403,7 +426,10 @@ function scheduleUpdate(uri: string, delayMs: number): void {
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
-      if (project.isItemsFile(file)) validateOpenScripts();
+      if (project.isItemsFile(file)) {
+        publishDiagnostics();
+        validateOpenScripts();
+      }
     }, delayMs),
   );
 }
@@ -551,7 +577,10 @@ function extensionList(project: ProjectState): ExtensionListEntry[] {
 function publishDiagnostics(): void {
   const current = new Set<string>();
   for (const project of workspace?.projects ?? []) {
-    for (const [file, diagnostics] of diagnosticsByFile(project.model)) {
+    // Configuration problems and the items.xml checks, which can land in the same file.
+    const byFile = diagnosticsByFile(project.model);
+    for (const [file, diagnostics] of itemsDiagnosticsByFile(project)) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
+    for (const [file, diagnostics] of byFile) {
       const uri = toUri(file);
       current.add(uri);
       void connection.sendDiagnostics({ uri, diagnostics });

@@ -95,6 +95,16 @@ Running tests is turned off until the workspace is trusted.
 
 ### Phase 6 (so far)
 
+- **items.xml checks** for your own extensions, in the Problems panel: unknown types, types
+  from extensions that aren't required, types created twice or never, deployments (missing,
+  reserved or shared typecodes and tables), attributes declared twice or changed without
+  `redeclare`, mandatory attributes added to existing types without a default, naming case,
+  deprecated persistence, and ordered or list relation ends.
+- **Outline** of `items.xml` and `beans.xml` with type codes (and what they extend, their
+  table), attributes and their types, relation ends, indexes, enum values, bean classes
+  and properties. With Red Hat XML installed, its element-name outline steps aside for
+  these files (the `xml.symbols.excluded` default).
+
 - **Queries in Java code**: FlexibleSearch and Polyglot queries in string literals, text
   blocks and StringBuilders, also when joined with Model constants
   (`"SELECT {" + ProductModel.PK + "} FROM {" + ProductModel._TYPECODE + "}"`), are checked

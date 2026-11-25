@@ -27,3 +27,4 @@ export * from './flexibleSearch/parser';
 export * from './flexibleSearch/format';
 export * from './flexibleSearch/analysis';
 export * from './flexibleSearch/javaQueries';
+export * from './itemsChecks';

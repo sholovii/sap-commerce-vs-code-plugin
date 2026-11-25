@@ -18,6 +18,18 @@ async function eventually<T>(probe: () => T | undefined | Promise<T | undefined>
 }
 
 (enabled ? suite : suite.skip)('Schemas with Red Hat XML', () => {
+  test('the items.xml outline is ours: type codes, not element names', async () => {
+    const document = await vscode.workspace.openTextDocument(shopcoreItems);
+    await vscode.window.showTextDocument(document);
+    // Red Hat XML answers too until it has read the setting that excludes these files.
+    const names = await eventually(async () => {
+      const symbols = await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', document.uri);
+      const top = (symbols ?? []).map((s) => s.name);
+      return top.includes('Item types') && !top.includes('items') ? top : undefined;
+    }, 'our outline alone');
+    assert.deepEqual(names, ['Collection types', 'Enum types', 'Map types', 'Relations', 'Item types']);
+  });
+
   test('items.xml is validated against the platform schema', async () => {
     const api = (await vscode.extensions.getExtension<HybrisExtensionApi>('local.vscode-hybris')!.activate())!;
     const document = await vscode.workspace.openTextDocument(shopcoreItems);

@@ -25,6 +25,9 @@ import {
 import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 
+/** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
+const CACHE_FORMAT = 3;
+
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
 
@@ -234,7 +237,7 @@ export class Workspace {
   constructor(layouts: readonly HybrisLayout[], storageDir: string | undefined, version: string, openText: OpenDocumentText) {
     this.projects = layouts.map((layout, i) => {
       const cache = <T>(kind: string) =>
-        new FileCache<T>(storageDir ? path.join(storageDir, `${kind}-cache-${i}.json`) : undefined, `${version}:${layout.hybrisDir}`);
+        new FileCache<T>(storageDir ? path.join(storageDir, `${kind}-cache-${i}.json`) : undefined, `${version}:${CACHE_FORMAT}:${layout.hybrisDir}`);
       return new ProjectState(layout, { items: cache('items'), beans: cache('beans'), spring: cache('spring') }, openText);
     });
   }

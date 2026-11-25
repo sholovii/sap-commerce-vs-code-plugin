@@ -33,7 +33,8 @@ export interface TypeDeclaration {
   extends?: string;
   abstract?: boolean;
   jaloClass?: string;
-  deployment?: { table: string; typecode: string; location: Location };
+  /** `location` is the typecode value, `tableLocation` the table name. */
+  deployment?: { table: string; typecode: string; location: Location; tableLocation: Location };
   description?: string;
   enumValues?: EnumValueDeclaration[];
   dynamic?: boolean;
@@ -58,6 +59,8 @@ export interface AttributeDeclaration {
   /** The `qualifier` value. */
   location: Location;
   persistence?: string;
+  /** The bean that computes a dynamic attribute. */
+  attributeHandler?: string;
   modifiers: Record<string, string>;
   defaultValue?: string;
   description?: string;
@@ -95,7 +98,8 @@ export function parseItemsXml(text: string, file: string, extension: string): It
     return a ? { file, range: lines.range(a.valueRange) } : undefined;
   };
   const reference = (element: XmlElement, name: string, role: ReferenceRole) => {
-    const code = attribute(element, name);
+    // Trimmed like qualifiers: type=" localized:java.lang.String" happens and works.
+    const code = attribute(element, name)?.trim();
     const location = locate(element, name);
     if (code && location) result.references.push({ code, role, location });
   };
@@ -201,7 +205,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
         extension,
         location,
         creates: creates(element),
-        extends: attribute(element, 'extends'),
+        extends: attribute(element, 'extends')?.trim(),
         abstract: attribute(element, 'abstract') === 'true' ? true : undefined,
         jaloClass: attribute(element, 'jaloclass'),
         deployment: deploymentOf(element),
@@ -215,7 +219,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
         // Trimmed: qualifiers with a trailing space happen in real projects.
         const qualifier = attribute(a, 'qualifier')?.trim();
         const qualifierLocation = locate(a, 'qualifier');
-        const type = attribute(a, 'type');
+        const type = attribute(a, 'type')?.trim();
         if (!qualifier || !qualifierLocation || !type) continue;
         const modifiers = childElement(a, 'modifiers');
         const persistence = childElement(a, 'persistence');
@@ -227,6 +231,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
             extension,
             location: qualifierLocation,
             persistence: persistence && attribute(persistence, 'type'),
+            attributeHandler: persistence && attribute(persistence, 'attributeHandler'),
             modifiers: Object.fromEntries((modifiers?.attributes ?? []).map((m) => [m.name, m.value])),
             defaultValue: childElement(a, 'defaultvalue')?.text.trim() || undefined,
             description: description(a),
@@ -285,7 +290,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
   }
 
   function relationEnd(element: XmlElement): RelationEnd | undefined {
-    const type = attribute(element, 'type');
+    const type = attribute(element, 'type')?.trim();
     const location = locate(element, 'type');
     if (!type || !location) return undefined;
     return compact({
@@ -304,7 +309,8 @@ export function parseItemsXml(text: string, file: string, extension: string): It
     const table = deployment && attribute(deployment, 'table');
     const typecode = deployment && attribute(deployment, 'typecode');
     const location = deployment && locate(deployment, 'typecode');
-    return table && typecode && location ? { table, typecode, location } : undefined;
+    const tableLocation = deployment && locate(deployment, 'table');
+    return table && typecode && location && tableLocation ? { table, typecode, location, tableLocation } : undefined;
   }
 }
 

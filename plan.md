@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–5 done, and 6.4–6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–5 done, and 6.1, 6.2, 6.4 and 6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -102,8 +102,8 @@ docs/        spike results and decisions
 | 5.3 | FlexibleSearch completion and validation | 4–5 | 5.1, 1.1 | done |
 | 5.4 | Polyglot Query | 3–4 | 5.3 | done |
 | **6** | **Deeper checks** (release 3) | **26–37** | | |
-| 6.1 | `items.xml` structural checks | 3–4 | 1.1 | todo |
-| 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | todo |
+| 6.1 | `items.xml` structural checks | 3–4 | 1.1 | done |
+| 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | done |
 | 6.3 | `beans.xml` checks | 2 | 2.3 | todo |
 | 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | done |
 | 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | done |
@@ -571,10 +571,33 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 
 **6.1 `items.xml` structural checks** (3–4 days). Needs: 1.1.
 - Missing deployment table, duplicate or repeated deployment typecode, unknown type references.
+- Outcome: `core/src/itemsChecks.ts`, in the Problems panel for the custom extensions'
+  `items.xml` files, from startup and after every change. Checks: unknown types (with the
+  platform), types created in an extension that this one doesn't require, `autocreate="false"`
+  for a type nobody creates, a type created twice, a concrete type stored in genericitems
+  (no deployment on it or a supertype below GenericItem), a many-to-many relation without
+  deployment, typecodes that aren't numbers or are SAP's (up to 10000), typecodes and
+  tables used twice, attributes declared twice (a warning when a relation end is involved,
+  since that builds), an attribute of a supertype changed without `redeclare="true"`, a
+  `redeclare` with nothing to redeclare, and enum values declared twice. About 30 ms on the
+  ant project. Findings there: a type and a relation declared twice in one file, two
+  relations giving one type the same attribute. Side fix: type references are trimmed
+  (`type=" localized:java.lang.String"` exists and builds).
 
 **6.2 `items.xml` best-practice checks** (2–3 days). Needs: 6.1.
 - Mandatory without initial or default value, naming case, `jalo`/`cmp` persistence,
   ordered or list "many" side of a relation.
+- Outcome: type codes with a small first letter, qualifiers with a capital one (`URL` is
+  fine), `jalo`/`cmp` persistence, a dynamic attribute without an attribute handler, and
+  `ordered="true"` or `collectiontype="list"` on a "many" end (information). "Mandatory
+  without a default" was narrowed after the real projects: as planned it flagged every
+  mandatory `code`, which is always set when an item is created. It now reports a mandatory
+  attribute without a default added to a type of another extension, whose existing items
+  then have no value: three on the ant project (on PointOfService and B2BDocument).
+- Also, from review: an outline of `items.xml` and `beans.xml` that names things (type
+  codes, qualifiers, relation ends, bean classes) instead of showing element names, with
+  Red Hat XML's outline turned off for those files through a default for its
+  `xml.symbols.excluded` setting.
 
 **6.3 `beans.xml` checks** (2 days). Needs: 2.3.
 - The IntelliJ plugin's 10 checks.

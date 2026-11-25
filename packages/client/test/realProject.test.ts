@@ -181,6 +181,19 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')));
   });
 
+  test('publishes the items.xml checks of custom extensions', async () => {
+    const itemsProblems = () =>
+      vscode.languages.getDiagnostics().flatMap(([uri, list]) => (uri.fsPath.endsWith('-items.xml') ? list.filter((d) => d.source === 'SAP Commerce') : []));
+    for (let i = 0; i < 30 && !itemsProblems().length; i++) await new Promise((r) => setTimeout(r, 100));
+    const byCode = new Map<string, number>();
+    for (const d of itemsProblems()) byCode.set(String(d.code), (byCode.get(String(d.code)) ?? 0) + 1);
+    console.log(`    items.xml problems: ${[...byCode].map(([code, n]) => `${code} ×${n}`).join(', ') || 'none'}`);
+    const sap = vscode.languages
+      .getDiagnostics()
+      .filter(([uri, list]) => uri.fsPath.endsWith('-items.xml') && !uri.fsPath.includes(`${path.sep}custom${path.sep}`) && list.some((d) => d.source === 'SAP Commerce'));
+    assert.deepEqual(sap.map(([uri]) => uri.fsPath), [], 'no problems in SAP items.xml files');
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

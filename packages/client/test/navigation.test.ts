@@ -82,6 +82,19 @@ const shopcoreItems = path.join(hybris, 'bin/custom/shop/shopcore/resources/shop
     }
   });
 
+  test('the outline of items.xml and beans.xml uses type codes, qualifiers and bean names', async () => {
+    const symbols = async (file: string) => {
+      const document = await vscode.workspace.openTextDocument(file);
+      return (await vscode.commands.executeCommand<vscode.DocumentSymbol[]>('vscode.executeDocumentSymbolProvider', document.uri)) ?? [];
+    };
+    const items = await symbols(shopcoreItems);
+    const warranty = items.find((s) => s.name === 'Item types')?.children.find((s) => s.name === 'Warranty')?.children[0];
+    assert.equal(warranty?.detail, 'extends GenericItem · table Warranties');
+    assert.ok(warranty?.children.some((s) => s.name === 'years'));
+    const beans = await symbols(path.join(hybris, 'bin/custom/shop/shopfacades/resources/shopfacades-beans.xml'));
+    assert.deepEqual(beans.map((s) => s.name), ['WarrantyData', 'ProductData', 'WarrantyBadge']);
+  });
+
   test('the extensions tree groups extensions by area', async () => {
     assert.deepEqual((await api()).extensionTreeLabels(), ['Custom (4)', 'Modules (2)', 'Platform (2)']);
   });
