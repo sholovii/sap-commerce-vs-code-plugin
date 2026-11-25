@@ -8,17 +8,21 @@ import {
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
   SERVER_NAME,
+  TESTS_METHOD,
   TYPES_METHOD,
   type ExtensionListEntry,
   type InitializationOptions,
   type ProjectSummary,
   type ServerInfo,
+  type TestListEntry,
   type TypeListEntry,
 } from '@vscode-hybris/server/protocol';
 import { ExtensionsTree } from './extensionsTree';
+import { attachDebugger } from './attachDebugger';
 import { findType } from './findType';
 import { classNameAt, findClassWithJava, registerJavaHoverLinks } from './javaExtension';
 import { checkReadOnlySetting } from './readOnly';
+import { SapCommerceTests } from './tests/testController';
 import { connectSchemas } from './xmlSchemas';
 
 const SHOW_SERVER_INFO = 'hybris.showServerInfo';
@@ -34,6 +38,8 @@ export interface HybrisExtensionApi {
   extensionTreeLabels(): string[];
   /** Resolves to the number of schemas given to Red Hat XML once it's active (0 without it). */
   readonly schemaAssociations: Promise<number>;
+  /** The Test Explorer integration, for tests. */
+  readonly tests: SapCommerceTests;
 }
 
 let client: LanguageClient | undefined;
@@ -57,6 +63,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   client = languageClient;
   const serverInfo = () => languageClient.sendRequest<ServerInfo>(SERVER_INFO_METHOD);
   const tree = new ExtensionsTree(() => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD));
+  const tests = new SapCommerceTests(() => languageClient.sendRequest<TestListEntry[]>(TESTS_METHOD));
+  context.subscriptions.push(tests);
 
   context.subscriptions.push(
     vscode.window.createTreeView('hybris.extensions', { treeDataProvider: tree, showCollapseAll: true }),
@@ -65,6 +73,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       findType(() => languageClient.sendRequest<TypeListEntry[]>(TYPES_METHOD)),
     ),
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
+    vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -88,6 +97,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     );
     const info = await serverInfo();
     await tree.refresh();
+    await tests.refresh();
     statusBar.text = '$(database) SAP Commerce';
     statusBar.tooltip = describeProjects(info.projects);
   } catch (error) {
@@ -105,6 +115,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     serverInfo,
     extensionTreeLabels: () => tree.rootLabels(),
     schemaAssociations,
+    tests,
   };
 }
 

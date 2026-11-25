@@ -9,7 +9,9 @@ import {
   buildBeanIndex,
   buildSpringIndex,
   buildTypeIndex,
+  debugPort,
   discoverProject,
+  discoverTests,
   findLayoutsInFolder,
   JavaFiles,
   type ExtensionArea,
@@ -148,8 +150,24 @@ function codeReport(model: ProjectModel): string {
       (unresolved.size ? ` (${[...unresolved].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ×${c}`).join(', ')})` : ''),
     `    uncertain:   ${uncertain} aliases whose winner doesn't depend on what it replaces`,
     `  java:          ${java.roots.length} source folders; bean classes with source ${withSource} of ${classes.length}; ${javaMs} ms`,
+    testReport(model),
     '',
   ].join('\n');
+}
+
+function testReport(model: ProjectModel): string {
+  const started = performance.now();
+  const tests = discoverTests(model);
+  const ms = Math.round(performance.now() - started);
+  const kinds = new Map<string, number>();
+  for (const t of tests) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1);
+  const methods = tests.reduce((n, t) => n + t.methods.length, 0);
+  const empty = tests.filter((t) => t.methods.length === 0).map((t) => t.simpleName);
+  return (
+    `  debug port:    ${debugPort(model.layout, process.env.HYBRIS_OPT_CONFIG_DIR)}\n` +
+    `  tests:         ${tests.length} classes (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}), ${methods} methods; ${ms} ms` +
+    (empty.length ? `\n    no @Test:    ${empty.length} (${empty.slice(0, 5).join(', ')})` : '')
+  );
 }
 
 /** Compares with the "Extensions in dependency order" list the server prints on startup. */

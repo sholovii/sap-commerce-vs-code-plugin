@@ -48,21 +48,26 @@ const KINDS: Record<string, JavaTypeDeclaration['kind']> = {
   '@interface': 'annotation',
 };
 
-export function parseJavaOutline(text: string): JavaOutline {
+/** The text with comments blanked, and also with string contents blanked; offsets unchanged. */
+export function javaCode(text: string): { withStrings: string; code: string } {
   const withStrings = blankComments(text);
-  const code = blankStrings(withStrings);
+  return { withStrings, code: blankStrings(withStrings) };
+}
+
+export function parseJavaOutline(text: string): JavaOutline {
+  const { withStrings, code } = javaCode(text);
   const lines = new LineIndex(text);
   const range = (start: number, length: number) => lines.range({ start, end: start + length });
 
   const packageMatch = /\bpackage\s+([\w.]+)\s*;/.exec(code);
   const types: JavaTypeDeclaration[] = [];
-  for (const m of code.matchAll(/(?<![\w.])(@interface|class|interface|enum|record)\s+([A-Za-z_$][\w$]*)/g)) {
+  for (const m of code.matchAll(/(?<![\p{L}\p{N}_$.])(@interface|class|interface|enum|record)\s+([\p{L}_$][\p{L}\p{N}_$]*)/gu)) {
     const nameStart = m.index + m[0].length - m[2]!.length;
     types.push({ name: m[2]!, kind: KINDS[m[1]!]!, nameRange: range(nameStart, m[2]!.length) });
   }
 
   const methods: JavaMethod[] = [];
-  const methodPattern = /\b(?:public|protected|private|static|final|abstract|synchronized|default)\s+[\w<>[\],.?\s]*?\b([A-Za-z_$][\w$]*)\s*\(/g;
+  const methodPattern = /\b(?:public|protected|private|static|final|abstract|synchronized|default)\s+[\p{L}\p{N}_$<>[\],.?\s]*?(?<![\p{L}\p{N}_$])([\p{L}_$][\p{L}\p{N}_$]*)\s*\(/gu;
   for (const m of code.matchAll(methodPattern)) {
     const name = m[1]!;
     if (['if', 'for', 'while', 'switch', 'catch', 'return', 'new'].includes(name)) continue;
@@ -94,7 +99,7 @@ export function parseJavaOutline(text: string): JavaOutline {
 
 /** The identifier at `offset` in Java text, if any. */
 export function identifierAt(text: string, offset: number): { name: string; start: number; end: number } | undefined {
-  const isPart = (c: string | undefined) => c !== undefined && /[\w$]/.test(c);
+  const isPart = (c: string | undefined) => c !== undefined && /[\p{L}\p{N}_$]/u.test(c);
   let start = offset;
   while (start > 0 && isPart(text[start - 1])) start--;
   let end = offset;

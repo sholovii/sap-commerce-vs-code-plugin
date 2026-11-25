@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beansXmlPath, itemsXmlPath } from '@vscode-hybris/core';
+import { beansXmlPath, discoverTests, itemsXmlPath } from '@vscode-hybris/core';
 import {
   createConnection,
   FileChangeType,
@@ -33,10 +33,12 @@ import {
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
   SERVER_NAME,
+  TESTS_METHOD,
   TYPES_METHOD,
   type ExtensionListEntry,
   type InitializationOptions,
   type ServerInfo,
+  type TestListEntry,
   type TypeListEntry,
 } from './protocol';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
@@ -198,6 +200,18 @@ connection.onRequest(TYPES_METHOD, async (): Promise<TypeListEntry[]> => {
 connection.onRequest(JAVA_HOVER_LINKS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams) => {
   const at = await locate(textDocument.uri, position);
   return at?.kind === 'java' ? javaHoverLinks(at.project, at.file, at.text, position) : [];
+});
+
+connection.onRequest(TESTS_METHOD, async (): Promise<TestListEntry[]> => {
+  await ready;
+  return (
+    workspace?.projects.map((p) => ({
+      hybrisDir: p.layout.hybrisDir,
+      ...(p.layout.platformDir ? { platformDir: p.layout.platformDir } : {}),
+      junitDir: path.join(p.layout.hybrisDir, 'log', 'junit'),
+      tests: discoverTests(p.model),
+    })) ?? []
+  );
 });
 
 connection.onRequest(EXTENSIONS_METHOD, async (): Promise<ExtensionListEntry[]> => {

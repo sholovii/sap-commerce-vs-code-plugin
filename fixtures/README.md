@@ -44,6 +44,9 @@ Cases it covers:
 - **FlexibleSearch.** A `.fxs` file, and a query built from `WarrantyModel` constants
   in `DefaultWarrantyService`.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
+  `bin/platform/setantenv.sh` and `bin/platform/apache-ant/bin/ant` are fakes: the "ant"
+  writes a JUnit report for `DefaultWarrantyServiceTest` into `hybris/log/junit` (ignored by
+  git), failing when `HYBRIS_FAKE_RESULT=fail`.
 - **Schema.** `bin/platform/resources/schemas/items.xsd` is a tiny schema of our own that
   knows only what the fixture uses, for the Red Hat XML tests. Keep the fixture's
   `items.xml` files valid against SAP's element order (atomic, collection, enum, map,

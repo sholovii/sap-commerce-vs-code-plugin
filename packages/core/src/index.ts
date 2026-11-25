@@ -14,3 +14,6 @@ export * from './properties';
 export * from './beansXml';
 export * from './springIndex';
 export * from './springXml';
+export * from './junitReport';
+export * from './testDiscovery';
+export * from './debugPort';

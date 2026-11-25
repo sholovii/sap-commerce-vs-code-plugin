@@ -31,6 +31,8 @@ What we build and why is in [scope.md](scope.md). This file is how we build it.
   not report platform types as unknown when the platform isn't there.
 - The real project for smoke checks is passed in `HYBRIS_SMOKE_PROJECT` (see README).
   The current reference is a standard-layout SAP Commerce 2211-jdk21 project.
+- Most projects build with ant; Gradle (SAP's `sap.commerce.build` plugin) is optional.
+  Nothing may depend on Gradle. The ant reference is a CCv2-layout 2211-jdk21 project.
 
 ## Code layout (set up in 0.1)
 
@@ -60,7 +62,7 @@ docs/        spike results and decisions
 | 0.1 | Repo skeleton | 2–3 | – | done |
 | 0.2 | Fixture project and smoke script | 1 | 0.1 | done |
 | 0.3 | Project discovery | 3–4 | 0.2 | done |
-| 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
+| 0.4 | Java classpath spike | 2–3 | 0.2 | done |
 | **1** | **Type system navigation** (checkpoint v0.1) | **18–25** | | |
 | 1.1 | XML layer and type index | 4–5 | 0.3 | done |
 | 1.2 | Incremental updates and disk cache | 2–3 | 1.1 | done |
@@ -80,11 +82,11 @@ docs/        spike results and decisions
 | 2.6 | Links in Java hovers | 1 | 2.2, 2.5 | done |
 | 2.7 | Diff and PR views | 1–2 | 1.4, 2.5 | done |
 | **3** | **Test running** (checkpoint v0.3 = release 1) | **8–13** | | |
-| 3.B1 | Fast route: Java project setup | 6–9 | 0.4 | todo |
-| 3.B2 | Fast route: test settings | 2–3 | 3.B1 | todo |
-| 3.A1 | Fallback route: test discovery | 3–4 | 0.3 | todo |
-| 3.A2 | Fallback route: run through ant | 4–5 | 3.A1 | todo |
-| 3.3 | Attach to running server | 0.5–1 | 0.1 | todo |
+| 3.B1 | Fast route: Java project setup | 6–9 | 0.4 | moved to 6.8 |
+| 3.B2 | Fast route: test settings | 2–3 | 3.B1 | moved to 6.8 |
+| 3.A1 | Fallback route: test discovery | 3–4 | 0.3 | done |
+| 3.A2 | Fallback route: run through ant | 4–5 | 3.A1 | done |
+| 3.3 | Attach to running server | 0.5–1 | 0.1 | done |
 | **4** | **ImpEx** | **24–32** | | |
 | 4.1 | Parser: headers | 3–4 | 0.1 | todo |
 | 4.2 | Parser: values and sections | 3–4 | 4.1 | todo |
@@ -107,7 +109,7 @@ docs/        spike results and decisions
 | 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | todo |
 | 6.6 | Backoffice config: references | 3–4 | 1.1 | todo |
 | 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | todo |
-| 6.8 | Second test route (optional) | 7–12 | phase 3 | todo |
+| 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | todo |
 | **7** | **Hardening and release** | **5–8** | | |
 | 7.1 | Performance pass | 2–3 | – | todo |
 | 7.2 | Windows paths and edge cases | 1–2 | – | todo |
@@ -197,6 +199,11 @@ is chunk 6.8.
   should be turned off for these workspaces.
 - Done when `docs/spikes/java-classpath.md` records the results and picks the route
   for phase 3.
+- Outcome: decided from the projects' files without starting the Java extension (see
+  [docs/spikes/java-classpath.md](docs/spikes/java-classpath.md)): importing the Eclipse
+  files means ~480 projects, 9 of the ant project's custom extensions compile into ant's
+  `classes` folder, and 11 depend on an Eclipse-only user library. Phase 3 builds the ant
+  route; the fast route moves to 6.8 with a generated classpath instead.
 
 ### Phase 1: Type system navigation
 
@@ -367,7 +374,7 @@ is chunk 6.8.
 
 ### Phase 3: Test running
 
-The spike in 0.4 picks the route. The other route moves to 6.8.
+The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 
 **3.B1 Fast route: Java project setup** (6–9 days). Needs: 0.4.
 - From our project model, set up what Red Hat Java needs to load the right extensions
@@ -383,13 +390,30 @@ The spike in 0.4 picks the route. The other route moves to 6.8.
 **3.A1 Fallback route: test discovery** (3–4 days). Needs: 0.3.
 - Scan `testsrc` for SAP test annotations. Show tests in Test Explorer grouped by
   extension and kind, with run buttons in the editor.
+- Outcome: `core/src/testDiscovery.ts`: classes in `testsrc` and `web/testsrc` of custom and
+  other non-SAP extensions, with `@UnitTest`, `@IntegrationTest`, `@ManualTest`, `@DemoTest`
+  or `@PerformanceTest`, and their `@Test` methods (Unicode names included: one real test
+  has a Cyrillic letter in its name). Ant project: 370 classes, 1,821 methods in ~150 ms;
+  Gradle project: 134 classes, 860 methods.
 
 **3.A2 Fallback route: run through ant** (4–5 days). Needs: 3.A1.
 - Run `ant unittests` / `ant integrationtests` filtered by extension and package.
 - Read the JUnit XML reports into Test Explorer results and stream the ant output.
+- Outcome: one run profile per test kind; one ant run per installation for everything
+  selected (classes listed in `testclasses.packages`, package patterns when the list gets
+  long). Results come from `log/junit/TESTS-TestSuites.xml` when ant wrote it during the
+  run, with the failing line taken from the stack trace. Settings: `hybris.tests.javaHome`,
+  `hybris.tests.environment` (for `HYBRIS_OPT_CONFIG_DIR` and the like), `antArguments`,
+  `buildFirst`. Turned off in untrusted workspaces, and those settings are restricted.
+  Tested end to end with a fake ant in the fixture, and with real ant on the ant project:
+  `CustomBaseStoreServiceImplTest`, 35 of 35 passed in 42 s. Integration tests use the
+  same code path but weren't run for real (they need an initialized junit tenant).
 
 **3.3 Attach to running server** (0.5–1 day). Needs: 0.1.
 - A ready-made debug configuration for a server started in debug mode.
+- Outcome: **SAP Commerce: Attach Debugger to Server** reads the port from
+  `tomcat.debugjavaoptions` (8000 in both reference projects) and attaches through
+  Debugger for Java, or says it's needed. Not tried against a running server.
 
 **Checkpoint v0.3 = release 1.**
 
@@ -468,8 +492,14 @@ The spike in 0.4 picks the route. The other route moves to 6.8.
 
 **6.7 Backoffice config: `merge-by` and `parent` checks** (3–4 days). Needs: 6.6.
 
-**6.8 Second test route** (7–12 days, optional). Needs: phase 3.
-- Whichever of 3.A or 3.B wasn't built in phase 3, if still wanted.
+**6.8 Fast test route and Java navigation through Red Hat Java** (7–12 days, optional). Needs: phase 3.
+- Generate the classpath from our project model and give it to Red Hat Java as an
+  unmanaged folder: custom sources in `java.project.sourcePaths`, platform and module jars
+  in `java.project.referencedLibraries`, output outside the project, Eclipse and Gradle
+  import off. Measure import time and memory first; the Eclipse files can't be used as they
+  are (see the 0.4 spike).
+- Then Test Runner for Java settings for unit and integration tests, and verify the parts
+  of 2.5 and 2.6 that need the Java extension.
 
 ### Phase 7: Hardening and release
 

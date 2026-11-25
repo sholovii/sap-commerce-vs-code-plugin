@@ -41,6 +41,30 @@ FlexibleSearch support, validation and test running. Work in progress.
 - **With Red Hat Java installed** (not tested yet): classes in jars through its symbols,
   and our links in its Java hovers.
 
+### Phase 3
+
+- **Tests in Test Explorer**: classes with SAP's test annotations in the `testsrc` folders
+  of your own extensions, grouped by extension, with run buttons in the editor. Runs go
+  through ant (`ant unittests`, `ant integrationtests`, …) filtered to what you picked; the
+  results, failure messages and failing lines come from ant's JUnit report.
+- **Attach Debugger to Server**: attaches Debugger for Java to `hybrisserver.sh debug`, on
+  the port from `tomcat.debugjavaoptions`.
+
+Ant's test targets don't compile, so build first (`ant all`), or turn on
+`hybris.tests.buildFirst`. Set the JDK and anything else ant needs in the settings, for
+example for a CCv2 project with a local configuration folder:
+
+```json
+{
+  "hybris.tests.javaHome": "/path/to/jdk-21",
+  "hybris.tests.environment": {
+    "HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"
+  }
+}
+```
+
+Running tests is turned off until the workspace is trusted.
+
 ## Development
 
 Needs Node 22.13 or later.
@@ -75,6 +99,13 @@ configuration use a real SAP Commerce project (`npm run smoke` falls back to
 
 ```bash
 export HYBRIS_SMOKE_PROJECT=/path/to/project
+```
+
+To run one real test class through ant, write a `.code-workspace` file for the project
+with the `hybris.tests` settings above (keep it outside the repo), then:
+
+```bash
+HYBRIS_SMOKE_ANT_WORKSPACE=/path/to/project.code-workspace HYBRIS_SMOKE_TEST_CLASS=com.example.SomeTest npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-ant
 ```
 
 To check discovery against the server, also point `HYBRIS_SMOKE_SERVER_LOG` at a

@@ -1,5 +1,5 @@
 // Messages shared by the extension and the language server. Types only, plus method names.
-import type { ExtensionArea, HybrisLayout, LoadReason, Range, TypeKind } from '@vscode-hybris/core';
+import type { ExtensionArea, HybrisLayout, LoadReason, Range, TestClass, TypeKind } from '@vscode-hybris/core';
 
 /** Same shape as an LSP Location. */
 export interface Location {
@@ -46,6 +46,18 @@ export interface ExtensionListEntry {
   webRoot?: string;
   /** Key files that exist, in a fixed order. */
   files: { label: string; file: string }[];
+}
+
+/** Custom request: the project's own tests, per installation. */
+export const TESTS_METHOD = 'hybris/tests';
+
+export interface TestListEntry {
+  hybrisDir: string;
+  /** Where ant runs; undefined when the platform isn't installed (tests can't run). */
+  platformDir?: string;
+  /** Folder of the JUnit reports ant writes. */
+  junitDir: string;
+  tests: TestClass[];
 }
 
 /** Notification from the server: extensions or types changed; views should refresh. */

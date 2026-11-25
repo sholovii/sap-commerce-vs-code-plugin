@@ -21,7 +21,13 @@
   ],
   "capabilities": {
     "untrustedWorkspaces": {
-      "supported": true
+      "supported": "limited",
+      "description": "Running tests through ant is turned off until the workspace is trusted.",
+      "restrictedConfigurations": [
+        "hybris.tests.javaHome",
+        "hybris.tests.environment",
+        "hybris.tests.antArguments"
+      ]
     },
     "virtualWorkspaces": false
   },
@@ -73,6 +79,46 @@
         "path": "./snippets/flexiblesearch.json"
       }
     ],
+    "configuration": {
+      "title": "SAP Commerce",
+      "properties": {
+        "hybris.tests.javaHome": {
+          "type": "string",
+          "default": "",
+          "scope": "machine-overridable",
+          "markdownDescription": "JDK that runs ant, for example a JDK 21 for 2211-jdk21. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced."
+        },
+        "hybris.tests.environment": {
+          "type": "object",
+          "default": {},
+          "additionalProperties": {
+            "type": "string"
+          },
+          "markdownDescription": "Extra environment variables for ant, for example `{\"HYBRIS_OPT_CONFIG_DIR\": \"${workspaceFolder}/core-customize/hybris/config/_local\"}`. `${workspaceFolder}` is replaced."
+        },
+        "hybris.tests.antArguments": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`."
+        },
+        "hybris.tests.buildFirst": {
+          "type": "boolean",
+          "default": false,
+          "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+        }
+      }
+    },
+    "configurationDefaults": {
+      "files.readonlyInclude": {
+        "**/hybris/bin/platform/**": true,
+        "**/hybris/bin/modules/**": true,
+        "**/hybris/bin/ext-*/**": true,
+        "**/hybris/bin/custom/**/gensrc/**": true
+      }
+    },
     "commands": [
       {
         "command": "hybris.showServerInfo",
@@ -90,6 +136,12 @@
         "title": "Refresh Extensions",
         "category": "SAP Commerce",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "hybris.attachDebugger",
+        "title": "Attach Debugger to Server",
+        "category": "SAP Commerce",
+        "icon": "$(debug-alt)"
       }
     ],
     "views": {
@@ -122,16 +174,16 @@
         {
           "command": "hybris.extensions.refresh",
           "when": "hybris.active"
+        },
+        {
+          "command": "hybris.attachDebugger",
+          "when": "hybris.active"
+        },
+        {
+          "command": "hybris.showLocations",
+          "when": "false"
         }
       ]
-    },
-    "configurationDefaults": {
-      "files.readonlyInclude": {
-        "**/hybris/bin/platform/**": true,
-        "**/hybris/bin/modules/**": true,
-        "**/hybris/bin/ext-*/**": true,
-        "**/hybris/bin/custom/**/gensrc/**": true
-      }
     }
   },
   "dependencies": {

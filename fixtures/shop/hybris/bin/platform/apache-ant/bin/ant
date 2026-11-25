@@ -1,0 +1,24 @@
+#!/bin/bash
+# Synthetic fixture for vscode-hybris tests. Not an SAP file and not ant.
+# Prints what it was asked and writes a JUnit report for DefaultWarrantyServiceTest:
+# passing, or failing at line 15 when HYBRIS_FAKE_RESULT=fail.
+echo "fake ant $*"
+echo "JAVA_HOME=${JAVA_HOME:-unset}"
+hybris="$(cd "$(dirname "$0")/../../../.." && pwd)"
+mkdir -p "$hybris/log/junit"
+failure=""
+if [ "$HYBRIS_FAKE_RESULT" = "fail" ]; then
+  failure='<failure message="expected true" type="java.lang.AssertionError">java.lang.AssertionError: expected true
+	at org.junit.Assert.fail(Assert.java:89)
+	at com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest.returnsNoWarrantiesForUnknownProduct(DefaultWarrantyServiceTest.java:15)
+</failure>'
+fi
+cat > "$hybris/log/junit/TESTS-TestSuites.xml" <<EOF
+<?xml version="1.0" encoding="UTF-8" ?>
+<testsuites>
+  <testsuite name="DefaultWarrantyServiceTest" package="com.example.shop.core.warranty.impl" tests="1">
+    <testcase classname="com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest" name="returnsNoWarrantiesForUnknownProduct" time="0.012">$failure</testcase>
+  </testsuite>
+</testsuites>
+EOF
+echo "BUILD SUCCESSFUL"

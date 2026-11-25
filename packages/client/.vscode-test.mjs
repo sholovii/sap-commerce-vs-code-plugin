@@ -28,6 +28,15 @@ const profiles = [
   },
 ];
 
+// A .code-workspace for an ant project, with hybris.tests settings (JAVA_HOME and so on), and
+// HYBRIS_SMOKE_TEST_CLASS naming a unit test class to run through real ant.
+const antWorkspace = process.env.HYBRIS_SMOKE_ANT_WORKSPACE;
+if (antWorkspace) {
+  profiles.push({ ...common, label: 'smoke-ant', workspaceFolder: antWorkspace, mocha: { ...common.mocha, timeout: 15 * 60_000 } });
+} else if (process.argv.includes('smoke-ant')) {
+  throw new Error('Set HYBRIS_SMOKE_ANT_WORKSPACE to a .code-workspace file of an ant project.');
+}
+
 const smokeProject = process.env.HYBRIS_SMOKE_PROJECT;
 if (smokeProject) {
   profiles.push({ ...common, label: 'smoke', workspaceFolder: smokeProject });
