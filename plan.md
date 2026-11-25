@@ -59,7 +59,7 @@ docs/        spike results and decisions
 | **0** | **Groundwork** | **8–11** | | |
 | 0.1 | Repo skeleton | 2–3 | – | done |
 | 0.2 | Fixture project and smoke script | 1 | 0.1 | done |
-| 0.3 | Project discovery | 3–4 | 0.2 | todo |
+| 0.3 | Project discovery | 3–4 | 0.2 | done |
 | 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
 | **1** | **Type system navigation** (checkpoint v0.1) | **18–25** | | |
 | 1.1 | XML layer and type index | 4–5 | 0.3 | todo |
@@ -175,6 +175,14 @@ is chunk 6.8.
   discovery result.
 - Done when `core` returns the extension list and load order for the fixture and a
   real project, with unit tests for each `localextensions.xml` form.
+- Outcome: `discoverProject` in `core`, run by the language server at startup; the
+  status bar tooltip shows the extension count. Checked against the reference project's
+  server log: the same 155 loaded extensions, and an order that respects every
+  requirement (104 of 155 in the identical position). Rules and the comparison are in
+  [docs/decisions/0002](docs/decisions/0002-extension-discovery.md). Also added: a
+  position-aware XML tree (`core/src/xml.ts`, which 1.1 builds on), and a faster
+  installation check that looks in the usual folders before searching the workspace.
+  Startup on the reference project went from about 1.6 s to 0.45 s, discovery included.
 
 **0.4 Java classpath spike** (2–3 days, timeboxed). Needs: 0.2.
 - Open a real project with Red Hat Java using the Eclipse project files the extensions
@@ -274,6 +282,10 @@ is chunk 6.8.
   context properties, imports, and web contexts.
 - Index beans, aliases, `parent` and `class`. Work out which bean an alias points to by
   extension load order. Keep core and web contexts separate.
+- The load order matches SAP's only where extensions depend on each other (see
+  [docs/decisions/0002](docs/decisions/0002-extension-discovery.md)). When two extensions
+  with no dependency path between them define the same alias, report it as ambiguous
+  instead of picking one.
 - Before starting, check how far `Devista.hybris-vscode` already goes here.
 
 **2.5 Spring navigation** (4–6 days). Needs: 2.1, 2.4.

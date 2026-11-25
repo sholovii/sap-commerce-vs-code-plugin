@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 
 /** Marker for an installed platform, relative to the `hybris` folder. */
@@ -47,6 +48,20 @@ export function detectLayouts(markerFiles: readonly string[]): HybrisLayout[] {
     }
   }
   return [...layouts.values()].sort((a, b) => a.hybrisDir.localeCompare(b.hybrisDir));
+}
+
+/** Where the `hybris` folder usually is, relative to a workspace folder. */
+const USUAL_HYBRIS_DIRS = ['hybris', path.join('core-customize', 'hybris'), '.'];
+
+/**
+ * Looks for an installation in the usual places below `folder` without searching the
+ * whole tree: `hybris/`, `core-customize/hybris/` (CCv2), or `folder` itself.
+ */
+export function findLayoutsInFolder(folder: string): HybrisLayout[] {
+  const markers = USUAL_HYBRIS_DIRS.flatMap((dir) =>
+    [PLATFORM_MARKER, CONFIG_MARKER].map((marker) => path.join(folder, dir, marker)),
+  ).filter((file) => existsSync(file));
+  return detectLayouts(markers);
 }
 
 function matchMarker(file: string): { kind: 'platform' | 'config'; hybrisDir: string } | undefined {

@@ -24,7 +24,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only` |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Report of what's found in a real project: installations, extensions by area, file counts |
+| `npm run smoke` | Report of what's found in a real project: installations, loaded extensions and why, problems |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which
@@ -42,6 +42,11 @@ configuration use a real SAP Commerce project (`npm run smoke` falls back to
 ```bash
 export HYBRIS_SMOKE_PROJECT=/path/to/project
 ```
+
+To check discovery against the server, also point `HYBRIS_SMOKE_SERVER_LOG` at a
+server console log (`hybris/log/tomcat/console-*.log`) from a run of that project.
+`npm run smoke` then compares the loaded extensions and their order with the list the
+server printed on startup.
 
 Never commit SAP files or paths to real projects.
 

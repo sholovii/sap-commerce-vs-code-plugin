@@ -1,6 +1,30 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { detectLayouts } from './layout';
+import { detectLayouts, findLayoutsInFolder } from './layout';
+
+const fixtures = path.resolve(import.meta.dirname, '../../../fixtures');
+
+describe('findLayoutsInFolder', () => {
+  it('finds hybris/ below the folder', () => {
+    const [layout] = findLayoutsInFolder(path.join(fixtures, 'shop'));
+    expect(layout?.hybrisDir).toBe(path.join(fixtures, 'shop', 'hybris'));
+    expect(layout?.platformDir).toBeDefined();
+  });
+
+  it('finds core-customize/hybris/ in a CCv2 repository', () => {
+    const [layout] = findLayoutsInFolder(path.join(fixtures, 'custom-only'));
+    expect(layout?.hybrisDir).toBe(path.join(fixtures, 'custom-only', 'core-customize', 'hybris'));
+    expect(layout?.platformDir).toBeUndefined();
+  });
+
+  it('accepts the hybris folder itself', () => {
+    expect(findLayoutsInFolder(path.join(fixtures, 'shop', 'hybris'))).toHaveLength(1);
+  });
+
+  it('finds nothing elsewhere', () => {
+    expect(findLayoutsInFolder(fixtures)).toEqual([]);
+  });
+});
 
 const root = path.resolve('/work');
 const p = (...parts: string[]) => path.join(root, ...parts);

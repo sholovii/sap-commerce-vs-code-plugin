@@ -1,11 +1,12 @@
 import path from 'node:path';
 import * as vscode from 'vscode';
 import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerOptions } from 'vscode-languageclient/node';
-import { detectLayouts, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
+import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
   SERVER_INFO_METHOD,
   SERVER_NAME,
   type InitializationOptions,
+  type ProjectSummary,
   type ServerInfo,
 } from '@vscode-hybris/server/protocol';
 
@@ -24,8 +25,7 @@ let client: LanguageClient | undefined;
 
 export async function activate(context: vscode.ExtensionContext): Promise<HybrisExtensionApi> {
   const started = Date.now();
-  const markers = await vscode.workspace.findFiles(MARKER_GLOB, '**/node_modules/**');
-  const layouts = detectLayouts(markers.map((uri) => uri.fsPath));
+  const layouts = await findLayouts();
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
   statusBar.name = 'SAP Commerce';
@@ -42,15 +42,18 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   context.subscriptions.push(
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
-      const where = info.layouts.map((l) => l.hybrisDir).join(', ') || 'no installation found';
-      void vscode.window.showInformationMessage(`${info.name} ${info.version}: ${where}`);
+      const found =
+        info.projects.map((p) => `${p.extensionCount} extensions loaded in ${p.hybrisDir}`).join('; ') ||
+        'no installation found';
+      void vscode.window.showInformationMessage(`${info.name} ${info.version}: ${found}`);
     }),
   );
 
   try {
     await languageClient.start();
+    const info = await serverInfo();
     statusBar.text = '$(database) SAP Commerce';
-    statusBar.tooltip = describeLayouts(layouts);
+    statusBar.tooltip = describeProjects(info.projects);
   } catch (error) {
     statusBar.text = '$(warning) SAP Commerce';
     statusBar.tooltip = `The language server didn't start: ${String(error)}`;
@@ -91,9 +94,25 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);
 }
 
-function describeLayouts(layouts: readonly HybrisLayout[]): string {
-  if (layouts.length === 0) return 'SAP Commerce: no installation found in this workspace';
-  return layouts
-    .map((l) => `SAP Commerce at ${l.hybrisDir}${l.platformDir ? '' : ' (platform not installed)'}`)
-    .join('\n');
+/** Checks the usual folders first; searches the whole workspace only if that finds nothing. */
+async function findLayouts(): Promise<HybrisLayout[]> {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  const direct = folders.flatMap((f) => (f.uri.scheme === 'file' ? findLayoutsInFolder(f.uri.fsPath) : []));
+  if (direct.length > 0) return direct;
+  const markers = await vscode.workspace.findFiles(MARKER_GLOB, '**/node_modules/**');
+  return detectLayouts(markers.map((uri) => uri.fsPath));
+}
+
+function describeProjects(projects: readonly ProjectSummary[]): string {
+  if (projects.length === 0) return 'SAP Commerce: no installation found in this workspace';
+  return projects
+    .map((p) => {
+      const platform = p.platformInstalled ? '' : ' (platform not installed)';
+      const problems = p.problemCount > 0 ? `\n${p.problemCount} configuration problem(s), see the output panel` : '';
+      return (
+        `SAP Commerce at ${p.hybrisDir}${platform}\n` +
+        `${p.extensionCount} extensions loaded (${p.byArea.custom} custom), found in ${p.durationMs} ms${problems}`
+      );
+    })
+    .join('\n\n');
 }

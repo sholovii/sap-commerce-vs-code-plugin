@@ -32,6 +32,13 @@ suite('Activation', () => {
     const info = await api.serverInfo();
     assert.equal(info.name, 'SAP Commerce Language Server');
     assert.deepEqual(info.layouts, api.layouts);
+    assert.equal(info.projects.length, api.layouts.length);
+    for (const project of info.projects) {
+      assert.ok(project.extensionCount > 0, `extensions loaded for ${project.hybrisDir}`);
+      const byArea = Object.values(project.byArea).reduce((a, b) => a + b, 0);
+      assert.equal(byArea, project.extensionCount);
+      console.log(`    ${project.hybrisDir}: ${project.extensionCount} extensions in ${project.durationMs} ms`);
+    }
     console.log(`    found: ${info.layouts.map((l) => l.hybrisDir).join(', ')}`);
   });
 });

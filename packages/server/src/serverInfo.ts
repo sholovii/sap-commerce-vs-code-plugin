@@ -1,5 +1,5 @@
-import type { HybrisLayout } from '@vscode-hybris/core';
-import { SERVER_NAME, type InitializationOptions, type ServerInfo } from './protocol';
+import type { ExtensionArea, HybrisLayout, ProjectModel } from '@vscode-hybris/core';
+import { SERVER_NAME, type InitializationOptions, type ProjectSummary, type ServerInfo } from './protocol';
 
 /** Validates the client's initialization options. Anything malformed is dropped. */
 export function readInitializationOptions(raw: unknown): InitializationOptions {
@@ -7,8 +7,26 @@ export function readInitializationOptions(raw: unknown): InitializationOptions {
   return { layouts };
 }
 
-export function createServerInfo(options: InitializationOptions, version: string): ServerInfo {
-  return { name: SERVER_NAME, version, layouts: options.layouts };
+export function summarizeProject(model: ProjectModel): ProjectSummary {
+  const byArea: Record<ExtensionArea, number> = { platform: 0, modules: 0, custom: 0, other: 0 };
+  for (const extension of model.extensions) byArea[extension.area]++;
+  return {
+    hybrisDir: model.layout.hybrisDir,
+    platformInstalled: Boolean(model.layout.platformDir),
+    extensionCount: model.extensions.length,
+    byArea,
+    availableCount: model.availableCount,
+    problemCount: model.problems.length,
+    durationMs: model.durationMs,
+  };
+}
+
+export function createServerInfo(
+  options: InitializationOptions,
+  version: string,
+  projects: readonly ProjectModel[],
+): ServerInfo {
+  return { name: SERVER_NAME, version, layouts: options.layouts, projects: projects.map(summarizeProject) };
 }
 
 function isLayout(value: unknown): value is HybrisLayout {
