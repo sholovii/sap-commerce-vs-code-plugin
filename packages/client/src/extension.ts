@@ -4,6 +4,7 @@ import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerO
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
   EXTENSIONS_METHOD,
+  JAVA_HOVER_LINKS_METHOD,
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
   SERVER_NAME,
@@ -16,6 +17,7 @@ import {
 } from '@vscode-hybris/server/protocol';
 import { ExtensionsTree } from './extensionsTree';
 import { findType } from './findType';
+import { classNameAt, findClassWithJava, registerJavaHoverLinks } from './javaExtension';
 import { checkReadOnlySetting } from './readOnly';
 import { connectSchemas } from './xmlSchemas';
 
@@ -62,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     vscode.commands.registerCommand('hybris.findType', () =>
       findType(() => languageClient.sendRequest<TypeListEntry[]>(TYPES_METHOD)),
     ),
+    vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -69,6 +72,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
         'no installation found';
       void vscode.window.showInformationMessage(`${info.name} ${info.version}: ${found}`);
     }),
+  );
+
+  registerJavaHoverLinks(context, (params, token) =>
+    languageClient.sendRequest<vscode.Command[]>(JAVA_HOVER_LINKS_METHOD, params, token).then((commands) => commands ?? []),
   );
 
   try {
@@ -116,17 +123,47 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       options: { execArgv: ['--nolazy', '--inspect=6009'] },
     },
   };
-  const storageDir = context.storageUri?.fsPath;
-  const initializationOptions: InitializationOptions = storageDir ? { layouts, storageDir } : { layouts };
+  const initializationOptions: InitializationOptions = {
+    layouts,
+    workspaceFolders: (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
+  };
+  if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
-    // No scheme filter, so features also work in diff and PR views later.
-    documentSelector: [{ language: 'xml' }],
+    // No scheme filter, so features also work in diff and PR views.
+    documentSelector: [{ language: 'xml' }, { language: 'java' }],
     initializationOptions,
     synchronize: {
-      fileEvents: vscode.workspace.createFileSystemWatcher('**/{*-items.xml,extensioninfo.xml,localextensions.xml}'),
+      fileEvents: [
+        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties}'),
+        vscode.workspace.createFileSystemWatcher('**/bootstrap/gensrc/**/*.java', false, true, false),
+      ],
+    },
+    middleware: {
+      // A class with no source in the project may be in a jar: ask the Java extension, if it runs.
+      provideDefinition: async (document, position, token, next) => {
+        const result = await next(document, position, token);
+        if ((Array.isArray(result) ? result.length : result) || document.languageId !== 'xml') return result;
+        const className = classNameAt(document, position);
+        return (className && (await findClassWithJava(className))) || result;
+      },
     },
   };
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);
+}
+
+/** Opens one location, or shows several in a peek view. Arguments come from the server as JSON. */
+async function showLocations(uri: string, position: { line: number; character: number }, locations: { uri: string; range: { start: { line: number; character: number }; end: { line: number; character: number } } }[]) {
+  const toRange = (r: (typeof locations)[number]['range']) => new vscode.Range(r.start.line, r.start.character, r.end.line, r.end.character);
+  if (locations.length === 1) {
+    await vscode.window.showTextDocument(vscode.Uri.parse(locations[0]!.uri), { selection: toRange(locations[0]!.range) });
+    return;
+  }
+  await vscode.commands.executeCommand(
+    'editor.action.showReferences',
+    vscode.Uri.parse(uri),
+    new vscode.Position(position.line, position.character),
+    locations.map((l) => new vscode.Location(vscode.Uri.parse(l.uri), toRange(l.range))),
+  );
 }
 
 /** Checks the usual folders first; searches the whole workspace only if that finds nothing. */

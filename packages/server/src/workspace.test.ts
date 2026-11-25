@@ -36,7 +36,7 @@ describe('Workspace', () => {
     project!.load();
     open.set(shopcoreItems, readFileSync(shopcoreItems, 'utf8').replace('code="Warranty"', 'code="Guarantee"'));
 
-    expect(project!.updateItemsFile(shopcoreItems)).toBe(true);
+    expect(project!.updateFile(shopcoreItems)).toBe(true);
     expect(project!.types.get('Guarantee')?.creator?.extension).toBe('shopcore');
     expect(project!.types.get('Warranty')?.creator).toBeUndefined();
   });
@@ -44,20 +44,20 @@ describe('Workspace', () => {
   it('ignores files that are not items.xml of a loaded extension', () => {
     const [project] = createWorkspace().projects;
     project!.load();
-    expect(project!.updateItemsFile(path.join(root, 'hybris', 'bin', 'modules', 'x-items.xml'))).toBe(false);
+    expect(project!.updateFile(path.join(root, 'hybris', 'bin', 'modules', 'x-items.xml'))).toBe(false);
   });
 
   it('reuses the disk cache on the next start and notices changed files', () => {
     const storage = path.join(root, 'storage');
     const first = createWorkspace(storage).projects[0]!.load();
-    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 5 });
+    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 15 });
 
     const second = createWorkspace(storage).projects[0]!.load();
-    expect(second).toMatchObject({ cacheHits: 5, cacheMisses: 0 });
+    expect(second).toMatchObject({ cacheHits: 15, cacheMisses: 0 });
 
     writeFileSync(shopcoreItems, readFileSync(shopcoreItems, 'utf8') + '\n<!-- changed -->\n');
     const third = createWorkspace(storage).projects[0]!.load();
-    expect(third).toMatchObject({ cacheHits: 4, cacheMisses: 1 });
+    expect(third).toMatchObject({ cacheHits: 14, cacheMisses: 1 });
   });
 
   it('finds the project a file belongs to', () => {

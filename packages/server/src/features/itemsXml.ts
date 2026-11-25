@@ -5,14 +5,17 @@ import {
   elementAt,
   parseXml,
   type AttributeDeclaration,
+  type JavaFiles,
   type Location as CoreLocation,
   type Range,
   type TypeIndex,
   type TypeInfo,
   type XmlElement,
 } from '@vscode-hybris/core';
-import { MarkupKind, type Hover, type Location } from 'vscode-languageserver';
-import { fileLink, toLocation } from '../lsp';
+import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
+import { fileLink, overlaps, toLocation } from '../lsp';
+import { showLocationsCommand } from './commands';
+import { modelAccessorLocation, modelClassLocation } from './java';
 
 /** What the cursor is on. `range` is the attribute value, in offsets of the document. */
 export type ItemsTarget =
@@ -60,7 +63,8 @@ export function itemsTargetAt(text: string, offset: number): ItemsTarget | undef
   return undefined;
 }
 
-export function itemsDefinition(types: TypeIndex, target: ItemsTarget, file: string, cursor: Range): Location[] {
+export function itemsDefinition(project: { types: TypeIndex; java: JavaFiles }, target: ItemsTarget, file: string, cursor: Range): Location[] {
+  const types = project.types;
   const notHere = (l: CoreLocation) => !(l.file === file && overlaps(l.range, cursor));
   switch (target.kind) {
     case 'type': {
@@ -73,8 +77,10 @@ export function itemsDefinition(types: TypeIndex, target: ItemsTarget, file: str
     }
     case 'attribute': {
       const declarations = attributeDeclarations(types, target.owner, target.qualifier);
-      const others = declarations.map((a) => a.location).filter(notHere);
-      return others.map(toLocation);
+      const others = declarations.map((a) => a.location).filter(notHere).map(toLocation);
+      const declaredOn = types.findAttribute(target.owner, target.qualifier)?.declaredOn ?? target.owner;
+      const accessor = modelAccessorLocation(project, declaredOn, target.qualifier);
+      return [...others, ...(accessor ? [accessor] : [])];
     }
     case 'enumValue': {
       const values = types.get(target.enumCode)?.enumValues.filter((v) => v.code === target.value) ?? [];
@@ -202,9 +208,17 @@ function ancestor(element: XmlElement, name: string): XmlElement | undefined {
   return undefined;
 }
 
-function overlaps(a: Range, b: Range): boolean {
-  const before = (x: Range['start'], y: Range['start']) => x.line < y.line || (x.line === y.line && x.character <= y.character);
-  return before(a.start, b.end) && before(b.start, a.end);
-}
-
 const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** "Go to the generated class" above each item and enum type declaration. */
+export function itemsCodeLenses(project: { types: TypeIndex; java: JavaFiles }, file: string): CodeLens[] {
+  const parsed = project.types.files.find((f) => f.file === file);
+  return (parsed?.types ?? []).flatMap((declaration) => {
+    if (declaration.kind !== 'item' && declaration.kind !== 'enum') return [];
+    const info = project.types.get(declaration.code);
+    const location = info && modelClassLocation(project, info);
+    if (!info || !location) return [];
+    const name = info.kind === 'item' ? `${info.code}Model` : info.code;
+    return [{ range: declaration.location.range, command: showLocationsCommand(`${name}.java`, declaration.location, [location]) }];
+  });
+}

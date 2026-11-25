@@ -4,7 +4,7 @@ import type { TypeListEntry } from '@vscode-hybris/server/protocol';
 
 export async function findType(load: () => Promise<TypeListEntry[]>): Promise<void> {
   const picker = vscode.window.createQuickPick<vscode.QuickPickItem & { entry: TypeListEntry }>();
-  picker.placeholder = 'Type code, for example Product or CatalogVersion';
+  picker.placeholder = 'Type code or DTO bean, for example Product or ProductData';
   picker.matchOnDescription = true;
   picker.busy = true;
   picker.show();

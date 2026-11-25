@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildTypeIndex, discoverProject, findLayoutsInFolder, LineIndex } from '@vscode-hybris/core';
+import { buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { diagnosticsByFile, extensionCompletions, extensionDefinition, extensionHover, extensionTargetAt } from './extensionConfig';
@@ -10,6 +10,7 @@ import { fuzzyMatch, typeList, typeSymbols } from './symbols';
 const hybris = path.resolve(import.meta.dirname, '../../../../fixtures/shop/hybris');
 const project = discoverProject(findLayoutsInFolder(path.dirname(hybris))[0]!);
 const types = buildTypeIndex(project);
+const indexes = { types, java: new JavaFiles(project) };
 
 const shopcoreItems = path.join(hybris, 'bin/custom/shop/shopcore/resources/shopcore-items.xml');
 const coreItems = path.join(hybris, 'bin/platform/ext/core/resources/core-items.xml');
@@ -30,21 +31,21 @@ describe('items.xml', () => {
     const at = cursor(shopcoreItems, 'GenericItem');
     const target = itemsTargetAt(at.text, at.offset)!;
     expect(target).toMatchObject({ kind: 'type', code: 'GenericItem' });
-    const [location] = itemsDefinition(types, target, shopcoreItems, at.range);
+    const [location] = itemsDefinition(indexes, target, shopcoreItems, at.range);
     expect(relative(location!.uri)).toBe('bin/platform/ext/core/resources/core-items.xml');
     expect(location!.range.start.line).toBeGreaterThan(0);
   });
 
   it('goes from a type extension to where the type is created', () => {
     const at = cursor(shopcoreItems, '"Product" autocreate');
-    const [location] = itemsDefinition(types, itemsTargetAt(at.text, at.offset)!, shopcoreItems, at.range);
+    const [location] = itemsDefinition(indexes, itemsTargetAt(at.text, at.offset)!, shopcoreItems, at.range);
     expect(relative(location!.uri)).toBe('bin/platform/ext/core/resources/core-items.xml');
   });
 
   it('offers the extensions that add to a type, from its creating declaration', () => {
     const at = cursor(coreItems, 'code="Product"');
     const target = itemsTargetAt(at.text, at.offset + 6)!;
-    const files = itemsDefinition(types, target, coreItems, at.range).map((l) => path.basename(URI.parse(l.uri).fsPath));
+    const files = itemsDefinition(indexes, target, coreItems, at.range).map((l) => path.basename(URI.parse(l.uri).fsPath));
     expect(files).toEqual(['catalog-items.xml', 'commerceservices-items.xml', 'shopcore-items.xml']);
   });
 

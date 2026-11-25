@@ -2,13 +2,23 @@
 // kept up to date as files change.
 import path from 'node:path';
 import {
+  BeanIndex,
+  beansFilesOf,
+  dependencyChecker,
   discoverProject,
   itemsFilesOf,
+  JavaFiles,
+  parseBeansXml,
   parseItemsXml,
+  parseSpringXml,
+  springContextsOf,
+  SpringIndex,
   TypeIndex,
+  type BeansFile,
   type HybrisLayout,
   type ItemsFile,
   type ProjectModel,
+  type SpringFile,
 } from '@vscode-hybris/core';
 import { FileCache } from './fileCache';
 
@@ -18,39 +28,78 @@ export type OpenDocumentText = (file: string) => string | undefined;
 export interface LoadStats {
   discoveryMs: number;
   typesMs: number;
+  beansMs: number;
+  springMs: number;
   cacheHits: number;
   cacheMisses: number;
 }
 
+interface Caches {
+  items: FileCache<ItemsFile>;
+  beans: FileCache<BeansFile>;
+  spring: FileCache<SpringFile>;
+}
+
+const emptySpringFile = (file: string, extension: string): SpringFile => ({ file, extension, beans: [], aliases: [], references: [], imports: [] });
+
 export class ProjectState {
   model!: ProjectModel;
   types!: TypeIndex;
+  beans!: BeanIndex;
+  spring!: SpringIndex;
+  java!: JavaFiles;
   private itemsFileOrder: { file: string; extension: string }[] = [];
+  private beansFileOrder: { file: string; extension: string }[] = [];
   private readonly itemsFiles = new Map<string, ItemsFile>();
+  private readonly beansFiles = new Map<string, BeansFile>();
+  private readonly springFiles = new Map<string, SpringFile>();
 
   constructor(
     readonly layout: HybrisLayout,
-    private readonly cache: FileCache<ItemsFile>,
+    private readonly caches: Caches,
     private readonly openText: OpenDocumentText,
   ) {}
 
-  /** Discovers extensions and builds the type index. Also used after extension configuration changes. */
+  /** Discovers extensions and builds every index. Also used after extension configuration changes. */
   load(): LoadStats {
-    const hits = this.cache.hits;
-    const misses = this.cache.misses;
+    const before = this.cacheCounts();
     this.model = discoverProject(this.layout);
-    const started = performance.now();
-    this.itemsFileOrder = itemsFilesOf(this.model);
-    this.itemsFiles.clear();
-    for (const { file, extension } of this.itemsFileOrder) this.itemsFiles.set(file, this.parse(file, extension));
-    this.rebuildTypes();
-    this.cache.retainOnly(new Set(this.itemsFileOrder.map((f) => f.file)));
-    this.cache.save();
+    this.java = new JavaFiles(this.model);
+
+    const timed = (build: () => void) => {
+      const started = performance.now();
+      build();
+      return Math.round(performance.now() - started);
+    };
+    const typesMs = timed(() => {
+      this.itemsFileOrder = itemsFilesOf(this.model);
+      this.itemsFiles.clear();
+      for (const { file, extension } of this.itemsFileOrder) this.itemsFiles.set(file, this.parseItems(file, extension));
+      this.rebuildTypes();
+    });
+    const beansMs = timed(() => {
+      this.beansFileOrder = beansFilesOf(this.model);
+      this.beansFiles.clear();
+      for (const { file, extension } of this.beansFileOrder) this.beansFiles.set(file, this.parseBeans(file, extension));
+      this.rebuildBeans();
+    });
+    const springMs = timed(() => {
+      this.springFiles.clear();
+      this.rebuildSpring();
+    });
+
+    this.caches.items.retainOnly(new Set(this.itemsFileOrder.map((f) => f.file)));
+    this.caches.beans.retainOnly(new Set(this.beansFileOrder.map((f) => f.file)));
+    this.caches.spring.retainOnly(new Set(this.springFiles.keys()));
+    this.saveCaches();
+    const after = this.cacheCounts();
     return {
       discoveryMs: this.model.durationMs,
-      typesMs: Math.round(performance.now() - started),
-      cacheHits: this.cache.hits - hits,
-      cacheMisses: this.cache.misses - misses,
+      typesMs,
+      beansMs,
+      springMs,
+      cacheHits: after.hits - before.hits,
+      cacheMisses: after.misses - before.misses,
     };
   }
 
@@ -62,29 +111,93 @@ export class ProjectState {
     return this.itemsFiles.has(file);
   }
 
-  /** Re-reads one items.xml (from the editor if open) and rebuilds the index. Returns false if it isn't one. */
-  updateItemsFile(file: string): boolean {
-    const entry = this.itemsFileOrder.find((f) => f.file === file);
-    if (!entry) return false;
-    this.itemsFiles.set(file, this.parse(file, entry.extension));
-    this.rebuildTypes();
-    this.cache.save();
+  isBeansFile(file: string): boolean {
+    return this.beansFiles.has(file);
+  }
+
+  isSpringFile(file: string): boolean {
+    return this.springFiles.has(file);
+  }
+
+  /**
+   * Re-reads a changed file (from the editor if open) and rebuilds what depends on it.
+   * Returns false if the file doesn't matter to any index.
+   */
+  updateFile(file: string): boolean {
+    const name = path.basename(file);
+    const items = this.itemsFileOrder.find((f) => f.file === file);
+    if (items) {
+      this.itemsFiles.set(file, this.parseItems(file, items.extension));
+      this.rebuildTypes();
+    } else if (this.beansFileOrder.some((f) => f.file === file)) {
+      const entry = this.beansFileOrder.find((f) => f.file === file)!;
+      this.beansFiles.set(file, this.parseBeans(file, entry.extension));
+      this.rebuildBeans();
+    } else if (this.springFiles.has(file)) {
+      this.springFiles.delete(file);
+      this.rebuildSpring();
+    } else if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
+      this.rebuildSpring();
+    } else if (file.endsWith('.java') && this.java.isGenerated(file)) {
+      this.java.invalidateGenerated();
+      return true;
+    } else {
+      return false;
+    }
+    this.saveCaches();
     return true;
   }
 
-  private parse(file: string, extension: string): ItemsFile {
+  private parseItems(file: string, extension: string): ItemsFile {
+    return this.parse(this.caches.items, file, (text) => parseItemsXml(text, file, extension), () => ({ file, extension, types: [], attributes: [], references: [] }));
+  }
+
+  private parseBeans(file: string, extension: string): BeansFile {
+    return this.parse(this.caches.beans, file, (text) => parseBeansXml(text, file, extension), () => ({ file, extension, beans: [], references: [] }));
+  }
+
+  private parseSpring(file: string, extension: string): SpringFile {
+    let spring = this.springFiles.get(file);
+    if (!spring) {
+      spring = this.parse(this.caches.spring, file, (text) => parseSpringXml(text, file, extension), () => emptySpringFile(file, extension));
+      this.springFiles.set(file, spring);
+    }
+    return spring;
+  }
+
+  private parse<T>(cache: FileCache<T>, file: string, parse: (text: string) => T, empty: () => T): T {
     const open = this.openText(file);
-    if (open !== undefined) return parseItemsXml(open, file, extension);
+    if (open !== undefined) return parse(open);
     try {
-      return this.cache.get(file, (text) => parseItemsXml(text, file, extension));
+      return cache.get(file, parse);
     } catch {
-      this.cache.forget(file);
-      return { file, extension, types: [], attributes: [], references: [] };
+      cache.forget(file);
+      return empty();
     }
   }
 
   private rebuildTypes(): void {
     this.types = new TypeIndex(this.itemsFileOrder.flatMap((f) => this.itemsFiles.get(f.file) ?? []));
+  }
+
+  private rebuildBeans(): void {
+    this.beans = new BeanIndex(this.beansFileOrder.flatMap((f) => this.beansFiles.get(f.file) ?? []));
+  }
+
+  private rebuildSpring(): void {
+    const contexts = springContextsOf(this.model, (file, extension) => this.parseSpring(file, extension).imports.map((i) => i.resource));
+    this.spring = new SpringIndex(contexts, this.springFiles, dependencyChecker(this.model));
+  }
+
+  private saveCaches(): void {
+    this.caches.items.save();
+    this.caches.beans.save();
+    this.caches.spring.save();
+  }
+
+  private cacheCounts() {
+    const all = [this.caches.items, this.caches.beans, this.caches.spring];
+    return { hits: all.reduce((n, c) => n + c.hits, 0), misses: all.reduce((n, c) => n + c.misses, 0) };
   }
 }
 
@@ -93,8 +206,9 @@ export class Workspace {
 
   constructor(layouts: readonly HybrisLayout[], storageDir: string | undefined, version: string, openText: OpenDocumentText) {
     this.projects = layouts.map((layout, i) => {
-      const cacheFile = storageDir ? path.join(storageDir, `items-cache-${i}.json`) : undefined;
-      return new ProjectState(layout, new FileCache<ItemsFile>(cacheFile, `${version}:${layout.hybrisDir}`), openText);
+      const cache = <T>(kind: string) =>
+        new FileCache<T>(storageDir ? path.join(storageDir, `${kind}-cache-${i}.json`) : undefined, `${version}:${layout.hybrisDir}`);
+      return new ProjectState(layout, { items: cache('items'), beans: cache('beans'), spring: cache('spring') }, openText);
     });
   }
 

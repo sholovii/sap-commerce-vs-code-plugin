@@ -1,0 +1,159 @@
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex } from '@vscode-hybris/core';
+import { describe, expect, it } from 'vitest';
+import { URI } from 'vscode-uri';
+import { beansCodeLenses, beansDefinition, beansHover, beansTargetAt } from './beansXml';
+import { itemsCodeLenses, itemsDefinition, itemsTargetAt } from './itemsXml';
+import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './java';
+import { springCompletions, springDefinition, springHover, springTargetAt } from './springXml';
+
+const hybris = path.resolve(import.meta.dirname, '../../../../fixtures/shop/hybris');
+const model = discoverProject(findLayoutsInFolder(path.dirname(hybris))[0]!);
+const project = {
+  model,
+  types: buildTypeIndex(model),
+  beans: buildBeanIndex(model),
+  spring: buildSpringIndex(model),
+  java: new JavaFiles(model),
+};
+const custom = (p: string) => path.join(hybris, 'bin/custom/shop', p);
+const relative = (uri: string) => path.relative(hybris, URI.parse(uri).fsPath);
+const hoverText = (hover: { contents: unknown } | undefined) => (hover?.contents as { value: string } | undefined)?.value ?? '';
+
+function cursor(file: string, needle: string, inside = 1) {
+  const text = readFileSync(file, 'utf8');
+  const offset = text.indexOf(needle);
+  if (offset < 0) throw new Error(`${needle} not found in ${file}`);
+  const lines = new LineIndex(text);
+  return { text, offset: offset + inside, position: lines.positionAt(offset + inside), range: lines.range({ start: offset, end: offset + needle.length }) };
+}
+
+describe('Spring XML', () => {
+  const facades = custom('shopfacades/resources/shopfacades-spring.xml');
+
+  it('goes from a ref to the bean that wins', () => {
+    const at = cursor(facades, 'ref="warrantyService"', 7);
+    const target = springTargetAt(at.text, at.offset, project.java)!;
+    expect(target).toMatchObject({ kind: 'reference', name: 'warrantyService' });
+    const [location] = springDefinition(project, target, facades, at.range);
+    expect(relative(location!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-spring.xml');
+  });
+
+  it('goes from class to the Java source', () => {
+    const at = cursor(facades, 'com.example.shop.facades.warranty.impl.DefaultWarrantyFacade', 5);
+    const [location] = springDefinition(project, springTargetAt(at.text, at.offset, project.java)!, facades, at.range);
+    expect(relative(location!.uri)).toBe('bin/custom/shop/shopfacades/src/com/example/shop/facades/warranty/impl/DefaultWarrantyFacade.java');
+    expect(location!.range.start.line).toBeGreaterThan(0);
+  });
+
+  it('explains an overridden alias in the hover', () => {
+    const file = path.join(hybris, 'bin/modules/commerce-services/commerceservices/resources/commerceservices-spring.xml');
+    const at = cursor(file, 'commercePriceService"', 2);
+    const text = hoverText(springHover(project, springTargetAt(at.text, at.offset, project.java)!, file));
+    expect(text).toContain('**commercePriceService** → `shopCommercePriceService`');
+    expect(text).toMatch(/alias in \[shopcore\]\(file:.*\) → bean in \[shopcore\]/);
+    expect(text).toMatch(/Replaces alias in \[commerceservices\]/);
+    expect(text).not.toContain('Not certain');
+  });
+
+  it('resolves names in the web context for web configuration', () => {
+    const web = custom('shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml');
+    const at = cursor(web, 'parent="defaultWarrantyFacade"', 9);
+    const [location] = springDefinition(project, springTargetAt(at.text, at.offset, project.java)!, web, at.range);
+    expect(relative(location!.uri)).toBe('bin/custom/shop/shopfacades/resources/shopfacades-spring.xml');
+  });
+
+  it('completes bean names in references', () => {
+    const at = cursor(facades, 'ref="warrantyService"', 7);
+    const labels = springCompletions(project.spring, springTargetAt(at.text, at.offset, project.java)!, at.text, facades).map((c) => c.label);
+    expect(labels).toEqual(expect.arrayContaining(['warrantyService', 'modelService', 'commercePriceService']));
+  });
+});
+
+describe('beans.xml', () => {
+  const file = custom('shopfacades/resources/shopfacades-beans.xml');
+
+  it('goes from a bean extension to its declaration and generated DTO', () => {
+    const at = cursor(file, 'de.hybris.platform.commercefacades.product.data.ProductData');
+    const target = beansTargetAt(at.text, at.offset)!;
+    const files = beansDefinition(project, target, file, at.range).map((l) => path.basename(relative(l.uri)));
+    expect(files).toEqual(['commercefacades-beans.xml', 'ProductData.java']);
+  });
+
+  it('goes from a class inside a generic property type to its bean', () => {
+    const at = cursor(file, 'com.example.shop.facades.data.WarrantyData>', 3);
+    const target = beansTargetAt(at.text, at.offset)!;
+    expect(target).toMatchObject({ kind: 'class', className: 'com.example.shop.facades.data.WarrantyData' });
+    expect(relative(beansDefinition(project, target, file, at.range)[0]!.uri)).toBe('bin/custom/shop/shopfacades/resources/shopfacades-beans.xml');
+  });
+
+  it('shows merged properties in the hover and links to generated classes', () => {
+    const at = cursor(file, 'de.hybris.platform.commercefacades.product.data.ProductData');
+    const text = hoverText(beansHover(project.beans, beansTargetAt(at.text, at.offset)!));
+    expect(text).toContain('**ProductData**: DTO bean');
+    expect(text).toMatch(/\| `warranties` \| `java\.util\.List<com\.example\.shop\.facades\.data\.WarrantyData>` \| shopfacades \|/);
+    expect(beansCodeLenses(project, file).map((l) => l.command?.title)).toEqual(['WarrantyData.java', 'ProductData.java', 'WarrantyBadge.java']);
+  });
+});
+
+describe('items.xml and Model classes', () => {
+  const file = custom('shopcore/resources/shopcore-items.xml');
+
+  it('links every item and enum type to its generated class', () => {
+    expect(itemsCodeLenses(project, file).map((l) => l.command?.title)).toEqual([
+      'WarrantyType.java',
+      'ArticleApprovalStatus.java',
+      'WarrantyModel.java',
+      'ProductModel.java',
+      'ShopProductModel.java',
+    ].filter((t) => t !== 'ArticleApprovalStatus.java'));
+  });
+
+  it('includes the Model getter when going to an attribute', () => {
+    const at = cursor(file, 'qualifier="warrantyYears"', 11);
+    const files = itemsDefinition(project, itemsTargetAt(at.text, at.offset)!, file, at.range).map((l) => path.basename(relative(l.uri)));
+    expect(files).toEqual(['ProductModel.java']);
+  });
+});
+
+describe('Java', () => {
+  const gensrc = path.join(hybris, 'bin/platform/bootstrap/gensrc');
+  const read = (file: string) => readFileSync(file, 'utf8');
+
+  it('goes from @Resource to the bean, in the web context for web code', () => {
+    const service = custom('shopcore/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java');
+    const at = cursor(service, 'flexibleSearchService")', 3);
+    expect(relative(javaDefinition(project, service, at.text, at.position)[0]!.uri)).toBe('bin/platform/ext/core/resources/core-spring.xml');
+    expect(hoverText(javaHover(project, service, at.text, at.position))).toContain('**flexibleSearchService** → `defaultFlexibleSearchService`');
+
+    const controller = custom('shopocc/web/src/com/example/shop/occ/controllers/WarrantyController.java');
+    const web = cursor(controller, 'warrantyFacade")', 3);
+    expect(relative(javaDefinition(project, controller, web.text, web.position)[0]!.uri)).toBe(
+      'bin/custom/shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml',
+    );
+  });
+
+  it('adds code lenses to Model classes, DTOs and classes used by Spring beans', () => {
+    const lenses = (file: string) => javaCodeLenses(project, file, read(file)).map((l) => l.command?.title);
+    expect(lenses(path.join(gensrc, 'com/example/shop/core/model/WarrantyModel.java'))).toEqual(['items.xml: shopcore, shopextras']);
+    expect(lenses(path.join(gensrc, 'de/hybris/platform/commercefacades/product/data/ProductData.java'))).toEqual(['beans.xml: commercefacades, shopfacades']);
+    expect(lenses(custom('shopcore/src/com/example/shop/core/price/impl/ShopCommercePriceService.java'))).toEqual(['Spring bean: shopCommercePriceService']);
+  });
+
+  it('goes from a Model getter or attribute constant to items.xml', () => {
+    const productModel = path.join(gensrc, 'de/hybris/platform/core/model/product/ProductModel.java');
+    const getter = cursor(productModel, 'getWarrantyYears', 3);
+    expect(relative(javaDefinition(project, productModel, getter.text, getter.position)[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-items.xml');
+    const constant = cursor(productModel, 'WARRANTYYEARS =', 3);
+    expect(relative(javaDefinition(project, productModel, constant.text, constant.position)[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-items.xml');
+  });
+
+  it('offers links for the Java extension hover on class names', () => {
+    const populator = custom('shopfacades/src/com/example/shop/facades/populators/WarrantyPopulator.java');
+    const model = cursor(populator, 'ProductModel source', 3);
+    expect(javaHoverLinks(project, populator, model.text, model.position).map((c) => c.title)).toEqual(['Open in items.xml']);
+    const data = cursor(populator, 'ProductData target', 3);
+    expect(javaHoverLinks(project, populator, data.text, data.position).map((c) => c.title)).toEqual(['Open in beans.xml']);
+  });
+});

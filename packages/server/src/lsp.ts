@@ -1,5 +1,5 @@
 // Small conversions between core types and LSP types.
-import type { Location as CoreLocation, Problem } from '@vscode-hybris/core';
+import type { Location as CoreLocation, Position, Problem, Range } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic, type Location } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 
@@ -27,4 +27,17 @@ export function toDiagnostic(problem: Problem): Diagnostic {
     source: 'SAP Commerce',
     code: problem.code,
   };
+}
+
+/** Whether two ranges share at least one position. */
+export function overlaps(a: Range, b: Range): boolean {
+  return !isBefore(a.end, b.start) && !isBefore(b.end, a.start);
+}
+
+export function contains(range: Range, position: Position): boolean {
+  return !isBefore(position, range.start) && !isBefore(range.end, position);
+}
+
+function isBefore(a: Position, b: Position): boolean {
+  return a.line < b.line || (a.line === b.line && a.character < b.character);
 }

@@ -7,7 +7,9 @@ FlexibleSearch support, validation and test running. Work in progress.
 - [plan.md](plan.md): how we build it, chunk by chunk
 - [docs/decisions](docs/decisions): decisions and their reasons
 
-## What works so far (phase 1)
+## What works so far
+
+### Phase 1
 
 - **`items.xml`**: go to definition, find references and hover for types, attributes,
   relation ends and enum values, across every loaded extension. The hover shows a type's
@@ -22,6 +24,22 @@ FlexibleSearch support, validation and test running. Work in progress.
   and `localextensions.xml`, when Red Hat XML is installed.
 - **Read-only SAP code**: `bin/platform`, `bin/modules` and custom `gensrc` folders can't
   be edited by accident. **File: Set Active Editor Writeable in Session** unlocks a file.
+
+### Phase 2
+
+- **Model classes**: links between item and enum types in `items.xml` and their generated
+  classes, both ways; getters and attribute constants go to the attribute.
+- **`beans.xml`**: definition, references and hover; links to the generated DTO and back;
+  DTO beans in Ctrl+T and **Find Type**.
+- **Spring XML**: `class` goes to the Java source; `ref`, `parent`, alias and `depends-on`
+  go to the bean that wins in that file's context (global, core or a web context); the
+  hover shows the alias chain, what it replaces, and a warning when the winner isn't certain.
+  References and completion of bean names; Spring beans in Ctrl+T.
+- **Java**: a lens on classes used by Spring beans; `@Resource(name=…)` and `@Qualifier`
+  go to the bean.
+- **Diff and PR views**: all of the above also works there.
+- **With Red Hat Java installed** (not tested yet): classes in jars through its symbols,
+  and our links in its Java hovers.
 
 ## Development
 

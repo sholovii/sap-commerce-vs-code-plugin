@@ -22,7 +22,9 @@ describe(`server startup for ${project}`, () => {
 
     const line = (label: string, run: typeof cold) =>
       `  ${label}: ${run.ms} ms total; ` +
-      run.stats.map((s) => `discovery ${s.discoveryMs} ms, types ${s.typesMs} ms (cache ${s.cacheHits} hits, ${s.cacheMisses} misses)`).join('; ');
+      run.stats
+        .map((s) => `discovery ${s.discoveryMs}, types ${s.typesMs}, beans ${s.beansMs}, spring ${s.springMs} ms (cache ${s.cacheHits} hits, ${s.cacheMisses} misses)`)
+        .join('; ');
     console.log(['', `Server startup for ${project}`, line('without cache', cold), line('with cache   ', warm), ''].join('\n'));
     expect(warm.stats.every((s) => s.cacheMisses === 0)).toBe(true);
   });

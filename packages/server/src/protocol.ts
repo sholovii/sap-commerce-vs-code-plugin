@@ -14,14 +14,19 @@ export interface InitializationOptions {
   layouts: HybrisLayout[];
   /** Folder for caches; none keeps them in memory only. */
   storageDir?: string;
+  /** Workspace folders, to map documents of diff and PR views back to files. */
+  workspaceFolders?: string[];
 }
 
-/** Custom request: every type, for the "Find type" picker. */
+/** Custom request: every type and DTO bean, for the "Find type" picker. */
 export const TYPES_METHOD = 'hybris/types';
+
+/** Custom request: links for the Java extension's hover at a position (a TextDocumentPositionParams). */
+export const JAVA_HOVER_LINKS_METHOD = 'hybris/javaHoverLinks';
 
 export interface TypeListEntry {
   code: string;
-  kind: TypeKind;
+  kind: TypeKind | 'bean';
   extension: string;
   extends?: string;
   location: Location;

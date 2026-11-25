@@ -11,6 +11,25 @@ const isFixture = root.includes(`${path.sep}fixtures${path.sep}`);
 /** Blanks out XML comments, keeping offsets. */
 const withoutComments = (text: string) => text.replace(/<!--[\s\S]*?-->/g, (c) => c.replace(/[^\n]/g, ' '));
 
+async function definitions(uri: vscode.Uri, position: vscode.Position): Promise<vscode.Location[]> {
+  const result = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', uri, position);
+  return result.map((l) => ('targetUri' in l ? new vscode.Location(l.targetUri, l.targetRange) : l));
+}
+
+/** The first file below `dir` (depth first, sorted) matching `accept`. */
+function findFile(dir: string, accept: (name: string, text: string) => boolean): string | undefined {
+  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory() && !['node_modules', 'classes', 'testclasses', '.git'].includes(entry.name)) {
+      const found = findFile(full, accept);
+      if (found) return found;
+    } else if (entry.isFile() && (entry.name.endsWith('.xml') || entry.name.endsWith('.java')) && accept(entry.name, readFileSync(full, 'utf8'))) {
+      return full;
+    }
+  }
+  return undefined;
+}
+
 /** A custom items.xml with an `extends="…"` outside comments. */
 function findCustomItemsXml(dir: string): string | undefined {
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
@@ -54,6 +73,51 @@ function findCustomItemsXml(dir: string): string | undefined {
     const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', 'Product');
     const product = symbols.find((s) => s.name === 'Product');
     assert.ok(product?.location.uri.fsPath.endsWith('core-items.xml'));
+  });
+
+  test('resolves Spring references and @Resource names in custom code', async () => {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const springFile = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('-spring.xml') && /\sref="[a-zA-Z]/.test(text));
+    assert.ok(springFile, 'a custom Spring file with a ref');
+    const spring = await vscode.workspace.openTextDocument(springFile);
+    const refOffset = withoutComments(spring.getText()).search(/\sref="[a-zA-Z]/);
+    const refTargets = await definitions(spring.uri, spring.positionAt(refOffset + ' ref="'.length + 1));
+    console.log(`    ${path.relative(hybris, springFile)}: ref → ${refTargets.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`);
+    assert.ok(refTargets.length > 0, 'the ref resolves');
+
+    const javaFile = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('.java') && /@Resource\(name\s*=\s*"/.test(text));
+    assert.ok(javaFile, 'a custom Java file with @Resource(name=…)');
+    const java = await vscode.workspace.openTextDocument(javaFile);
+    const match = /@Resource\(name\s*=\s*"/.exec(java.getText())!;
+    const javaTargets = await definitions(java.uri, java.positionAt(match.index + match[0].length + 1));
+    console.log(`    ${path.relative(hybris, javaFile)}: @Resource → ${javaTargets.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`);
+    assert.ok(javaTargets.length > 0, '@Resource resolves');
+  });
+
+  test('flags an uncertain alias in the hover', async function () {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const file = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('-spring.xml') && text.includes('alias="calculationService"'));
+    if (!file) this.skip();
+    const document = await vscode.workspace.openTextDocument(file!);
+    const offset = document.getText().indexOf('alias="calculationService"') + 'alias="'.length + 1;
+    const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(offset));
+    const text = hovers.flatMap((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value))).join('\n');
+    console.log(`    calculationService: ${text.split('\n')[0]}`);
+    assert.match(text, /Not certain/);
+  });
+
+  test('links a custom Model class back to items.xml', async () => {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const itemsFile = findCustomItemsXml(path.join(hybris, 'bin', 'custom'))!;
+    const code = /<itemtype[^>]*\scode="([A-Z]\w*)"[^>]*\sextends="/.exec(withoutComments(readFileSync(itemsFile, 'utf8')))?.[1];
+    assert.ok(code, 'a custom item type');
+    const model = findFile(path.join(hybris, 'bin', 'platform', 'bootstrap', 'gensrc'), (name) => name === `${code}Model.java`);
+    assert.ok(model, `${code}Model.java is generated`);
+    const document = await vscode.workspace.openTextDocument(model);
+    const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri, 10);
+    const titles = lenses.map((l) => l.command?.title ?? '');
+    console.log(`    ${code}Model: ${titles.join(', ')}`);
+    assert.ok(titles.some((t) => t.startsWith('items.xml:')));
   });
 
   test('shows the extension areas in the tree', () => {

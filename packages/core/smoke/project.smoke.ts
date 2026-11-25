@@ -6,9 +6,12 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  buildBeanIndex,
+  buildSpringIndex,
   buildTypeIndex,
   discoverProject,
   findLayoutsInFolder,
+  JavaFiles,
   type ExtensionArea,
   type LoadReason,
   type ProjectModel,
@@ -32,6 +35,7 @@ describe(`smoke report for ${project}`, () => {
       const started = performance.now();
       const types = buildTypeIndex(model);
       console.log(typeReport(types, Math.round(performance.now() - started), Boolean(layout.platformDir)));
+      console.log(codeReport(model));
 
       if (project === FIXTURE) {
         expect(model.extensions.map((e) => e.name)).toEqual([
@@ -96,6 +100,54 @@ function typeReport(index: TypeIndex, ms: number, platformInstalled: boolean): s
     `    not created by any extension: ${noCreator.length}${noCreator.length ? ` (${noCreator.slice(0, 8).join(', ')})` : ''}` +
       (platformInstalled ? '' : ' (platform not installed)'),
     `    built in:    ${ms} ms`,
+    '',
+  ].join('\n');
+}
+
+function codeReport(model: ProjectModel): string {
+  const time = <T>(build: () => T): [T, number] => {
+    const started = performance.now();
+    const value = build();
+    return [value, Math.round(performance.now() - started)];
+  };
+  const [beans, beansMs] = time(() => buildBeanIndex(model));
+  const [spring, springMs] = time(() => buildSpringIndex(model));
+  const [java, javaMs] = time(() => {
+    const files = new JavaFiles(model);
+    files.findGenerated('ProductModel');
+    return files;
+  });
+
+  const unknownParents = beans.all().filter((b) => b.extends && !beans.get(b.extends) && !java.find(b.extends)).length;
+  const coreFiles = spring.context('core')?.files ?? [];
+  let beanCount = 0;
+  let aliasCount = 0;
+  for (const file of spring.files.values()) {
+    beanCount += file.beans.filter((b) => b.topLevel && b.id).length;
+    aliasCount += file.aliases.length;
+  }
+  const unresolved = new Map<string, number>();
+  let references = 0;
+  let uncertain = 0;
+  for (const file of coreFiles) {
+    for (const r of spring.files.get(file)?.references ?? []) {
+      references++;
+      if (!spring.resolve('core', r.name)) unresolved.set(r.name, (unresolved.get(r.name) ?? 0) + 1);
+    }
+    for (const alias of spring.files.get(file)?.aliases ?? []) if (spring.resolve('core', alias.alias)?.uncertain.length) uncertain++;
+  }
+  const classes = [...spring.files.values()].flatMap((f) => f.beans.flatMap((b) => (b.className ? [b.className] : [])));
+  const withSource = classes.filter((c) => java.find(c)).length;
+  const web = spring.contexts.filter((c) => c.kind === 'web');
+  const modelService = spring.resolve('core', 'modelService');
+  return [
+    `  beans.xml:     ${beans.files.length} files, ${beans.size} beans; unknown parent ${unknownParents}; ${beansMs} ms`,
+    `  spring:        global ${spring.context('global')?.files.length} files, core ${coreFiles.length} files, ${web.length} web contexts; ${springMs} ms`,
+    `    beans:       ${beanCount} named, ${aliasCount} aliases; modelService → ${modelService?.bean?.id} (${modelService?.bean?.extension})`,
+    `    references:  ${references} in core, unresolved ${[...unresolved.values()].reduce((a, b) => a + b, 0)}` +
+      (unresolved.size ? ` (${[...unresolved].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([n, c]) => `${n} ×${c}`).join(', ')})` : ''),
+    `    uncertain:   ${uncertain} aliases whose winner doesn't depend on what it replaces`,
+    `  java:          ${java.roots.length} source folders; bean classes with source ${withSource} of ${classes.length}; ${javaMs} ms`,
     '',
   ].join('\n');
 }

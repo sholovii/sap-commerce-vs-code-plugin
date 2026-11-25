@@ -72,13 +72,13 @@ docs/        spike results and decisions
 | 1.8 | ImpEx and FlexibleSearch highlighting and snippets | 2–3 | 0.1 | done |
 | 1.9 | Read-only SAP code | 1–2 | 0.3 | done |
 | **2** | **Generated code and Spring** (checkpoint v0.2) | **17–23** | | |
-| 2.1 | Java file finder | 1 | 0.3 | todo |
-| 2.2 | `items.xml` ↔ Model class | 3–4 | 1.1, 2.1 | todo |
-| 2.3 | Bean index and `beans.xml` navigation | 4–5 | 0.3, 2.1 | todo |
-| 2.4 | Spring bean index | 3–4 | 0.3 | todo |
-| 2.5 | Spring navigation | 4–6 | 2.1, 2.4 | todo |
-| 2.6 | Links in Java hovers | 1 | 2.2, 2.5 | todo |
-| 2.7 | Diff and PR views | 1–2 | 1.4, 2.5 | todo |
+| 2.1 | Java file finder | 1 | 0.3 | done |
+| 2.2 | `items.xml` ↔ Model class | 3–4 | 1.1, 2.1 | done |
+| 2.3 | Bean index and `beans.xml` navigation | 4–5 | 0.3, 2.1 | done |
+| 2.4 | Spring bean index | 3–4 | 0.3 | done |
+| 2.5 | Spring navigation | 4–6 | 2.1, 2.4 | done |
+| 2.6 | Links in Java hovers | 1 | 2.2, 2.5 | done |
+| 2.7 | Diff and PR views | 1–2 | 1.4, 2.5 | done |
 | **3** | **Test running** (checkpoint v0.3 = release 1) | **8–13** | | |
 | 3.B1 | Fast route: Java project setup | 6–9 | 0.4 | todo |
 | 3.B2 | Fast route: test settings | 2–3 | 3.B1 | todo |
@@ -294,16 +294,28 @@ is chunk 6.8.
 **2.1 Java file finder** (1 day). Needs: 0.3.
 - Fully qualified name or simple class name → file, across `src`, `testsrc`, `web/src`
   and `bootstrap/gensrc`.
+- Outcome: `core/src/javaFiles.ts` (also `gensrc`, `web/testsrc`, nested classes) and
+  `javaOutline.ts`, a text-based outline: package, imports, types, methods, String
+  constants, `@Resource`/`@Qualifier` names. Reference project: 334 source folders; 3,733
+  of 7,336 Spring bean classes have source in the project (the rest are in jars).
 
 **2.2 `items.xml` ↔ Model class** (3–4 days). Needs: 1.1, 2.1.
 - Type → `<Type>Model.java` in `bootstrap/gensrc`; attribute → getter and setter.
 - Back from a Model class and its getters to every `items.xml` that declares them,
   with "Go to items.xml" links in the editor.
 - Done when both directions work on the fixture and a real project.
+- Outcome: code lenses above item and enum types in `items.xml` (`ProductModel.java`)
+  and above generated Model and enum classes (`items.xml: core, catalog +2`). Go to
+  definition on a getter, setter or attribute constant in a Model class goes to the
+  attribute; on an attribute in `items.xml` it includes the Model getter.
 
 **2.3 Bean index and `beans.xml` navigation** (4–5 days). Needs: 0.3, 2.1.
 - Index every `*-beans.xml`: beans, enums, properties, `extends`, merged across extensions.
 - Navigation inside `beans.xml`, bean ↔ generated DTO class, beans added to search.
+- Outcome: `core/src/beansXml.ts`. Definition, references and hover in `beans.xml`
+  (including class names inside generic property types), code lenses to the generated
+  DTO and back, DTO beans in Ctrl+T and **Find Type**. Reference project: 118 files,
+  1,190 beans.
 
 **2.4 Spring bean index** (3–4 days). Needs: 0.3.
 - Find Spring XML the way the platform does: each extension's application and global
@@ -315,19 +327,41 @@ is chunk 6.8.
   with no dependency path between them define the same alias, report it as ambiguous
   instead of picking one.
 - Before starting, check how far `Devista.hybris-vscode` already goes here.
+- Outcome: `core/src/springXml.ts` and `springIndex.ts`: global, core and one web
+  context per web module (`web.xml` plus `additionalWebSpringConfigs`), imports
+  followed, `${…:default}` placeholders and SpEL skipped. Reference project: 15 global
+  and 274 core files, 18 web contexts, 8,240 beans, 4,794 aliases; 2 of 17,356 core
+  references don't resolve; ~200 ms, ~60 ms from the cache. 10 aliases are won by an
+  extension that doesn't require the one it replaces (see
+  [docs/decisions/0003](docs/decisions/0003-spring-contexts.md)). Devista's README
+  mentions bean-ID navigation and hover, but not alias resolution, web contexts or
+  uncertainty; it wasn't installed to compare. OCC add-on files under
+  `resources/occ/v2/*/web/spring` aren't assigned to a web context yet; they're read in
+  the core context.
 
 **2.5 Spring navigation** (4–6 days). Needs: 2.1, 2.4.
 - `class` → Java file (through Red Hat Java when it's running, so classes in jars open too).
 - `ref`, `parent` and alias → declaration, and which bean wins for an alias.
 - Java class → where it's declared as a bean. `@Resource(name=…)` → bean.
+- Outcome: also references, hover (alias chain, what's replaced, uncertainty) and
+  completion of bean names; `value="a.b.C"` class values; `@Qualifier`. Web module code
+  resolves in its web context. The fallback to Red Hat Java for classes in jars is in
+  place but untested: it needs the Java extension with a working classpath (0.4).
 
 **2.6 Links in Java hovers** (1 day). Needs: 2.2, 2.5.
 - When Red Hat Java is installed, add "Open in items.xml" and "Show bean declarations"
   to its Java hovers.
+- Outcome: through `registerHoverCommand`, once the Java extension is active: "Open in
+  items.xml", "Open in beans.xml", "Show Spring beans (n)" for the class name under the
+  cursor. The server side is unit-tested; the hover itself is untested without the Java
+  extension.
 
 **2.7 Diff and PR views** (1–2 days). Needs: 1.4, 2.5.
 - Make all navigation work in diff editors and GitHub PR views, using the local
   checkout's index.
+- Outcome: documents with other schemes are mapped to files by their path, or their path
+  relative to a workspace folder. Tested with a virtual document provider standing in
+  for both; not tried with the GitHub Pull Requests extension itself.
 
 **Checkpoint v0.2**: use it for real code reviews.
 
