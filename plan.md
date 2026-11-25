@@ -1,0 +1,363 @@
+# Implementation plan
+
+Status: planned, nothing implemented yet. Last updated 2026-11-25.
+What we build and why is in [scope.md](scope.md). This file is how we build it.
+
+## How to use this plan
+
+- The work is split into chunks of 1–5 days. Each chunk ends in a working, tested
+  state, so we can stop after any chunk.
+- Take one chunk at a time. Its **Needs** line lists the chunks that must be done first.
+- When a chunk is done, set its status to `done` in the table below and note anything
+  that changed the plan.
+- Each checkpoint is a local VSIX we install and use on a real project for a few days
+  before moving on.
+- Estimates are focused dev-days with no buffer, same as in scope.md.
+
+## Ground rules
+
+- TypeScript throughout. A language server holds the indexes so large projects don't
+  slow down the editor.
+- No SAP files in the repo. Tests run against a synthetic fixture project we write
+  ourselves. Real projects are only used for local smoke checks, through a path in an
+  environment variable.
+- Red Hat XML is a required dependency. Red Hat Java and Test Runner for Java are
+  optional: features use them when they're installed and ready, and fall back to
+  text-based lookups otherwise.
+- Repository is local only. No remote, no publishing.
+
+## Code layout (set up in 0.1)
+
+```
+packages/
+  core/      pure TypeScript, no VS Code imports: project discovery, parsers, indexes
+  server/    language server: definition, hover, completion, diagnostics, symbols
+  client/    the VS Code extension: activation, tree view, commands, Test Explorer,
+             links to Red Hat Java and Red Hat XML
+fixtures/    synthetic SAP Commerce project used by tests
+docs/        spike results and decisions
+```
+
+## Definition of done for every chunk
+
+- New logic in `core` has unit tests, and the fixture project covers the case.
+- The feature works in the Extension Development Host (F5) on the fixture.
+- Smoke-checked on a real project.
+- `npm test` passes.
+- scope.md and this file are updated if anything changed.
+
+## Status
+
+| ID | Chunk | Days | Needs | Status |
+|---|---|---|---|---|
+| **0** | **Groundwork** | **8–11** | | |
+| 0.1 | Repo skeleton | 2–3 | – | todo |
+| 0.2 | Fixture project and smoke script | 1 | 0.1 | todo |
+| 0.3 | Project discovery | 3–4 | 0.2 | todo |
+| 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
+| **1** | **Type system navigation** (checkpoint v0.1) | **17–23** | | |
+| 1.1 | XML layer and type index | 4–5 | 0.3 | todo |
+| 1.2 | Incremental updates and disk cache | 2–3 | 1.1 | todo |
+| 1.3 | Schema hookup with Red Hat XML | 1 | 0.1 | todo |
+| 1.4 | `items.xml` navigation and hover | 3–4 | 1.1 | todo |
+| 1.5 | Type search | 1 | 1.1 | todo |
+| 1.6 | Extensions tree view | 2–3 | 0.3 | todo |
+| 1.7 | `localextensions.xml` and `extensioninfo.xml` support | 2–3 | 0.3 | todo |
+| 1.8 | ImpEx and FlexibleSearch highlighting and snippets | 2–3 | 0.1 | todo |
+| **2** | **Generated code and Spring** (checkpoint v0.2) | **17–23** | | |
+| 2.1 | Java file finder | 1 | 0.3 | todo |
+| 2.2 | `items.xml` ↔ Model class | 3–4 | 1.1, 2.1 | todo |
+| 2.3 | Bean index and `beans.xml` navigation | 4–5 | 0.3, 2.1 | todo |
+| 2.4 | Spring bean index | 3–4 | 0.3 | todo |
+| 2.5 | Spring navigation | 4–6 | 2.1, 2.4 | todo |
+| 2.6 | Links in Java hovers | 1 | 2.2, 2.5 | todo |
+| 2.7 | Diff and PR views | 1–2 | 1.4, 2.5 | todo |
+| **3** | **Test running** (checkpoint v0.3 = release 1) | **8–13** | | |
+| 3.B1 | Fast route: Java project setup | 6–9 | 0.4 | todo |
+| 3.B2 | Fast route: test settings | 2–3 | 3.B1 | todo |
+| 3.A1 | Fallback route: test discovery | 3–4 | 0.3 | todo |
+| 3.A2 | Fallback route: run through ant | 4–5 | 3.A1 | todo |
+| 3.3 | Attach to running server | 0.5–1 | 0.1 | todo |
+| **4** | **ImpEx** | **24–32** | | |
+| 4.1 | Parser: headers | 3–4 | 0.1 | todo |
+| 4.2 | Parser: values and sections | 3–4 | 4.1 | todo |
+| 4.3 | Go to definition and find usages | 4–5 | 4.2, 1.1 | todo |
+| 4.4 | Completion | 4–5 | 4.2, 1.1 | todo |
+| 4.5 | Validation: references | 3–4 | 4.2, 1.1 | todo |
+| 4.6 | Validation: values and structure | 3–4 | 4.5 | todo |
+| 4.7 | Formatter | 3–4 | 4.2 | todo |
+| 4.8 | Row to FlexibleSearch | 1–2 | 4.2, 1.1 | todo |
+| **5** | **FlexibleSearch and Polyglot Query** (checkpoint v0.5 = release 2) | **12–16** | | |
+| 5.1 | FlexibleSearch parser | 4–5 | 0.1 | todo |
+| 5.2 | FlexibleSearch formatter | 1–2 | 5.1 | todo |
+| 5.3 | FlexibleSearch completion and validation | 4–5 | 5.1, 1.1 | todo |
+| 5.4 | Polyglot Query | 3–4 | 5.3 | todo |
+| **6** | **Deeper checks** (release 3) | **26–37** | | |
+| 6.1 | `items.xml` structural checks | 3–4 | 1.1 | todo |
+| 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | todo |
+| 6.3 | `beans.xml` checks | 2 | 2.3 | todo |
+| 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | todo |
+| 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | todo |
+| 6.6 | Backoffice config: references | 3–4 | 1.1 | todo |
+| 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | todo |
+| 6.8 | Second test route (optional) | 7–12 | phase 3 | todo |
+| **7** | **Hardening and release** | **5–8** | | |
+| 7.1 | Performance pass | 2–3 | – | todo |
+| 7.2 | Windows paths and edge cases | 1–2 | – | todo |
+| 7.3 | Docs and VSIX packaging | 2–3 | – | todo |
+| | **Total** | **about 120–160** | | |
+
+Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
+is chunk 6.8.
+
+### What can run in parallel
+
+- 0.4 (spike) runs alongside 0.3.
+- 1.3, 1.6, 1.7 and 1.8 don't depend on each other.
+- The parsers in 4.1–4.2 and 5.1 need only the skeleton. They can be built alongside
+  phases 1–3 by a second person.
+- 6.1, 6.6 and 3.3 only need the foundation and can be picked up whenever there's a gap.
+
+## Chunk details
+
+### Phase 0: Groundwork
+
+**0.1 Repo skeleton** (2–3 days). Needs: nothing.
+- npm workspaces with `core`, `server`, `client`. TypeScript, esbuild, ESLint, Vitest,
+  and `@vscode/test-electron` for extension tests.
+- Language client and server wired together.
+- The extension activates when the workspace contains `hybris/bin/platform` or a
+  `localextensions.xml`.
+- Pick the XML parser library. It must report element and attribute positions.
+- Done when F5 opens the fixture workspace, the status bar shows "SAP Commerce", and
+  the server answers a test request.
+
+**0.2 Fixture project and smoke script** (1 day). Needs: 0.1.
+- A synthetic `hybris/` tree written by us: a stub platform with a few core types, and
+  three custom extensions with `items.xml`, `beans.xml`, Spring XML, ImpEx, Java
+  sources, generated `bootstrap/gensrc` stubs and tests.
+- `localextensions.xml` using both explicit entries and path autoload.
+- A smoke script that runs discovery against a real project path from an environment
+  variable.
+- Done when the fixture is committed and the smoke script prints the extension count
+  for a real project.
+
+**0.3 Project discovery** (3–4 days). Needs: 0.2.
+- Parse `localextensions.xml`: `extension name`, `dir`, `path dir autoload`,
+  `${HYBRIS_BIN_DIR}`.
+- Find each `extensioninfo.xml`, build the `requires-extension` graph and load order,
+  always include platform extensions, warn about missing ones.
+- Done when `core` returns the extension list and load order for the fixture and a
+  real project, with unit tests for each `localextensions.xml` form.
+
+**0.4 Java classpath spike** (2–3 days, timeboxed). Needs: 0.2.
+- Open a real project with Red Hat Java using the Eclipse project files the extensions
+  ship. Record import time and memory.
+- Try limiting the import with `java.import.exclusions` to custom extensions plus platform.
+- Run one `@UnitTest` and one `@IntegrationTest` through Test Runner for Java with
+  `java.test.config`.
+- Check that the Java extension's compile output doesn't clash with ant's `classes` folders.
+- Done when `docs/spikes/java-classpath.md` records the results and picks the route
+  for phase 3.
+
+### Phase 1: Type system navigation
+
+**1.1 XML layer and type index** (4–5 days). Needs: 0.3.
+- Parse every `*-items.xml` in load order, keeping source positions.
+- Model types, attributes, relations (both ends), enums and their values, collection,
+  map and atomic types. Resolve inheritance.
+- Done when `core` answers "all attributes of `Product`, inherited and from relations,
+  with their locations" on the fixture and a real project. Record indexing time.
+
+**1.2 Incremental updates and disk cache** (2–3 days). Needs: 1.1.
+- Re-index only changed files on save or file change.
+- Cache the index in workspace storage, keyed by file path and modification time.
+- Done when an `items.xml` edit shows up within a second, and a second startup on a
+  real project is clearly faster. Record both timings.
+
+**1.3 Schema hookup with Red Hat XML** (1 day). Needs: 0.1.
+- Declare the dependency and point it at the XSDs inside the user's platform folder
+  (not bundled) for `items.xml`, `beans.xml`, `extensioninfo.xml` and Backoffice config.
+- Done when schema errors and completion appear in those files.
+
+**1.4 `items.xml` navigation and hover** (3–4 days). Needs: 1.1.
+- Go to definition on `extends`, attribute types, relation ends and enum references.
+- Find references of a type across all `items.xml` files.
+- Hover shows the type's attributes merged from every extension, and where each comes from.
+- Done when covered by tests on the fixture and checked on a real project.
+
+**1.5 Type search** (1 day). Needs: 1.1.
+- Workspace symbols and a "Find SAP Commerce type" picker. DTO beans and Spring beans
+  are added in 2.3 and 2.4.
+- Done when Ctrl+T finds `Product` and opens its declarations.
+
+**1.6 Extensions tree view** (2–3 days). Needs: 0.3.
+- A sidebar tree with custom and platform extensions, their dependencies, and quick
+  open of `extensioninfo.xml`, `items.xml`, `beans.xml`, Spring XML and `project.properties`.
+- Done when the tree matches `localextensions.xml` on a real project.
+
+**1.7 `localextensions.xml` and `extensioninfo.xml` support** (2–3 days). Needs: 0.3.
+- Go to definition and completion on extension names.
+- Checks for unknown extensions and duplicate dependencies.
+- Done when the checks show on fixture files with planted errors.
+
+**1.8 ImpEx and FlexibleSearch highlighting and snippets** (2–3 days). Needs: 0.1.
+- TextMate grammars and snippets for `.impex` and `.fxs` files.
+- Done when a sample of real ImpEx files highlights correctly.
+
+**Checkpoint v0.1**: install the VSIX and use it on a real project.
+
+### Phase 2: Generated code and Spring
+
+**2.1 Java file finder** (1 day). Needs: 0.3.
+- Fully qualified name or simple class name → file, across `src`, `testsrc`, `web/src`
+  and `bootstrap/gensrc`.
+
+**2.2 `items.xml` ↔ Model class** (3–4 days). Needs: 1.1, 2.1.
+- Type → `<Type>Model.java` in `bootstrap/gensrc`; attribute → getter and setter.
+- Back from a Model class and its getters to every `items.xml` that declares them,
+  with "Go to items.xml" links in the editor.
+- Done when both directions work on the fixture and a real project.
+
+**2.3 Bean index and `beans.xml` navigation** (4–5 days). Needs: 0.3, 2.1.
+- Index every `*-beans.xml`: beans, enums, properties, `extends`, merged across extensions.
+- Navigation inside `beans.xml`, bean ↔ generated DTO class, beans added to search.
+
+**2.4 Spring bean index** (3–4 days). Needs: 0.3.
+- Find Spring XML the way the platform does: each extension's application and global
+  context properties, imports, and web contexts.
+- Index beans, aliases, `parent` and `class`. Work out which bean an alias points to by
+  extension load order. Keep core and web contexts separate.
+- Before starting, check how far `Devista.hybris-vscode` already goes here.
+
+**2.5 Spring navigation** (4–6 days). Needs: 2.1, 2.4.
+- `class` → Java file (through Red Hat Java when it's running, so classes in jars open too).
+- `ref`, `parent` and alias → declaration, and which bean wins for an alias.
+- Java class → where it's declared as a bean. `@Resource(name=…)` → bean.
+
+**2.6 Links in Java hovers** (1 day). Needs: 2.2, 2.5.
+- When Red Hat Java is installed, add "Open in items.xml" and "Show bean declarations"
+  to its Java hovers.
+
+**2.7 Diff and PR views** (1–2 days). Needs: 1.4, 2.5.
+- Make all navigation work in diff editors and GitHub PR views, using the local
+  checkout's index.
+
+**Checkpoint v0.2**: use it for real code reviews.
+
+### Phase 3: Test running
+
+The spike in 0.4 picks the route. The other route moves to 6.8.
+
+**3.B1 Fast route: Java project setup** (6–9 days). Needs: 0.4.
+- From our project model, set up what Red Hat Java needs to load the right extensions
+  with a correct classpath, and keep the import small enough to be fast.
+- Done when Java go to definition works across custom extensions and into platform
+  jars on a real project. Record import time.
+
+**3.B2 Fast route: test settings** (2–3 days). Needs: 3.B1.
+- Provide `java.test.config` entries for unit and integration tests: VM arguments,
+  working directory, platform home.
+- Detect a missing junit tenant and tell the user to run `ant yunitinit`.
+
+**3.A1 Fallback route: test discovery** (3–4 days). Needs: 0.3.
+- Scan `testsrc` for SAP test annotations. Show tests in Test Explorer grouped by
+  extension and kind, with run buttons in the editor.
+
+**3.A2 Fallback route: run through ant** (4–5 days). Needs: 3.A1.
+- Run `ant unittests` / `ant integrationtests` filtered by extension and package.
+- Read the JUnit XML reports into Test Explorer results and stream the ant output.
+
+**3.3 Attach to running server** (0.5–1 day). Needs: 0.1.
+- A ready-made debug configuration for a server started in debug mode.
+
+**Checkpoint v0.3 = release 1.**
+
+### Phase 4: ImpEx
+
+**4.1 Parser: headers** (3–4 days). Needs: 0.1.
+- Header modes, type, attributes, modifiers, nested references such as
+  `catalogVersion(catalog(id),version)`. Error-tolerant, with positions.
+
+**4.2 Parser: values and sections** (3–4 days). Needs: 4.1.
+- Data rows, quoted and multi-line values, macros including `$config-`, comments,
+  Groovy/BeanShell lines, user rights sections.
+- Done when it parses every ImpEx file in a real project without crashing, and the
+  errors it reports are real.
+
+**4.3 Go to definition and find usages** (4–5 days). Needs: 4.2, 1.1.
+- Types and attributes → `items.xml`, macros → declaration, usages across all ImpEx
+  files in the workspace.
+
+**4.4 Completion** (4–5 days). Needs: 4.2, 1.1.
+- Modes, types, attributes (inherited and from relations), modifiers and their values,
+  macros, enum values.
+
+**4.5 Validation: references** (3–4 days). Needs: 4.2, 1.1.
+- Unknown type, attribute, macro or modifier; unused macro; name case mismatch.
+
+**4.6 Validation: values and structure** (3–4 days). Needs: 4.5.
+- Invalid modifier values, `lang` on a non-localized attribute, unknown config property
+  (indexes `project.properties` and `local.properties`), wrong column count, missing
+  unique key.
+
+**4.7 Formatter** (3–4 days). Needs: 4.2.
+- Column alignment per block.
+
+**4.8 Row to FlexibleSearch** (1–2 days). Needs: 4.2, 1.1.
+- Build a query from the current data row.
+
+### Phase 5: FlexibleSearch and Polyglot Query
+
+**5.1 FlexibleSearch parser** (4–5 days). Needs: 0.1.
+- Clauses, `{Type AS a JOIN …}`, `{a:attr[lang]}`, `{{subqueries}}`, `?params`.
+  Error-tolerant, with positions.
+
+**5.2 FlexibleSearch formatter** (1–2 days). Needs: 5.1.
+
+**5.3 FlexibleSearch completion and validation** (4–5 days). Needs: 5.1, 1.1.
+- Completion for types, attributes and aliases.
+- Checks for unknown type, attribute or alias, localized marker on a non-localized
+  attribute, unsupported language, and colon separator.
+
+**5.4 Polyglot Query** (3–4 days). Needs: 5.3.
+- Parser, highlighting, completion and validation, reusing the FlexibleSearch parts.
+
+**Checkpoint v0.5 = release 2.**
+
+### Phase 6: Deeper checks
+
+**6.1 `items.xml` structural checks** (3–4 days). Needs: 1.1.
+- Missing deployment table, duplicate or repeated deployment typecode, unknown type references.
+
+**6.2 `items.xml` best-practice checks** (2–3 days). Needs: 6.1.
+- Mandatory without initial or default value, naming case, `jalo`/`cmp` persistence,
+  ordered or list "many" side of a relation.
+
+**6.3 `beans.xml` checks** (2 days). Needs: 2.3.
+- The IntelliJ plugin's 10 checks.
+
+**6.4 Queries in Java strings: detection and errors** (3–4 days). Needs: 5.3, 2.2.
+- Find FlexibleSearch in Java string literals, including ones joined with
+  `ProductModel._TYPECODE`, and report errors inside them.
+
+**6.5 Queries in Java strings: completion and navigation** (3–4 days). Needs: 6.4.
+
+**6.6 Backoffice config: references** (3–4 days). Needs: 1.1.
+- Type and attribute references in Backoffice config files.
+
+**6.7 Backoffice config: `merge-by` and `parent` checks** (3–4 days). Needs: 6.6.
+
+**6.8 Second test route** (7–12 days, optional). Needs: phase 3.
+- Whichever of 3.A or 3.B wasn't built in phase 3, if still wanted.
+
+### Phase 7: Hardening and release
+
+There's also a short performance check at every checkpoint.
+
+**7.1 Performance pass** (2–3 days). Startup, indexing time and memory on the largest
+real project available.
+
+**7.2 Windows paths and edge cases** (1–2 days).
+
+**7.3 Docs and VSIX packaging** (2–3 days). README, settings reference, local VSIX build.
