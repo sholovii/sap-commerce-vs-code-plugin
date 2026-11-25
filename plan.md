@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–5 done, and 6.1, 6.2, 6.4 and 6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–5 done, and 6.1–6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -104,7 +104,7 @@ docs/        spike results and decisions
 | **6** | **Deeper checks** (release 3) | **26–37** | | |
 | 6.1 | `items.xml` structural checks | 3–4 | 1.1 | done |
 | 6.2 | `items.xml` best-practice checks | 2–3 | 6.1 | done |
-| 6.3 | `beans.xml` checks | 2 | 2.3 | todo |
+| 6.3 | `beans.xml` checks | 2 | 2.3 | done |
 | 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | done |
 | 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | done |
 | 6.6 | Backoffice config: references | 3–4 | 1.1 | todo |
@@ -490,7 +490,11 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 - Outcome: as planned. "Wrong column count" is a row with more values than columns
   (trailing `;` don't count): a warning, 183 of them in the ant project's custom files,
   mostly a value shifted by one column. A missing unique key is a warning for UPDATE and
-  REMOVE and information for INSERT_UPDATE. Values aren't checked against enum values yet.
+  REMOVE and information for INSERT_UPDATE. Added later: values of enum columns
+  (`status`, `status(code)`, `status(code, itemtype(code))`, collections of enum values) must
+  be values of the enum; dynamic enums and columns with a translator are left out. On the
+  ant project's custom files that's about 200,000 values in 2,700 columns, all valid; one
+  wrong value in SAP's sample data.
 
 **4.7 Formatter** (3–4 days). Needs: 4.2.
 - Column alignment per block.
@@ -601,6 +605,17 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 
 **6.3 `beans.xml` checks** (2 days). Needs: 2.3.
 - The IntelliJ plugin's 10 checks.
+- Outcome: `core/src/beansChecks.ts`, in the Problems panel for the custom extensions'
+  `beans.xml` files, after the plugin's list: a bean or enum declared twice in a file
+  (hint), a property or enum value declared twice in a bean (error), a property another
+  extension declared with another type (warning), a Java keyword as a property name, `<`
+  written unescaped in a type (error) or a class (warning), and as hints `>` unescaped in a
+  type and a `java.lang.` prefix. The plugin's "reference not resolved" became an unknown
+  class in a package that holds only our own beans; elsewhere a class may come from a jar
+  (SAP's `AbstractEvent` would have been reported). Severity of an unescaped `>` lowered
+  from warning to hint: it's valid XML, and SAP's own files write it (358 on the ant
+  project). Findings there: beans declared twice in one file, generic bean classes with a
+  raw `<`.
 
 **6.4 Queries in Java strings: detection and errors** (3–4 days). Needs: 5.3, 2.2.
 - Find FlexibleSearch in Java string literals, including ones joined with

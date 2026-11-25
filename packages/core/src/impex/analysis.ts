@@ -92,7 +92,8 @@ export type ImpexProblemCode =
   | 'lang-not-localized'
   | 'unknown-config-property'
   | 'too-many-values'
-  | 'missing-unique';
+  | 'missing-unique'
+  | 'unknown-enum-value';
 
 export interface ImpexProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -147,10 +148,13 @@ export function validateImpex(doc: ImpexDocument, context: ValidationContext): I
 
     let hasUnique = false;
     let uncertainUnique = false;
+    const enumColumns: { index: number; check: EnumColumn }[] = [];
     for (const column of header.columns) {
       if (!column.attribute) continue;
       const resolved = resolveAttribute(types, column.attribute, type);
       checkNode(problems, resolved, context, unknownSeverity);
+      const check = enumColumn(types, resolved);
+      if (check) enumColumns.push({ index: column.index, check });
       const modifiers = effectiveModifiers(column.attribute);
       if (modifiers.some((m) => m.key.toLowerCase() === 'unique' && m.value.toLowerCase() === 'true')) hasUnique = true;
       // $col or [$u] that isn't defined here may well be unique.
@@ -165,6 +169,7 @@ export function validateImpex(doc: ImpexDocument, context: ValidationContext): I
       });
     }
     checkRows(problems, block);
+    checkEnumValues(problems, block, enumColumns);
   }
 
   // Macros: unknown ones in headers and macro values, unused definitions.
@@ -281,4 +286,60 @@ export function headerTypeCode(doc: ImpexDocument, header: ImpexHeader): string 
 
 export function headerOf(doc: ImpexDocument, offset: number): ImpexHeader | undefined {
   return doc.blocks.find((b) => offset >= b.header.span.start && offset <= b.header.span.end)?.header;
+}
+
+interface EnumColumn {
+  type: TypeInfo;
+  /** Lower-case codes of the enum's values. */
+  values: Set<string>;
+  /** Set for a collection of enum values. */
+  collectionDelimiter?: string;
+  /** Set when the column reads code and more, as in `(code, itemtype(code))`. */
+  pathDelimiter?: string;
+}
+
+/**
+ * A column holding values of a fixed enum: `status`, `status(code)`, `status(code,
+ * itemtype(code))`, or a collection of them. Dynamic enums are left out, since their values
+ * can be created by ImpEx itself; so are columns with a translator.
+ */
+function enumColumn(types: TypeIndex, resolved: ResolvedNode): EnumColumn | undefined {
+  const node = resolved.node.kind === 'macro' ? resolved.expansion : resolved;
+  const attribute = node?.attribute;
+  if (!node || !attribute || node.node.kind !== 'attribute') return undefined;
+  const modifiers = effectiveModifiers(resolved.node);
+  const modifier = (key: string) => modifiers.find((m) => m.key.toLowerCase() === key)?.value;
+  if (modifier('translator') || modifier('virtual')?.toLowerCase() === 'true') return undefined;
+  const children = node.node.children;
+  if (children.length && children[0]!.name.toLowerCase() !== 'code') return undefined;
+  let type = types.get(attribute.attribute.type);
+  let collection = Boolean(attribute.attribute.many);
+  if (type?.kind === 'collection' && type.creator?.elementType) {
+    type = types.get(type.creator.elementType);
+    collection = true;
+  }
+  if (type?.kind !== 'enum' || !type.creator || type.creator.dynamic) return undefined;
+  return {
+    type,
+    values: new Set(type.enumValues.map((v) => v.code.toLowerCase())),
+    ...(collection ? { collectionDelimiter: modifier('collection-delimiter') || ',' } : {}),
+    ...(children.length > 1 ? { pathDelimiter: modifier('path-delimiter') || ':' } : {}),
+  };
+}
+
+function checkEnumValues(problems: ImpexProblem[], block: ImpexBlock, columns: { index: number; check: EnumColumn }[]): void {
+  if (!columns.length) return;
+  for (const row of block.rows) {
+    for (const { index, check } of columns) {
+      const field = row.fields.find((f) => f.index === index);
+      const value = field?.value.trim();
+      if (!field || !value || value.includes('$') || value === '<ignore>') continue;
+      const parts = check.collectionDelimiter ? value.split(check.collectionDelimiter) : [value];
+      for (const part of parts) {
+        const code = (check.pathDelimiter ? part.split(check.pathDelimiter)[0]! : part).trim();
+        if (!code || check.values.has(code.toLowerCase())) continue;
+        problems.push({ severity: 'error', code: 'unknown-enum-value', message: `"${code}" isn't a value of ${check.type.code}`, span: field.span });
+      }
+    }
+  }
 }

@@ -45,4 +45,23 @@ const ours = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).filter((d
     }
     await eventually(() => (ours(document.uri).length === 0 ? true : undefined), 'the problems to go');
   });
+
+  test('reports a Java keyword as a property name in a custom beans.xml', async () => {
+    const beans = path.join(root, 'hybris/bin/custom/shop/shopfacades/resources/shopfacades-beans.xml');
+    const document = await vscode.workspace.openTextDocument(beans);
+    await vscode.window.showTextDocument(document);
+    const anchor = document.positionAt(document.getText().indexOf('<property name="code"'));
+    const edit = new vscode.WorkspaceEdit();
+    edit.insert(document.uri, anchor, '<property name="class" type="String"/>\n\t\t');
+    await vscode.workspace.applyEdit(edit);
+    try {
+      const diagnostics = await eventually(() => {
+        const found = ours(document.uri).filter((d) => d.code === 'keyword-property');
+        return found.length ? found : undefined;
+      }, 'beans.xml problems');
+      assert.equal(document.getText(diagnostics[0]!.range), 'class');
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+  });
 });

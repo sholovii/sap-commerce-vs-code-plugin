@@ -26,7 +26,7 @@ import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 3;
+const CACHE_FORMAT = 4;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;

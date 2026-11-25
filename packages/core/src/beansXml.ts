@@ -14,6 +14,8 @@ export interface BeanPropertyDeclaration {
   extension: string;
   location: Location;
   typeLocation?: Location;
+  /** The type as written, entities not decoded: `java.util.List&lt;a.B>`. */
+  typeSource?: string;
   description?: string;
 }
 
@@ -23,6 +25,8 @@ export interface BeanDeclaration {
   extension: string;
   /** The `class` value. */
   location: Location;
+  /** The class as written, entities not decoded. */
+  classSource?: string;
   extends?: string;
   abstract?: boolean;
   deprecated?: string;
@@ -85,6 +89,8 @@ export function parseBeansXml(text: string, file: string, extension: string): Be
         const typeLocation = locate(p, 'type');
         const property: BeanPropertyDeclaration = { name, type: attribute(p, 'type') ?? '', extension, location: nameLocation };
         if (typeLocation) property.typeLocation = typeLocation;
+        const typeAttribute = findAttribute(p, 'type');
+        if (typeAttribute) property.typeSource = text.slice(typeAttribute.valueRange.start, typeAttribute.valueRange.end);
         const d = description(p);
         if (d) property.description = d;
         return [property];
@@ -94,6 +100,8 @@ export function parseBeansXml(text: string, file: string, extension: string): Be
         return name ? [{ name, location: { file, range: lines.range({ start: v.range.start, end: v.range.end }) } }] : [];
       }),
     };
+    const classAttribute = findAttribute(element, 'class')!;
+    declaration.classSource = text.slice(classAttribute.valueRange.start, classAttribute.valueRange.end);
     const extendsValue = attribute(element, 'extends');
     if (extendsValue) {
       declaration.extends = extendsValue;

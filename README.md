@@ -69,8 +69,8 @@ Running tests is turned off until the workspace is trusted.
 
 - **ImpEx validation** in open files, saved or not: unknown types, attributes, macros and
   modifiers, invalid modifier values, `lang` on an attribute that isn't localized, unknown
-  `$config-` keys, rows with more values than columns, and UPDATE or REMOVE without a
-  unique column. Name case mismatches and unused macros show as hints.
+  `$config-` keys, rows with more values than columns, values that the enum of their column
+  doesn't have, and UPDATE or REMOVE without a unique column. Name case mismatches and unused macros show as hints.
 - **Navigation**: header types, attributes (also inside references and macros) and
   `Type.` qualifiers go to `items.xml`; macros go to their definition, `$config-` keys to
   the properties file. Find references works on all of those and lists usages in the
@@ -100,6 +100,9 @@ Running tests is turned off until the workspace is trusted.
   reserved or shared typecodes and tables), attributes declared twice or changed without
   `redeclare`, mandatory attributes added to existing types without a default, naming case,
   deprecated persistence, and ordered or list relation ends.
+- **beans.xml checks** for your own extensions: beans, properties and enum values declared
+  twice, Java keywords as property names, unescaped `<` and `>`, the `java.lang.` prefix,
+  and classes that exist nowhere.
 - **Outline** of `items.xml` and `beans.xml` with type codes (and what they extend, their
   table), attributes and their types, relation ends, indexes, enum values, bean classes
   and properties. With Red Hat XML installed, its element-name outline steps aside for

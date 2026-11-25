@@ -119,6 +119,26 @@ describe('validateImpex', () => {
     ]);
   });
 
+  it('checks values of enum columns, also through a macro and in collections', () => {
+    expect(
+      problems(
+        [
+          '$status=approvalStatus(code)',
+          'INSERT_UPDATE Product;code[unique=true];approvalStatus(code);$status;approvalStatus',
+          ';p1;approved;APPROVED;refurbished',
+          ';p2;aproved;$value;<ignore>',
+          'INSERT_UPDATE Warranty;code[unique=true];type(code, itemtype(code))',
+          ';w1;STANDARD:WarrantyType',
+          ';w2;GOLD:WarrantyType',
+        ].join('\n'),
+      ),
+    ).toEqual(['error unknown-enum-value aproved', 'error unknown-enum-value GOLD:WarrantyType']);
+  });
+
+  it("doesn't check enum values behind a translator", () => {
+    expect(problems('INSERT_UPDATE Product;code[unique=true];approvalStatus[translator=com.example.T]\n;p1;anything')).toEqual([]);
+  });
+
   it("reports unknown types and attributes only as info when there's no platform", () => {
     const custom = { ...context, platformInstalled: false };
     expect(problems('INSERT_UPDATE Warranty;code[unique=true];colour\nINSERT_UPDATE Nothing;code[unique=true]', custom)).toEqual(['info unknown-attribute colour']);

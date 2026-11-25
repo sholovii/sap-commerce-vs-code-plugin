@@ -49,7 +49,7 @@ import {
   impexUsagesOfAttribute,
   impexUsagesOfType,
 } from './features/impex';
-import { itemsDiagnosticsByFile } from './features/itemsChecks';
+import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
 import { beansOutline, itemsOutline } from './features/outline';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
 import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
@@ -404,7 +404,7 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
       if (addedOrRemoved) project.impex.forgetFileList();
     } else if (!documents.get(change.uri)) {
       project.updateFile(file);
-      if (project.isItemsFile(file)) itemsChanged = true;
+      if (project.isItemsFile(file) || project.isBeansFile(file)) itemsChanged = true;
     }
   }
   for (const project of reload) logProject(project, project.load());
@@ -426,6 +426,7 @@ function scheduleUpdate(uri: string, delayMs: number): void {
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
+      if (project.isBeansFile(file)) publishDiagnostics();
       if (project.isItemsFile(file)) {
         publishDiagnostics();
         validateOpenScripts();
@@ -579,7 +580,9 @@ function publishDiagnostics(): void {
   for (const project of workspace?.projects ?? []) {
     // Configuration problems and the items.xml checks, which can land in the same file.
     const byFile = diagnosticsByFile(project.model);
-    for (const [file, diagnostics] of itemsDiagnosticsByFile(project)) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
+    for (const checks of [itemsDiagnosticsByFile(project), beansDiagnosticsByFile(project)]) {
+      for (const [file, diagnostics] of checks) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
+    }
     for (const [file, diagnostics] of byFile) {
       const uri = toUri(file);
       current.add(uri);

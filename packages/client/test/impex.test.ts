@@ -53,6 +53,16 @@ async function eventually<T>(probe: () => Promise<T | undefined> | T | undefined
     assert.deepEqual(unused?.tags, [vscode.DiagnosticTag.Unnecessary]);
   });
 
+  test('reports a value that the enum of the column does not have', async () => {
+    const document = await vscode.workspace.openTextDocument({ language: 'impex', content: 'INSERT_UPDATE Warranty;code[unique=true];type(code)\n;w1;STANDARD\n;w2;GOLD\n' });
+    await vscode.window.showTextDocument(document);
+    const diagnostics = await eventually(() => {
+      const found = vscode.languages.getDiagnostics(document.uri).filter((d) => d.code === 'unknown-enum-value');
+      return found.length ? found : undefined;
+    }, 'the enum value problem');
+    assert.deepEqual(diagnostics.map((d) => document.getText(d.range)), ['GOLD']);
+  });
+
   test('goes from a header type to items.xml', async () => {
     const { document, position } = await openAt(warranties, 'Warranty;code');
     const locations = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeDefinitionProvider', document.uri, position);
