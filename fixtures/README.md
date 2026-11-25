@@ -48,6 +48,10 @@ Cases it covers:
   `DefaultWarrantyService`. Both query files validate without problems; `lang.packs` in
   `bin/platform/project.properties` gives the languages (`en`, `de`). `Item` declares `pk`,
   as the platform does.
+- **Backoffice config.** `shopcore/resources/shopcore-backoffice-config.xml`: an explorer
+  tree, a list view (a path column and a renderer column), an editor area, an advanced search
+  and a create wizard for `Warranty`, merged by type and by module. It has no problems; the
+  tests rely on that.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
   `bin/platform/setantenv.sh` and `bin/platform/apache-ant/bin/ant` are fakes: the "ant"
   writes a JUnit report for `DefaultWarrantyServiceTest` into `hybris/log/junit` (ignored by

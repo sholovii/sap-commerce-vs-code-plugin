@@ -29,3 +29,5 @@ export * from './flexibleSearch/analysis';
 export * from './flexibleSearch/javaQueries';
 export * from './itemsChecks';
 export * from './beansChecks';
+export * from './backofficeConfig';
+export * from './backofficeChecks';

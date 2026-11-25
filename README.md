@@ -103,6 +103,10 @@ Running tests is turned off until the workspace is trusted.
 - **beans.xml checks** for your own extensions: beans, properties and enum values declared
   twice, Java keywords as property names, unescaped `<` and `>`, the `java.lang.` prefix,
   and classes that exist nowhere.
+- **Backoffice config** (`*-backoffice-config.xml`): go to definition, hover and completion
+  for types and attribute paths in contexts, list views, editor areas, searches, explorer
+  trees and wizards; unknown types and attributes, `merge-by` values, and a `parent` that
+  isn't a supertype (or a loaded extension, for module merges) in the Problems panel.
 - **Outline** of `items.xml` and `beans.xml` with type codes (and what they extend, their
   table), attributes and their types, relation ends, indexes, enum values, bean classes
   and properties. With Red Hat XML installed, its element-name outline steps aside for

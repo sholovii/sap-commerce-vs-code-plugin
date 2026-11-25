@@ -194,6 +194,22 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.deepEqual(sap.map(([uri]) => uri.fsPath), [], 'no problems in SAP files');
   });
 
+  test('goes from a qualifier in a custom Backoffice config to items.xml', async function () {
+    const hybris = api.layouts[0]!.hybrisDir;
+    const files = await vscode.workspace.findFiles(new vscode.RelativePattern(path.join(hybris, 'bin', 'custom'), '**/*-backoffice-config.xml'), '**/node_modules/**', 20);
+    const file = files.map((u) => u.fsPath).sort().find((f) => /:attribute\s+qualifier="\w+"/.test(readFileSync(f, 'utf8')));
+    if (!file) return this.skip();
+    const document = await vscode.workspace.openTextDocument(file);
+    await vscode.window.showTextDocument(document);
+    const match = /:attribute\s+qualifier="(\w+)"/.exec(document.getText())!;
+    const position = document.positionAt(match.index + match[0].indexOf('"') + 2);
+    const started = Date.now();
+    const locations = await definitions(document.uri, position);
+    const problems = vscode.languages.getDiagnostics(document.uri).filter((d) => d.source === 'SAP Commerce');
+    console.log(`    ${path.relative(hybris, file)}: ${match[1]} → ${locations.map((l) => l.uri.fsPath.split(path.sep).at(-1)).join(', ')} in ${Date.now() - started} ms; ${problems.length} problems`);
+    assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')));
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

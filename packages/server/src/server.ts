@@ -9,9 +9,11 @@ import {
   impexCompletionAt,
   impexTargetAt,
   itemsXmlPath,
+  parseBackofficeConfig,
   parseFlexibleSearch,
   parseImpex,
   rowToFlexibleSearch,
+  type BackofficeFile,
   type FxsDocument,
   type ImpexDocument,
 } from '@vscode-hybris/core';
@@ -30,6 +32,7 @@ import {
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
+import { backofficeCompletions, backofficeDefinition, backofficeDiagnosticsByFile, backofficeHover } from './features/backoffice';
 import { beansCodeLenses, beansDefinition, beansHover, beansReferences, beansTargetAt } from './features/beansXml';
 import {
   configFileKind,
@@ -141,10 +144,11 @@ connection.onInitialized(() => {
 // --- Requests -----------------------------------------------------------------------
 
 /** What kind of file a document is to us. */
-type FileKind = 'items' | 'beans' | 'spring' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
+type FileKind = 'items' | 'beans' | 'spring' | 'backoffice' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
 
 function kindOf(project: ProjectState, file: string): FileKind | undefined {
   if (project.isItemsFile(file)) return 'items';
+  if (file.endsWith('-backoffice-config.xml')) return 'backoffice';
   if (project.isBeansFile(file)) return 'beans';
   if (project.isSpringFile(file)) return 'spring';
   if (file.endsWith('.java')) return 'java';
@@ -182,6 +186,8 @@ connection.onDefinition(async ({ textDocument, position }) => {
       const target = fxsTargetAt(doc, at.project.types, at.offset);
       return target ? fxsDefinition(at.project, target, placeIn(doc, at.uri)) : null;
     }
+    case 'backoffice':
+      return backofficeDefinition(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -260,6 +266,8 @@ connection.onHover(async ({ textDocument, position }) => {
       const hover = target && fxsHover(at.project, target);
       return hover && target ? { ...hover, range: at.range(target.span) } : null;
     }
+    case 'backoffice':
+      return backofficeHover(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -280,6 +288,7 @@ connection.onCompletion(async ({ textDocument, position }) => {
     const target = springTargetAt(at.text, at.offset, at.project.java);
     return target ? springCompletions(at.project.spring, target, at.text, at.file) : null;
   }
+  if (at.kind === 'backoffice') return backofficeCompletions(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
   if (at.kind === 'impex') {
     const doc = impexDocument(at.uri, at.text);
     const completion = impexCompletionAt(doc, at.project.types, at.offset);
@@ -376,6 +385,8 @@ const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
 documents.onDidChangeContent(({ document }) => {
   scheduleUpdate(document.uri, 300);
+  // Backoffice config problems are published with the other configuration problems.
+  if (document.uri.endsWith('-backoffice-config.xml')) schedulePublish(300);
   if (isValidated(document)) scheduleScriptValidation(document.uri, 300);
 });
 documents.onDidClose(({ document }) => {
@@ -404,7 +415,7 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
       if (addedOrRemoved) project.impex.forgetFileList();
     } else if (!documents.get(change.uri)) {
       project.updateFile(file);
-      if (project.isItemsFile(file) || project.isBeansFile(file)) itemsChanged = true;
+      if (project.isItemsFile(file) || project.isBeansFile(file) || file.endsWith('-backoffice-config.xml')) itemsChanged = true;
     }
   }
   for (const project of reload) logProject(project, project.load());
@@ -450,6 +461,23 @@ function scriptKind(document: TextDocument): ScriptKind | undefined {
   if (document.languageId === 'polyglotquery' || uri.endsWith('.pgq')) return 'polyglot';
   if (document.languageId === 'flexiblesearch' || uri.endsWith('.fxs') || uri.endsWith('.flexsearch')) return 'flexibleSearch';
   return undefined;
+}
+
+const backofficeDocuments = new Map<string, { text: string; file: BackofficeFile }>();
+
+function backofficeDocument(uri: string, text: string, file: string): BackofficeFile {
+  const cached = backofficeDocuments.get(uri);
+  if (cached?.text === text) return cached.file;
+  const parsed = parseBackofficeConfig(text, file, '');
+  backofficeDocuments.set(uri, { text, file: parsed });
+  return parsed;
+}
+
+let pendingPublish: ReturnType<typeof setTimeout> | undefined;
+
+function schedulePublish(delayMs: number): void {
+  clearTimeout(pendingPublish);
+  pendingPublish = setTimeout(publishDiagnostics, delayMs);
 }
 
 /** Documents whose problems we publish while they're open: ours, and Java for the queries in it. */
@@ -580,7 +608,7 @@ function publishDiagnostics(): void {
   for (const project of workspace?.projects ?? []) {
     // Configuration problems and the items.xml checks, which can land in the same file.
     const byFile = diagnosticsByFile(project.model);
-    for (const checks of [itemsDiagnosticsByFile(project), beansDiagnosticsByFile(project)]) {
+    for (const checks of [itemsDiagnosticsByFile(project), beansDiagnosticsByFile(project), backofficeDiagnosticsByFile(project, openText)]) {
       for (const [file, diagnostics] of checks) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
     }
     for (const [file, diagnostics] of byFile) {

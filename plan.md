@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–5 done, and 6.1–6.5 (the fast test route moved to 6.8). Last updated 2026-11-25.
+Status: phases 0–5 done, and 6.1–6.7 (the fast test route moved to 6.8). Last updated 2026-11-25.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -107,8 +107,8 @@ docs/        spike results and decisions
 | 6.3 | `beans.xml` checks | 2 | 2.3 | done |
 | 6.4 | Queries in Java strings: detection and errors | 3–4 | 5.3, 2.2 | done |
 | 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | done |
-| 6.6 | Backoffice config: references | 3–4 | 1.1 | todo |
-| 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | todo |
+| 6.6 | Backoffice config: references | 3–4 | 1.1 | done |
+| 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | done |
 | 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | todo |
 | **7** | **Hardening and release** | **5–8** | | |
 | 7.1 | Performance pass | 2–3 | – | todo |
@@ -646,8 +646,28 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
 
 **6.6 Backoffice config: references** (3–4 days). Needs: 1.1.
 - Type and attribute references in Backoffice config files.
+- Outcome: `core/src/backofficeConfig.ts` reads `*-backoffice-config.xml`, matching
+  elements by namespace, since prefixes differ between files (`list-view:`, `listView:`,
+  `lv:`). Type codes: `context@type`, `context@parent` when merged by type, explorer-tree
+  `type-node@code`, wizard `initialize@type`. Attributes of the context's type: list-view
+  `column@qualifier`, editor-area `attribute@qualifier`, search `field@name` and
+  `sort-field@name`, as paths (`product.catalogVersion`), and wizard
+  `property@qualifier="newWarranty.code"` relative to its `initialize` variable. Go to
+  definition, hover and completion on all of them, per path segment. Unknown types and
+  attributes are warnings (Backoffice shows an empty column, it doesn't break), not
+  reported for columns drawn by a `spring-bean` renderer, for context types that name a
+  component or a wizard (`quicklist`, `…Wizard`), or for attributes that a subtype has.
+  On about 5,000 references in SAP's own config, 19 and 58 findings remain, mostly
+  attributes and types of extensions that aren't loaded; none in the custom config of
+  either project.
 
 **6.7 Backoffice config: `merge-by` and `parent` checks** (3–4 days). Needs: 6.6.
+- Outcome: `core/src/backofficeChecks.ts`: `merge-by` is one of type, module, principal,
+  source, component, authority (what SAP's config uses); with `merge-by="type"`, `parent`
+  must be a supertype of the context's type; with `merge-by="module"` it must be `auto` or a
+  loaded extension. SAP's config has a few real cases (`parent="GenericItem"` on
+  ComposedType and on an enum, whose supertypes don't include it). Problems of the custom
+  extensions' Backoffice config are in the Problems panel, updated as files change.
 
 **6.8 Fast test route and Java navigation through Red Hat Java** (7–12 days, optional). Needs: phase 3.
 - Generate the classpath from our project model and give it to Red Hat Java as an
