@@ -1,4 +1,4 @@
-import type { XmlRange } from './xml';
+import type { Range } from './text';
 
 export type ProblemSeverity = 'error' | 'warning' | 'info';
 
@@ -9,6 +9,7 @@ export type ProblemCode =
   | 'missing-extension'
   | 'missing-required-extension'
   | 'duplicate-extension'
+  | 'duplicate-requirement'
   | 'dependency-cycle';
 
 /** Something wrong in the project's configuration, with where it is when known. */
@@ -17,5 +18,5 @@ export interface Problem {
   code: ProblemCode;
   message: string;
   file?: string;
-  range?: XmlRange;
+  range?: Range;
 }

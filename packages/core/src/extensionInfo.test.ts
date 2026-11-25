@@ -22,7 +22,10 @@ describe('parseExtensionInfo', () => {
     </extensioninfo>`;
     const problems: Problem[] = [];
 
-    expect(parseExtensionInfo(text, file, layout!, problems)).toEqual({
+    const info = parseExtensionInfo(text, file, layout!, problems);
+    expect(info?.requiresAt.map((r) => `${r.name}@${r.range.start.line}`)).toEqual(['shopfacades@2', 'commercewebservices@3']);
+    expect(info?.nameRange.start).toEqual({ line: 1, character: 23 });
+    expect(info).toMatchObject({
       name: 'shopocc',
       dir: path.dirname(file),
       file,
@@ -34,6 +37,14 @@ describe('parseExtensionInfo', () => {
       meta: { 'backoffice-module': 'true' },
     });
     expect(problems).toEqual([]);
+  });
+
+  it('reports a requirement listed twice', () => {
+    const problems: Problem[] = [];
+    const file = path.join(bin, 'custom', 'x', 'extensioninfo.xml');
+    const text = '<extensioninfo><extension name="x"><requires-extension name="a"/><requires-extension name="a"/></extension></extensioninfo>';
+    expect(parseExtensionInfo(text, file, layout!, problems)?.requires).toEqual(['a']);
+    expect(problems).toMatchObject([{ code: 'duplicate-requirement', severity: 'warning', file }]);
   });
 
   it('reports a file without an extension name', () => {

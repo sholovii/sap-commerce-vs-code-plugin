@@ -26,13 +26,113 @@
     "virtualWorkspaces": false
   },
   "contributes": {
+    "languages": [
+      {
+        "id": "impex",
+        "aliases": [
+          "ImpEx",
+          "impex"
+        ],
+        "extensions": [
+          ".impex"
+        ],
+        "configuration": "./languages/impex.language-configuration.json"
+      },
+      {
+        "id": "flexiblesearch",
+        "aliases": [
+          "FlexibleSearch",
+          "fxs"
+        ],
+        "extensions": [
+          ".fxs",
+          ".flexsearch"
+        ],
+        "configuration": "./languages/flexiblesearch.language-configuration.json"
+      }
+    ],
+    "grammars": [
+      {
+        "language": "impex",
+        "scopeName": "source.impex",
+        "path": "./syntaxes/impex.tmLanguage.json"
+      },
+      {
+        "language": "flexiblesearch",
+        "scopeName": "source.flexiblesearch",
+        "path": "./syntaxes/flexiblesearch.tmLanguage.json"
+      }
+    ],
+    "snippets": [
+      {
+        "language": "impex",
+        "path": "./snippets/impex.json"
+      },
+      {
+        "language": "flexiblesearch",
+        "path": "./snippets/flexiblesearch.json"
+      }
+    ],
     "commands": [
       {
         "command": "hybris.showServerInfo",
         "title": "Show Language Server Info",
         "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.findType",
+        "title": "Find Type",
+        "category": "SAP Commerce",
+        "icon": "$(search)"
+      },
+      {
+        "command": "hybris.extensions.refresh",
+        "title": "Refresh Extensions",
+        "category": "SAP Commerce",
+        "icon": "$(refresh)"
       }
-    ]
+    ],
+    "views": {
+      "explorer": [
+        {
+          "id": "hybris.extensions",
+          "name": "SAP Commerce Extensions",
+          "when": "hybris.active"
+        }
+      ]
+    },
+    "menus": {
+      "view/title": [
+        {
+          "command": "hybris.findType",
+          "when": "view == hybris.extensions",
+          "group": "navigation@1"
+        },
+        {
+          "command": "hybris.extensions.refresh",
+          "when": "view == hybris.extensions",
+          "group": "navigation@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "hybris.findType",
+          "when": "hybris.active"
+        },
+        {
+          "command": "hybris.extensions.refresh",
+          "when": "hybris.active"
+        }
+      ]
+    },
+    "configurationDefaults": {
+      "files.readonlyInclude": {
+        "**/hybris/bin/platform/**": true,
+        "**/hybris/bin/modules/**": true,
+        "**/hybris/bin/ext-*/**": true,
+        "**/hybris/bin/custom/**/gensrc/**": true
+      }
+    }
   },
   "dependencies": {
     "@vscode-hybris/core": "*",

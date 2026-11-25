@@ -1,0 +1,46 @@
+{
+  "INSERT_UPDATE block": {
+    "prefix": "insert_update",
+    "body": ["INSERT_UPDATE ${1:Product};${2:code}[unique=true];${3:name}[lang=${4:en}]", ";${5}"],
+    "description": "Header for creating or updating items"
+  },
+  "UPDATE block": {
+    "prefix": "update",
+    "body": ["UPDATE ${1:Product};${2:code}[unique=true];${3:attribute}", ";${4}"],
+    "description": "Header for updating existing items"
+  },
+  "REMOVE block": {
+    "prefix": "remove",
+    "body": ["REMOVE ${1:Product};${2:code}[unique=true]", ";${3}"],
+    "description": "Header for removing items"
+  },
+  "Catalog version macro": {
+    "prefix": "$catalogVersion",
+    "body": [
+      "\\$productCatalog=${1:productCatalog}",
+      "\\$catalogVersion=catalogVersion(catalog(id[default=\\$productCatalog]),version[default='${2:Staged}'])[unique=true,default=\\$productCatalog:${2:Staged}]"
+    ],
+    "description": "Macros for a product catalog version column"
+  },
+  "Config macro": {
+    "prefix": "$config",
+    "body": ["\\$${1:name}=\\$config-${2:property.key}"],
+    "description": "Macro backed by a configuration property"
+  },
+  "User rights": {
+    "prefix": "userrights",
+    "body": [
+      "\\$START_USERRIGHTS",
+      "Type;UID;MemberOfGroups;Password;Target;read;change;create;remove;change_perm",
+      "UserGroup;${1:group};${2:employeegroup};;;;;;;",
+      ";;;;${3:Product};+;${4:-};${5:-};${6:-};-",
+      "\\$END_USERRIGHTS"
+    ],
+    "description": "User rights section"
+  },
+  "Groovy line": {
+    "prefix": "#%groovy",
+    "body": ["#%groovy% ${1}"],
+    "description": "Groovy executed during import"
+  }
+}

@@ -1,0 +1,30 @@
+// Small conversions between core types and LSP types.
+import type { Location as CoreLocation, Problem } from '@vscode-hybris/core';
+import { DiagnosticSeverity, type Diagnostic, type Location } from 'vscode-languageserver';
+import { URI } from 'vscode-uri';
+
+export const toUri = (file: string): string => URI.file(file).toString();
+
+/** File path of a `file:` URI; undefined for other schemes. */
+export const toFile = (uri: string): string | undefined => {
+  const parsed = URI.parse(uri);
+  return parsed.scheme === 'file' ? parsed.fsPath : undefined;
+};
+
+export const toLocation = (location: CoreLocation): Location => ({ uri: toUri(location.file), range: location.range });
+
+/** Markdown link that opens a file at a line. */
+export const fileLink = (label: string, location: CoreLocation): string =>
+  `[${label}](${toUri(location.file)}#L${location.range.start.line + 1})`;
+
+const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information };
+
+export function toDiagnostic(problem: Problem): Diagnostic {
+  return {
+    severity: SEVERITY[problem.severity],
+    range: problem.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
+    message: problem.message,
+    source: 'SAP Commerce',
+    code: problem.code,
+  };
+}

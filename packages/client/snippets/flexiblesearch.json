@@ -1,0 +1,21 @@
+{
+  "SELECT": {
+    "prefix": "select",
+    "body": ["SELECT {${1:pk}} FROM {${2:Product}} WHERE {${3:code}} = ?${4:code}"],
+    "description": "Query one type"
+  },
+  "SELECT with JOIN": {
+    "prefix": "selectjoin",
+    "body": [
+      "SELECT {${1:a}:pk}",
+      "FROM {${2:Product} AS ${1:a} JOIN ${3:CatalogVersion} AS ${4:b} ON {${1:a}:${5:catalogVersion}} = {${4:b}:pk}}",
+      "WHERE {${4:b}:${6:version}} = ?${7:version}"
+    ],
+    "description": "Query two joined types"
+  },
+  "Subquery": {
+    "prefix": "subquery",
+    "body": ["{{ SELECT {${1:pk}} FROM {${2:Type}} WHERE ${3} }}"],
+    "description": "Nested query"
+  }
+}

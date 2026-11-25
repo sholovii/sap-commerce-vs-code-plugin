@@ -1,0 +1,92 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "FlexibleSearch",
+  "scopeName": "source.flexiblesearch",
+  "patterns": [
+    { "include": "#comment" },
+    { "include": "#subquery" },
+    { "include": "#braces" },
+    { "include": "#string" },
+    { "include": "#parameter" },
+    { "include": "#function" },
+    { "include": "#keyword" },
+    { "include": "#number" },
+    { "include": "#operator" }
+  ],
+  "repository": {
+    "comment": {
+      "patterns": [
+        { "match": "--.*$", "name": "comment.line.double-dash.flexiblesearch" },
+        { "begin": "/\\*", "end": "\\*/", "name": "comment.block.flexiblesearch" }
+      ]
+    },
+    "subquery": {
+      "name": "meta.subquery.flexiblesearch",
+      "begin": "\\{\\{",
+      "end": "\\}\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.subquery.begin.flexiblesearch" } },
+      "endCaptures": { "0": { "name": "punctuation.section.subquery.end.flexiblesearch" } },
+      "patterns": [{ "include": "$self" }]
+    },
+    "braces": {
+      "name": "meta.braces.flexiblesearch",
+      "begin": "\\{",
+      "end": "\\}",
+      "beginCaptures": { "0": { "name": "punctuation.section.braces.begin.flexiblesearch" } },
+      "endCaptures": { "0": { "name": "punctuation.section.braces.end.flexiblesearch" } },
+      "patterns": [
+        { "include": "#subquery" },
+        { "include": "#braces" },
+        { "include": "#keyword" },
+        {
+          "match": "\\b([A-Za-z_]\\w*)\\s*([:.])\\s*([A-Za-z_]\\w*)",
+          "captures": {
+            "1": { "name": "variable.other.alias.flexiblesearch" },
+            "2": { "name": "punctuation.accessor.flexiblesearch" },
+            "3": { "name": "variable.other.property.flexiblesearch" }
+          }
+        },
+        {
+          "match": "(\\[)([\\w\\-]+)(\\])",
+          "captures": {
+            "1": { "name": "punctuation.definition.locale.begin.flexiblesearch" },
+            "2": { "name": "constant.language.locale.flexiblesearch" },
+            "3": { "name": "punctuation.definition.locale.end.flexiblesearch" }
+          }
+        },
+        { "match": "[!*]", "name": "keyword.operator.type-modifier.flexiblesearch" },
+        { "match": "\\b[A-Z]\\w*\\b", "name": "entity.name.type.flexiblesearch" },
+        { "match": "\\b[a-z_]\\w*\\b", "name": "variable.other.flexiblesearch" },
+        { "include": "#parameter" },
+        { "include": "#string" },
+        { "include": "#operator" }
+      ]
+    },
+    "string": {
+      "name": "string.quoted.single.flexiblesearch",
+      "begin": "'",
+      "end": "'(?!')",
+      "patterns": [{ "match": "''", "name": "constant.character.escape.flexiblesearch" }]
+    },
+    "parameter": {
+      "match": "\\?[A-Za-z_][\\w.]*",
+      "name": "variable.parameter.flexiblesearch"
+    },
+    "function": {
+      "match": "(?i)\\b(count|sum|min|max|avg|lower|upper|concat|coalesce|substring|length|trim|cast|convert)\\s*(?=\\()",
+      "captures": { "1": { "name": "support.function.flexiblesearch" } }
+    },
+    "keyword": {
+      "match": "(?i)\\b(select|distinct|from|where|and|or|not|in|is|null|like|as|left|right|inner|outer|full|cross|join|on|order|group|by|having|asc|desc|union|all|exists|between|case|when|then|else|end|limit|offset|top)\\b",
+      "name": "keyword.other.flexiblesearch"
+    },
+    "number": {
+      "match": "\\b\\d+(\\.\\d+)?\\b",
+      "name": "constant.numeric.flexiblesearch"
+    },
+    "operator": {
+      "match": "<>|!=|<=|>=|=|<|>|\\+|-|\\*|/|\\|\\|",
+      "name": "keyword.operator.flexiblesearch"
+    }
+  }
+}

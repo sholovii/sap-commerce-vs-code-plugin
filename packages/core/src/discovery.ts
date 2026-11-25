@@ -21,6 +21,7 @@ export interface ProjectModel {
   /** In load order. */
   extensions: LoadedExtension[];
   /** Extensions found on disk, loaded or not. */
+  available: ExtensionInfo[];
   availableCount: number;
   problems: Problem[];
   durationMs: number;
@@ -116,7 +117,6 @@ export function discoverProject(layout: HybrisLayout): ProjectModel {
 
   // Required extensions are loaded even when localextensions.xml doesn't list them.
   const queue = [...loaded.values()];
-  const reportedMissing = new Set<string>();
   for (let current = queue.shift(); current !== undefined; current = queue.shift()) {
     for (const name of current.requires) {
       if (loaded.has(name)) continue;
@@ -124,13 +124,14 @@ export function discoverProject(layout: HybrisLayout): ProjectModel {
       if (info) {
         load(info, 'required', current.name);
         queue.push(loaded.get(name)!);
-      } else if (!reportedMissing.has(name)) {
-        reportedMissing.add(name);
+      } else {
+        const range = current.requiresAt.find((r) => r.name === name)?.range;
         problems.push({
           severity: missingSeverity,
           code: 'missing-required-extension',
           message: `Extension "${name}", required by "${current.name}", isn't in any scanned folder`,
           file: current.file,
+          ...(range ? { range } : {}),
         });
       }
     }
@@ -155,6 +156,7 @@ export function discoverProject(layout: HybrisLayout): ProjectModel {
   return {
     layout,
     extensions: order.map((name) => loaded.get(name)!),
+    available: [...available.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
     availableCount: available.size,
     problems,
     durationMs: Math.round(performance.now() - started),

@@ -2,7 +2,8 @@
 import path from 'node:path';
 import type { HybrisLayout } from './layout';
 import type { Problem } from './problems';
-import { attribute, childElement, childElements, parseXml } from './xml';
+import { LineIndex, type Range } from './text';
+import { attribute, childElement, childElements, findAttribute, parseXml } from './xml';
 
 /** Where an extension lives, which decides whether it's SAP's code or the project's. */
 export type ExtensionArea = 'platform' | 'modules' | 'custom' | 'other';
@@ -13,8 +14,12 @@ export interface ExtensionInfo {
   /** The extensioninfo.xml file. */
   file: string;
   area: ExtensionArea;
-  /** Names from <requires-extension>, in file order. */
+  /** Names from <requires-extension>, in file order, without duplicates. */
   requires: string[];
+  /** Each <requires-extension name> with where its value is. */
+  requiresAt: { name: string; range: Range }[];
+  /** Where the extension's `name` value is in extensioninfo.xml. */
+  nameRange: Range;
   /** Every other extension implicitly requires this one. */
   requiredByAll: boolean;
   coreModule?: { packageRoot?: string; manager?: string };
@@ -33,23 +38,42 @@ export function parseExtensionInfo(
 ): ExtensionInfo | undefined {
   const root = parseXml(text).root;
   const extension = root && childElement(root, 'extension');
-  const name = extension && attribute(extension, 'name');
-  if (!extension || !name) {
+  const nameAttribute = extension && findAttribute(extension, 'name');
+  const name = nameAttribute?.value;
+  if (!extension || !nameAttribute || !name) {
     problems.push({ severity: 'warning', code: 'invalid-file', message: 'No <extension name="…"> found', file });
     return undefined;
   }
 
+  const lines = new LineIndex(text);
   const dir = path.dirname(file);
   const core = childElement(extension, 'coremodule');
   const web = childElement(extension, 'webmodule');
+  const requiresAt = childElements(extension, 'requires-extension').flatMap((e) => {
+    const a = findAttribute(e, 'name');
+    return a?.value ? [{ name: a.value, range: lines.range(a.valueRange) }] : [];
+  });
+  const requires: string[] = [];
+  for (const requirement of requiresAt) {
+    if (!requires.includes(requirement.name)) requires.push(requirement.name);
+    else {
+      problems.push({
+        severity: 'warning',
+        code: 'duplicate-requirement',
+        message: `"${requirement.name}" is already required above`,
+        file,
+        range: requirement.range,
+      });
+    }
+  }
   const info: ExtensionInfo = {
     name,
     dir,
     file,
     area: areaOf(layout, dir),
-    requires: childElements(extension, 'requires-extension')
-      .map((e) => attribute(e, 'name'))
-      .filter((n): n is string => Boolean(n)),
+    requires,
+    requiresAt,
+    nameRange: lines.range(nameAttribute.valueRange),
     requiredByAll: attribute(extension, 'requiredbyall') === 'true',
     meta: Object.fromEntries(
       childElements(extension, 'meta').flatMap((m) => {

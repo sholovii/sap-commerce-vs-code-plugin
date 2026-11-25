@@ -3,12 +3,21 @@ import * as vscode from 'vscode';
 import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerOptions } from 'vscode-languageclient/node';
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
+  EXTENSIONS_METHOD,
+  PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
   SERVER_NAME,
+  TYPES_METHOD,
+  type ExtensionListEntry,
   type InitializationOptions,
   type ProjectSummary,
   type ServerInfo,
+  type TypeListEntry,
 } from '@vscode-hybris/server/protocol';
+import { ExtensionsTree } from './extensionsTree';
+import { findType } from './findType';
+import { checkReadOnlySetting } from './readOnly';
+import { connectSchemas } from './xmlSchemas';
 
 const SHOW_SERVER_INFO = 'hybris.showServerInfo';
 
@@ -19,6 +28,10 @@ export interface HybrisExtensionApi {
   /** Milliseconds from activation until the language server was ready. */
   readonly startupMs: number;
   serverInfo(): Promise<ServerInfo>;
+  /** Top-level labels of the extensions tree, for tests. */
+  extensionTreeLabels(): string[];
+  /** Resolves to the number of schemas given to Red Hat XML once it's active (0 without it). */
+  readonly schemaAssociations: Promise<number>;
 }
 
 let client: LanguageClient | undefined;
@@ -26,6 +39,9 @@ let client: LanguageClient | undefined;
 export async function activate(context: vscode.ExtensionContext): Promise<HybrisExtensionApi> {
   const started = Date.now();
   const layouts = await findLayouts();
+  void vscode.commands.executeCommand('setContext', 'hybris.active', layouts.length > 0);
+  const schemaAssociations = connectSchemas(layouts, context);
+  if (layouts.length > 0) void checkReadOnlySetting(context);
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
   statusBar.name = 'SAP Commerce';
@@ -38,8 +54,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const languageClient = createClient(context, layouts);
   client = languageClient;
   const serverInfo = () => languageClient.sendRequest<ServerInfo>(SERVER_INFO_METHOD);
+  const tree = new ExtensionsTree(() => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD));
 
   context.subscriptions.push(
+    vscode.window.createTreeView('hybris.extensions', { treeDataProvider: tree, showCollapseAll: true }),
+    vscode.commands.registerCommand('hybris.extensions.refresh', () => tree.refresh()),
+    vscode.commands.registerCommand('hybris.findType', () =>
+      findType(() => languageClient.sendRequest<TypeListEntry[]>(TYPES_METHOD)),
+    ),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -51,7 +73,14 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
 
   try {
     await languageClient.start();
+    context.subscriptions.push(
+      languageClient.onNotification(PROJECTS_CHANGED_NOTIFICATION, async () => {
+        await tree.refresh();
+        statusBar.tooltip = describeProjects((await serverInfo()).projects);
+      }),
+    );
     const info = await serverInfo();
+    await tree.refresh();
     statusBar.text = '$(database) SAP Commerce';
     statusBar.tooltip = describeProjects(info.projects);
   } catch (error) {
@@ -67,6 +96,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     },
     startupMs,
     serverInfo,
+    extensionTreeLabels: () => tree.rootLabels(),
+    schemaAssociations,
   };
 }
 
@@ -85,11 +116,15 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       options: { execArgv: ['--nolazy', '--inspect=6009'] },
     },
   };
-  const initializationOptions: InitializationOptions = { layouts };
+  const storageDir = context.storageUri?.fsPath;
+  const initializationOptions: InitializationOptions = storageDir ? { layouts, storageDir } : { layouts };
   const clientOptions: LanguageClientOptions = {
     // No scheme filter, so features also work in diff and PR views later.
     documentSelector: [{ language: 'xml' }],
     initializationOptions,
+    synchronize: {
+      fileEvents: vscode.workspace.createFileSystemWatcher('**/{*-items.xml,extensioninfo.xml,localextensions.xml}'),
+    },
   };
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);
 }
@@ -108,7 +143,7 @@ function describeProjects(projects: readonly ProjectSummary[]): string {
   return projects
     .map((p) => {
       const platform = p.platformInstalled ? '' : ' (platform not installed)';
-      const problems = p.problemCount > 0 ? `\n${p.problemCount} configuration problem(s), see the output panel` : '';
+      const problems = p.problemCount > 0 ? `\n${p.problemCount} configuration problem(s), see the Problems panel` : '';
       return (
         `SAP Commerce at ${p.hybrisDir}${platform}\n` +
         `${p.extensionCount} extensions loaded (${p.byArea.custom} custom), found in ${p.durationMs} ms${problems}`

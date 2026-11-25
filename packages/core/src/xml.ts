@@ -95,6 +95,21 @@ export function childElement(element: XmlElement, name: string): XmlElement | un
   return element.children.find((c) => c.name === name);
 }
 
+/** The innermost element whose range contains `offset`. */
+export function elementAt(root: XmlElement | undefined, offset: number): XmlElement | undefined {
+  if (!root || offset < root.range.start || offset > root.range.end) return undefined;
+  for (const child of root.children) {
+    const inner = elementAt(child, offset);
+    if (inner) return inner;
+  }
+  return root;
+}
+
+/** The attribute of `element` whose value contains `offset` (the end counts, for a cursor after the last character). */
+export function attributeValueAt(element: XmlElement, offset: number): XmlAttribute | undefined {
+  return element.attributes.find((a) => offset >= a.valueRange.start && offset <= a.valueRange.end);
+}
+
 function findValueRange(text: string, range: XmlRange): XmlRange {
   const raw = text.slice(range.start, range.end);
   const equals = raw.indexOf('=');

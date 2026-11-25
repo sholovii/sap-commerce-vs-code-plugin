@@ -1,12 +1,50 @@
 // Messages shared by the extension and the language server. Types only, plus method names.
-import type { ExtensionArea, HybrisLayout } from '@vscode-hybris/core';
+import type { ExtensionArea, HybrisLayout, LoadReason, Range, TypeKind } from '@vscode-hybris/core';
+
+/** Same shape as an LSP Location. */
+export interface Location {
+  uri: string;
+  range: Range;
+}
 
 export const SERVER_NAME = 'SAP Commerce Language Server';
 
 /** Sent by the client in the `initialize` request. */
 export interface InitializationOptions {
   layouts: HybrisLayout[];
+  /** Folder for caches; none keeps them in memory only. */
+  storageDir?: string;
 }
+
+/** Custom request: every type, for the "Find type" picker. */
+export const TYPES_METHOD = 'hybris/types';
+
+export interface TypeListEntry {
+  code: string;
+  kind: TypeKind;
+  extension: string;
+  extends?: string;
+  location: Location;
+}
+
+/** Custom request: extensions of every installation, for the tree view. */
+export const EXTENSIONS_METHOD = 'hybris/extensions';
+
+export interface ExtensionListEntry {
+  hybrisDir: string;
+  name: string;
+  dir: string;
+  area: ExtensionArea;
+  reason: LoadReason;
+  requiredBy?: string;
+  requires: string[];
+  webRoot?: string;
+  /** Key files that exist, in a fixed order. */
+  files: { label: string; file: string }[];
+}
+
+/** Notification from the server: extensions or types changed; views should refresh. */
+export const PROJECTS_CHANGED_NOTIFICATION = 'hybris/projectsChanged';
 
 /** What the server found for one installation. */
 export interface ProjectSummary {

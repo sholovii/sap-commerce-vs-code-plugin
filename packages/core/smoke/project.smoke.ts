@@ -5,7 +5,15 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { discoverProject, findLayoutsInFolder, type ExtensionArea, type LoadReason, type ProjectModel } from '../src';
+import {
+  buildTypeIndex,
+  discoverProject,
+  findLayoutsInFolder,
+  type ExtensionArea,
+  type LoadReason,
+  type ProjectModel,
+  type TypeIndex,
+} from '../src';
 
 const FIXTURE = path.resolve(import.meta.dirname, '../../../fixtures/shop');
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? FIXTURE);
@@ -20,6 +28,10 @@ describe(`smoke report for ${project}`, () => {
       const model = discoverProject(layout);
       console.log(report(model));
       expect(model.extensions.length, 'no extensions loaded').toBeGreaterThan(0);
+
+      const started = performance.now();
+      const types = buildTypeIndex(model);
+      console.log(typeReport(types, Math.round(performance.now() - started), Boolean(layout.platformDir)));
 
       if (project === FIXTURE) {
         expect(model.extensions.map((e) => e.name)).toEqual([
@@ -61,6 +73,29 @@ function report(model: ProjectModel): string {
     `  problems:      ${model.problems.length}`,
     ...[...problems].map(([key, messages]) => `    ${key} (${messages.length}): ${messages.slice(0, 3).join(' | ')}`),
     `  discovery:     ${model.durationMs} ms`,
+    '',
+  ].join('\n');
+}
+
+function typeReport(index: TypeIndex, ms: number, platformInstalled: boolean): string {
+  const kinds = new Map<string, number>();
+  for (const t of index.all()) kinds.set(t.kind, (kinds.get(t.kind) ?? 0) + 1);
+  const attributes = index.all().reduce((n, t) => n + t.attributes.length, 0);
+  const references = index.files.reduce((n, f) => n + f.references.length, 0);
+  const unresolved = new Map<string, number>();
+  for (const file of index.files) {
+    for (const r of file.references) if (!index.get(r.code)) unresolved.set(r.code, (unresolved.get(r.code) ?? 0) + 1);
+  }
+  const noCreator = index.all().filter((t) => !t.creator && !t.builtIn).map((t) => t.code);
+  const product = index.get('Product');
+  return [
+    `  type system:   ${index.files.length} items.xml, ${index.size} types (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')})`,
+    `    attributes:  ${attributes} declared; Product has ${product?.attributes.length ?? 0} from ${new Set(product?.attributes.map((a) => a.extension)).size} extensions`,
+    `    references:  ${references}, unresolved ${[...unresolved.values()].reduce((a, b) => a + b, 0)}` +
+      (unresolved.size ? ` (${[...unresolved].slice(0, 8).map(([c, n]) => `${c} ×${n}`).join(', ')})` : ''),
+    `    not created by any extension: ${noCreator.length}${noCreator.length ? ` (${noCreator.slice(0, 8).join(', ')})` : ''}` +
+      (platformInstalled ? '' : ' (platform not installed)'),
+    `    built in:    ${ms} ms`,
     '',
   ].join('\n');
 }

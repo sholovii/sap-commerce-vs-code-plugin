@@ -18,6 +18,14 @@ const common = {
 const profiles = [
   { ...common, label: 'fixture', workspaceFolder: here('../../fixtures/shop') },
   { ...common, label: 'fixture-custom-only', workspaceFolder: here('../../fixtures/custom-only') },
+  // With Red Hat XML installed from the Marketplace into .vscode-test (not your own VS Code).
+  {
+    ...common,
+    label: 'fixture-red-hat-xml',
+    workspaceFolder: here('../../fixtures/shop'),
+    installExtensions: ['redhat.vscode-xml'],
+    launchArgs: ['--disable-workspace-trust'],
+  },
 ];
 
 const smokeProject = process.env.HYBRIS_SMOKE_PROJECT;

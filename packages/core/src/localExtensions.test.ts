@@ -2,6 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { detectLayouts } from './layout';
 import { parseLocalExtensions } from './localExtensions';
+import { LineIndex } from './text';
 
 const hybris = path.resolve('/work/hybris');
 const [layout] = detectLayouts([
@@ -57,7 +58,8 @@ describe('parseLocalExtensions', () => {
     const text = '<extension name="shopcore"/>';
     const full = `<hybrisconfig><extensions>${text}</extensions></hybrisconfig>`;
     const [entry] = parseLocalExtensions(full, file, layout!).extensions;
-    expect(full.slice(entry!.valueRange.start, entry!.valueRange.end)).toBe('shopcore');
+    const lines = new LineIndex(full);
+    expect(full.slice(lines.offsetAt(entry!.valueRange.start), lines.offsetAt(entry!.valueRange.end))).toBe('shopcore');
   });
 
   it('reports a file without <extensions>', () => {

@@ -39,7 +39,7 @@ editor, so it can be browsed but not changed by accident.
 
 | Extension | Dependency | What we use it for |
 |---|---|---|
-| Red Hat XML (`redhat.vscode-xml`) | Required | Schema checks, completion and hover from the platform XSDs for `items.xml`, `beans.xml`, `extensioninfo.xml` and Backoffice config |
+| Red Hat XML (`redhat.vscode-xml`) | Optional | Schema checks, completion and hover from the platform XSDs for `items.xml`, `beans.xml`, `extensioninfo.xml` and `localextensions.xml` (Backoffice config later) |
 | Red Hat Java (`redhat.java`) | Optional | Java navigation, opening classes from jars, classpath, test detection, extra links in Java hovers (through its extension API) |
 | Test Runner for Java (`vscjava.vscode-java-test`) | Optional | Test Explorer UI, run and debug single methods. We supply `java.test.config` (`vmArgs`, `classPaths`, `workingDirectory`, `env`) |
 | Debugger for Java (`vscjava.vscode-java-debug`) | Optional, comes with Test Runner | Debugging tests and attaching to a running server |
@@ -92,7 +92,7 @@ those classes are generated into `bootstrap/gensrc`.
 | Feature | What's included | Days |
 |---|---|---|
 | Standard locations | The extension sets a default for VS Code's built-in `files.readonlyInclude` covering `hybris/bin/platform` and `hybris/bin/modules` (and the older `hybris/bin/ext-*` folders). Nothing is written to the project's settings. Editors show these files as read-only, they can't be saved, and the Explorer shows a lock | 0.5–1 |
-| Other locations and generated code | Out-of-the-box extensions that `localextensions.xml` loads from somewhere other than `bin/custom` are also opened read-only. So are `gensrc` folders in custom extensions, since every build overwrites them | 0.5–1 |
+| Generated code | `gensrc` folders in custom extensions are read-only too, through the same default, since every build overwrites them. (Out-of-the-box extensions in other locations were dropped: nothing tells them apart from project code.) | 0.5–1 |
 
 - To change one file anyway, use VS Code's own **File: Set Active Editor Writeable in
   Session** command. To turn the protection off for a folder, add it to

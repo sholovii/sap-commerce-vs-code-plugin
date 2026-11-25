@@ -15,7 +15,7 @@
     "typecheck": "tsc -p packages/core && tsc -p packages/server && tsc -p packages/client",
     "lint": "eslint .",
     "test": "vitest run",
-    "test:extension": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label fixture --label fixture-custom-only",
+    "test:extension": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label fixture --label fixture-custom-only --label fixture-red-hat-xml",
     "test:smoke": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label smoke",
     "smoke": "vitest run --config vitest.smoke.config.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:extension"
@@ -33,6 +33,8 @@
     "mocha": "^12.0.3",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.74.0",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "vscode-oniguruma": "2.0.1",
+    "vscode-textmate": "9.3.2"
   }
 }

@@ -7,6 +7,22 @@ FlexibleSearch support, validation and test running. Work in progress.
 - [plan.md](plan.md): how we build it, chunk by chunk
 - [docs/decisions](docs/decisions): decisions and their reasons
 
+## What works so far (phase 1)
+
+- **`items.xml`**: go to definition, find references and hover for types, attributes,
+  relation ends and enum values, across every loaded extension. The hover shows a type's
+  attributes merged from all extensions.
+- **Type search**: Ctrl+T, or **SAP Commerce: Find Type**.
+- **SAP Commerce Extensions** view in the Explorer: loaded extensions by area, why each is
+  loaded, key files and dependencies.
+- **`localextensions.xml` and `extensioninfo.xml`**: go to an extension, completion of
+  extension names, hover, and configuration problems in the Problems panel.
+- **ImpEx and FlexibleSearch** (`.impex`, `.fxs`): syntax highlighting and snippets.
+- **Schema validation and completion** for `items.xml`, `beans.xml`, `extensioninfo.xml`
+  and `localextensions.xml`, when Red Hat XML is installed.
+- **Read-only SAP code**: `bin/platform`, `bin/modules` and custom `gensrc` folders can't
+  be edited by accident. **File: Set Active Editor Writeable in Session** unlocks a file.
+
 ## Development
 
 Needs Node 22.13 or later.
@@ -22,9 +38,9 @@ npm install
 | `npm run typecheck` | Type-check all packages |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest) |
-| `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only` |
+| `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Report of what's found in a real project: installations, loaded extensions and why, problems |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, server startup with and without the cache, and the ImpEx grammar on every `.impex` file |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which

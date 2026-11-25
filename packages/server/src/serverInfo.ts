@@ -4,7 +4,8 @@ import { SERVER_NAME, type InitializationOptions, type ProjectSummary, type Serv
 /** Validates the client's initialization options. Anything malformed is dropped. */
 export function readInitializationOptions(raw: unknown): InitializationOptions {
   const layouts = isRecord(raw) && Array.isArray(raw.layouts) ? raw.layouts.filter(isLayout) : [];
-  return { layouts };
+  const storageDir = isRecord(raw) && typeof raw.storageDir === 'string' ? raw.storageDir : undefined;
+  return storageDir ? { layouts, storageDir } : { layouts };
 }
 
 export function summarizeProject(model: ProjectModel): ProjectSummary {

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
+  "name": "ImpEx",
+  "scopeName": "source.impex",
+  "patterns": [
+    { "include": "#directive" },
+    { "include": "#comment" },
+    { "include": "#userRights" },
+    { "include": "#macroDefinition" },
+    { "include": "#header" },
+    { "include": "#value" }
+  ],
+  "repository": {
+    "comment": {
+      "name": "comment.line.number-sign.impex",
+      "match": "^\\s*#(?!%).*$"
+    },
+    "directive": {
+      "match": "^\\s*(#%)\\s*(?:(groovy|beanshell|javascript)(%))?(.*)$",
+      "captures": {
+        "1": { "name": "punctuation.definition.directive.impex" },
+        "2": { "name": "keyword.other.script-language.impex" },
+        "3": { "name": "punctuation.definition.directive.impex" },
+        "4": { "name": "meta.embedded.line.script.impex" }
+      }
+    },
+    "userRights": {
+      "name": "meta.userrights.impex",
+      "begin": "^\\s*(\\$START_USERRIGHTS)\\b",
+      "beginCaptures": { "1": { "name": "keyword.control.userrights.begin.impex" } },
+      "end": "^\\s*(\\$END_USERRIGHTS)\\b",
+      "endCaptures": { "1": { "name": "keyword.control.userrights.end.impex" } },
+      "patterns": [
+        { "include": "#comment" },
+        { "match": "(?<=;)\\s*[+\\-]\\s*(?=;|$)", "name": "constant.language.permission.impex" },
+        { "include": "#separator" }
+      ]
+    },
+    "macroDefinition": {
+      "name": "meta.macro.definition.impex",
+      "begin": "^\\s*(\\$[A-Za-z_][\\w\\-.]*)\\s*(=)",
+      "beginCaptures": {
+        "1": { "name": "variable.other.definition.macro.impex" },
+        "2": { "name": "keyword.operator.assignment.impex" }
+      },
+      "end": "(?<!\\\\)$",
+      "patterns": [{ "include": "#headerContent" }]
+    },
+    "header": {
+      "name": "meta.header.impex",
+      "begin": "(?i)^\\s*(INSERT_UPDATE|INSERT|UPDATE|REMOVE)\\s+([\\w.\\-]+)",
+      "beginCaptures": {
+        "1": { "name": "keyword.other.mode.impex" },
+        "2": { "name": "entity.name.type.impex" }
+      },
+      "end": "(?<!\\\\)$",
+      "patterns": [{ "include": "#headerContent" }]
+    },
+    "headerContent": {
+      "patterns": [
+        { "include": "#lineContinuation" },
+        { "include": "#modifiers" },
+        { "include": "#macroUsage" },
+        { "include": "#string" },
+        { "include": "#separator" },
+        { "match": "[(),]", "name": "punctuation.section.reference.impex" },
+        { "match": "@[\\w]+", "name": "variable.other.special-attribute.impex" },
+        { "match": "[\\w.:\\-]+", "name": "variable.other.property.impex" }
+      ]
+    },
+    "modifiers": {
+      "name": "meta.modifiers.impex",
+      "begin": "\\[",
+      "end": "\\]",
+      "beginCaptures": { "0": { "name": "punctuation.definition.modifiers.begin.impex" } },
+      "endCaptures": { "0": { "name": "punctuation.definition.modifiers.end.impex" } },
+      "patterns": [
+        {
+          "match": "([\\w.\\-]+)\\s*(=)",
+          "captures": {
+            "1": { "name": "entity.other.attribute-name.modifier.impex" },
+            "2": { "name": "keyword.operator.assignment.impex" }
+          }
+        },
+        { "include": "#macroUsage" },
+        { "include": "#modifierString" },
+        { "match": "\\b(true|false)\\b", "name": "constant.language.boolean.impex" },
+        { "match": ",", "name": "punctuation.separator.modifier.impex" },
+        { "match": "[^\\],=\"$]+", "name": "string.unquoted.modifier-value.impex" }
+      ]
+    },
+    "macroUsage": {
+      "patterns": [
+        { "match": "\\$config-[\\w.\\-]+", "name": "support.variable.config.impex" },
+        { "match": "\\$[A-Za-z_]\\w*", "name": "variable.other.macro.impex" }
+      ]
+    },
+    "string": {
+      "comment": "A value is quoted only when its field starts with a quote; a quote inside a value is plain text.",
+      "name": "string.quoted.double.impex",
+      "begin": "(?:^|(?<=;))\\s*(\")",
+      "beginCaptures": { "1": { "name": "punctuation.definition.string.begin.impex" } },
+      "end": "\"(?!\")",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.impex" } },
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }]
+    },
+    "modifierString": {
+      "name": "string.quoted.double.impex",
+      "begin": "\"",
+      "end": "\"(?!\")",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }]
+    },
+    "separator": {
+      "match": ";",
+      "name": "punctuation.separator.impex"
+    },
+    "lineContinuation": {
+      "match": "\\\\$",
+      "name": "constant.character.escape.line-continuation.impex"
+    },
+    "value": {
+      "patterns": [
+        { "include": "#lineContinuation" },
+        { "include": "#string" },
+        { "include": "#macroUsage" },
+        { "include": "#separator" },
+        { "match": "<ignore>|<null>", "name": "constant.language.special-value.impex" },
+        { "match": "(?<=;)\\s*(true|false)\\s*(?=;|$)", "captures": { "1": { "name": "constant.language.boolean.impex" } } }
+      ]
+    }
+  }
+}

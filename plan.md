@@ -21,9 +21,9 @@ What we build and why is in [scope.md](scope.md). This file is how we build it.
 - No SAP files in the repo. Tests run against a synthetic fixture project we write
   ourselves. Real projects are only used for local smoke checks, through a path in an
   environment variable.
-- Red Hat XML is a required dependency. Red Hat Java and Test Runner for Java are
-  optional: features use them when they're installed and ready, and fall back to
-  text-based lookups otherwise.
+- Red Hat XML, Red Hat Java and Test Runner for Java are optional: features use them
+  when they're installed and ready, and fall back otherwise. (Red Hat XML was planned as
+  required; a hard dependency would stop the extension from activating without it.)
 - Repository is local only. No remote, no publishing.
 - A workspace may have no platform: CCv2 repositories often contain only
   `hybris/config` and `hybris/bin/custom`, and many projects gitignore `bin/platform`
@@ -62,15 +62,15 @@ docs/        spike results and decisions
 | 0.3 | Project discovery | 3–4 | 0.2 | done |
 | 0.4 | Java classpath spike | 2–3 | 0.2 | todo |
 | **1** | **Type system navigation** (checkpoint v0.1) | **18–25** | | |
-| 1.1 | XML layer and type index | 4–5 | 0.3 | todo |
-| 1.2 | Incremental updates and disk cache | 2–3 | 1.1 | todo |
-| 1.3 | Schema hookup with Red Hat XML | 1 | 0.1 | todo |
-| 1.4 | `items.xml` navigation and hover | 3–4 | 1.1 | todo |
-| 1.5 | Type search | 1 | 1.1 | todo |
-| 1.6 | Extensions tree view | 2–3 | 0.3 | todo |
-| 1.7 | `localextensions.xml` and `extensioninfo.xml` support | 2–3 | 0.3 | todo |
-| 1.8 | ImpEx and FlexibleSearch highlighting and snippets | 2–3 | 0.1 | todo |
-| 1.9 | Read-only SAP code | 1–2 | 0.3 | todo |
+| 1.1 | XML layer and type index | 4–5 | 0.3 | done |
+| 1.2 | Incremental updates and disk cache | 2–3 | 1.1 | done |
+| 1.3 | Schema hookup with Red Hat XML | 1 | 0.1 | done |
+| 1.4 | `items.xml` navigation and hover | 3–4 | 1.1 | done |
+| 1.5 | Type search | 1 | 1.1 | done |
+| 1.6 | Extensions tree view | 2–3 | 0.3 | done |
+| 1.7 | `localextensions.xml` and `extensioninfo.xml` support | 2–3 | 0.3 | done |
+| 1.8 | ImpEx and FlexibleSearch highlighting and snippets | 2–3 | 0.1 | done |
+| 1.9 | Read-only SAP code | 1–2 | 0.3 | done |
 | **2** | **Generated code and Spring** (checkpoint v0.2) | **17–23** | | |
 | 2.1 | Java file finder | 1 | 0.3 | todo |
 | 2.2 | `items.xml` ↔ Model class | 3–4 | 1.1, 2.1 | todo |
@@ -206,42 +206,68 @@ is chunk 6.8.
   map and atomic types. Resolve inheritance.
 - Done when `core` answers "all attributes of `Product`, inherited and from relations,
   with their locations" on the fixture and a real project. Record indexing time.
+- Outcome: `core/src/itemsXml.ts` and `typeIndex.ts`. Also covers Java primitives
+  (`boolean`, `int`, …) and the collection types the platform generates for relation
+  ends (`<relation><qualifier>Coll`). Reference project: 130 `items.xml`, 2,261 types,
+  `Product` with 98 attributes from 14 extensions, 0 unresolved references, ~110 ms.
 
 **1.2 Incremental updates and disk cache** (2–3 days). Needs: 1.1.
 - Re-index only changed files on save or file change.
 - Cache the index in workspace storage, keyed by file path and modification time.
 - Done when an `items.xml` edit shows up within a second, and a second startup on a
   real project is clearly faster. Record both timings.
+- Outcome: the server keeps a per-file cache in workspace storage. Reference project:
+  types 109 ms → 4 ms with the cache. An unsaved edit is in the index after ~350 ms.
+  Changes to `localextensions.xml` or any `extensioninfo.xml` rerun discovery.
 
 **1.3 Schema hookup with Red Hat XML** (1 day). Needs: 0.1.
 - Declare the dependency and point it at the XSDs inside the user's platform folder
   (not bundled) for `items.xml`, `beans.xml`, `extensioninfo.xml` and Backoffice config.
 - Done when schema errors and completion appear in those files.
+- Outcome: optional, through Red Hat XML's `addXMLFileAssociations` API, registered once
+  it's active (it isn't activated early). Tested with Red Hat XML installed from the
+  Marketplace into the test VS Code, against a synthetic `items.xsd` in the fixture: a
+  planted error is reported and element completion works, even though the files declare
+  `xsi:noNamespaceSchemaLocation="items.xsd"`. Backoffice config schemas are left
+  for 6.6.
 
 **1.4 `items.xml` navigation and hover** (3–4 days). Needs: 1.1.
 - Go to definition on `extends`, attribute types, relation ends and enum references.
 - Find references of a type across all `items.xml` files.
 - Hover shows the type's attributes merged from every extension, and where each comes from.
 - Done when covered by tests on the fixture and checked on a real project.
+- Outcome: also hover and definition for attribute qualifiers (including relation ends)
+  and enum values. On the creating declaration, go to definition lists the extensions
+  that add to the type. Checked on the reference project.
 
 **1.5 Type search** (1 day). Needs: 1.1.
 - Workspace symbols and a "Find SAP Commerce type" picker. DTO beans and Spring beans
   are added in 2.3 and 2.4.
 - Done when Ctrl+T finds `Product` and opens its declarations.
+- Outcome: Ctrl+T (ranked: prefix, then contains, then fuzzy) and **SAP Commerce: Find
+  Type**, also in the tree's title bar. No default keybinding: the obvious ones were taken.
 
 **1.6 Extensions tree view** (2–3 days). Needs: 0.3.
 - A sidebar tree with custom and platform extensions, their dependencies, and quick
   open of `extensioninfo.xml`, `items.xml`, `beans.xml`, Spring XML and `project.properties`.
 - Done when the tree matches `localextensions.xml` on a real project.
+- Outcome: **SAP Commerce Extensions** in the Explorer, grouped Custom, Modules,
+  Platform, with why each is loaded, key files, Requires and Required by. Reference
+  project: Custom (24), Modules (110), Platform (21).
 
 **1.7 `localextensions.xml` and `extensioninfo.xml` support** (2–3 days). Needs: 0.3.
 - Go to definition and completion on extension names.
 - Checks for unknown extensions and duplicate dependencies.
 - Done when the checks show on fixture files with planted errors.
+- Outcome: plus hover on extension names. Discovery problems are published as
+  diagnostics (information only when the platform isn't installed).
 
 **1.8 ImpEx and FlexibleSearch highlighting and snippets** (2–3 days). Needs: 0.1.
 - TextMate grammars and snippets for `.impex` and `.fxs` files.
 - Done when a sample of real ImpEx files highlights correctly.
+- Outcome: grammars tested with VS Code's TextMate engine. On all 3,113 ImpEx files of
+  the reference project every one of the 21,615 headers is recognized and no quoted
+  value runs away (a value is quoted only when its field starts with a quote).
 
 **1.9 Read-only SAP code** (1–2 days). Needs: 0.3 (the first part needs only 0.1).
 - Contribute a `configurationDefaults` entry for VS Code's `files.readonlyInclude`
@@ -250,14 +276,16 @@ is chunk 6.8.
 - On activation, check whether the user or project set `files.readonlyInclude`
   themselves, which replaces the default. If so, offer to add the patterns to the
   workspace settings. Never write settings without that click.
-- Using the extension list from 0.3, open out-of-the-box extensions that live outside
-  `bin/custom` and `bin/platform`/`bin/modules` as read-only too, plus `gensrc` folders
-  of custom extensions. Do this per editor with VS Code's
-  `workbench.action.files.setActiveEditorReadonlyInSession` command, behind a
-  `hybris.readonly.extraLocations` setting.
+- `gensrc` folders of custom extensions are read-only too, through the same default
+  (`**/hybris/bin/custom/**/gensrc/**`). Out-of-the-box extensions in other locations
+  were dropped: nothing tells them apart from project code.
 - Done when platform and module files on the fixture and the reference project open
   read-only with a lock in the Explorer, custom extensions stay editable, and
   **File: Set Active Editor Writeable in Session** still unlocks a single file.
+- Outcome: as above; edits to platform, module and generated files are refused in the
+  extension tests, custom files stay editable. Known limitation: when the `hybris` folder
+  itself is opened as the workspace, the `**/hybris/bin/…` patterns don't match, because
+  VS Code evaluates them relative to the workspace folder.
 
 **Checkpoint v0.1**: install the VSIX and use it on a real project.
 

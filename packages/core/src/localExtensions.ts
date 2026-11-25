@@ -7,14 +7,15 @@
 import path from 'node:path';
 import type { HybrisLayout } from './layout';
 import type { Problem } from './problems';
-import { attribute, childElement, childElements, findAttribute, parseXml, type XmlRange } from './xml';
+import { LineIndex, type Range } from './text';
+import { attribute, childElement, childElements, findAttribute, parseXml } from './xml';
 
 export interface ScanPath {
   dir: string;
   autoload: boolean;
   /** Maximum folder depth to scan, if limited. */
   depth?: number;
-  range: XmlRange;
+  range: Range;
 }
 
 export interface ListedExtension {
@@ -22,9 +23,9 @@ export interface ListedExtension {
   name?: string;
   /** Set for `<extension dir="…">`, resolved to an absolute path. */
   dir?: string;
-  range: XmlRange;
+  range: Range;
   /** Range of the `name` or `dir` value, for diagnostics and navigation. */
-  valueRange: XmlRange;
+  valueRange: Range;
 }
 
 export interface LocalExtensions {
@@ -39,6 +40,7 @@ export interface LocalExtensions {
 export function parseLocalExtensions(text: string, file: string, layout: HybrisLayout): LocalExtensions {
   const result: LocalExtensions = { file, platformAutoload: true, paths: [], extensions: [], problems: [] };
   const root = parseXml(text).root;
+  const lines = new LineIndex(text);
   const extensions = root && childElement(root, 'extensions');
   if (!extensions) {
     result.problems.push({ severity: 'error', code: 'invalid-file', message: 'No <extensions> element found', file });
@@ -48,14 +50,14 @@ export function parseLocalExtensions(text: string, file: string, layout: HybrisL
 
   for (const element of childElements(extensions, 'path')) {
     const dirAttribute = findAttribute(element, 'dir');
-    const dir = dirAttribute && resolveDir(dirAttribute.value, layout, file, dirAttribute.valueRange, result.problems);
+    const dir = dirAttribute && resolveDir(dirAttribute.value, layout, file, lines.range(dirAttribute.valueRange), result.problems);
     if (!dir) continue;
     const depth = Number.parseInt(attribute(element, 'depth') ?? '', 10);
     result.paths.push({
       dir,
       autoload: attribute(element, 'autoload') === 'true',
       ...(Number.isFinite(depth) ? { depth } : {}),
-      range: element.startTagRange,
+      range: lines.range(element.startTagRange),
     });
   }
 
@@ -63,10 +65,16 @@ export function parseLocalExtensions(text: string, file: string, layout: HybrisL
     const name = findAttribute(element, 'name');
     const dir = findAttribute(element, 'dir');
     if (name?.value) {
-      result.extensions.push({ name: name.value, range: element.startTagRange, valueRange: name.valueRange });
+      result.extensions.push({
+        name: name.value,
+        range: lines.range(element.startTagRange),
+        valueRange: lines.range(name.valueRange),
+      });
     } else if (dir?.value) {
-      const resolved = resolveDir(dir.value, layout, file, dir.valueRange, result.problems);
-      if (resolved) result.extensions.push({ dir: resolved, range: element.startTagRange, valueRange: dir.valueRange });
+      const resolved = resolveDir(dir.value, layout, file, lines.range(dir.valueRange), result.problems);
+      if (resolved) {
+        result.extensions.push({ dir: resolved, range: lines.range(element.startTagRange), valueRange: lines.range(dir.valueRange) });
+      }
     }
   }
   return result;
@@ -77,7 +85,7 @@ export function resolveDir(
   value: string,
   layout: HybrisLayout,
   file: string,
-  range: XmlRange,
+  range: Range,
   problems: Problem[],
 ): string | undefined {
   const platformHome = layout.platformDir ?? path.join(layout.binDir, 'platform');

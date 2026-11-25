@@ -17,6 +17,8 @@ const extension = (name: string, area: LoadedExtension['area']): LoadedExtension
   dir: `/work/${name}`,
   file: `/work/${name}/extensioninfo.xml`,
   requires: [],
+  requiresAt: [],
+  nameRange: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } },
   requiredByAll: false,
   meta: {},
   reason: 'listed',
@@ -25,6 +27,7 @@ const extension = (name: string, area: LoadedExtension['area']): LoadedExtension
 const model: ProjectModel = {
   layout,
   extensions: [extension('core', 'platform'), extension('commercefacades', 'modules'), extension('shopcore', 'custom')],
+  available: [],
   availableCount: 5,
   problems: [{ severity: 'info', code: 'missing-extension', message: 'x' }],
   durationMs: 12,

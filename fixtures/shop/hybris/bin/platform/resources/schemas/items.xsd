@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file: a tiny schema that only
+     knows the elements the fixture uses, enough to check that schema validation is wired up. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+	<xs:element name="items">
+		<xs:complexType>
+			<xs:sequence>
+				<xs:element name="atomictypes" minOccurs="0" type="anyContent"/>
+				<xs:element name="collectiontypes" minOccurs="0" type="anyContent"/>
+				<xs:element name="enumtypes" minOccurs="0" type="anyContent"/>
+				<xs:element name="maptypes" minOccurs="0" type="anyContent"/>
+				<xs:element name="relations" minOccurs="0" type="anyContent"/>
+				<xs:element name="itemtypes" minOccurs="0">
+					<xs:complexType>
+						<xs:choice minOccurs="0" maxOccurs="unbounded">
+							<xs:element name="typegroup">
+								<xs:complexType>
+									<xs:sequence>
+										<xs:element name="itemtype" type="itemtype" minOccurs="0" maxOccurs="unbounded"/>
+									</xs:sequence>
+									<xs:attribute name="name" type="xs:string"/>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="itemtype" type="itemtype"/>
+						</xs:choice>
+					</xs:complexType>
+				</xs:element>
+			</xs:sequence>
+		</xs:complexType>
+	</xs:element>
+
+	<xs:complexType name="itemtype">
+		<xs:sequence>
+			<xs:any processContents="skip" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+		<xs:attribute name="code" type="xs:string" use="required"/>
+		<xs:anyAttribute processContents="skip"/>
+	</xs:complexType>
+
+	<xs:complexType name="anyContent">
+		<xs:sequence>
+			<xs:any processContents="skip" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+</xs:schema>

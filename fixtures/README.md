@@ -44,6 +44,10 @@ Cases it covers:
 - **FlexibleSearch.** A `.fxs` file, and a query built from `WarrantyModel` constants
   in `DefaultWarrantyService`.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
+- **Schema.** `bin/platform/resources/schemas/items.xsd` is a tiny schema of our own that
+  knows only what the fixture uses, for the Red Hat XML tests. Keep the fixture's
+  `items.xml` files valid against SAP's element order (atomic, collection, enum, map,
+  relation, item types).
 
 ## `custom-only/`
 
