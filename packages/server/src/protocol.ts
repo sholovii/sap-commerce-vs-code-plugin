@@ -9,6 +9,13 @@ export interface Location {
 
 export const SERVER_NAME = 'SAP Commerce Language Server';
 
+/**
+ * XML and this extension's own XML languages (for their icons): items.xml, beans.xml and
+ * business processes. Red Hat XML handles them all (xmlLanguageParticipants in package.json).
+ */
+export const PROCESS_LANGUAGE = 'hybris-process-xml';
+export const XML_LANGUAGES = ['xml', 'hybris-items-xml', 'hybris-beans-xml', PROCESS_LANGUAGE] as const;
+
 /** Sent by the client in the `initialize` request. */
 export interface InitializationOptions {
   layouts: HybrisLayout[];

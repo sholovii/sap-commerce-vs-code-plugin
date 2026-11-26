@@ -1,0 +1,11 @@
+# Navigation
+
+**Cmd+click** (Ctrl+click) and hover work across the project's files:
+
+- `items.xml`: types, attributes, relations, enum values, and the generated Model classes.
+- Spring XML and Java: the bean that wins for a name, in its context; component scans,
+  `@Bean` methods and classes in jars count.
+- ImpEx and FlexibleSearch: types, attributes, macros, `$config-` keys.
+- Business processes: nodes, action beans.
+
+**Find Type** (Ctrl+T works too) finds item types, DTO beans and Spring beans.

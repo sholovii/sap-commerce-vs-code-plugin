@@ -72,4 +72,28 @@ async function eventually<T>(probe: () => T | undefined | Promise<T | undefined>
       await vscode.commands.executeCommand('workbench.action.files.revert');
     }
   });
+
+  test('items.xml and process files have their own languages, and tags close as you type', async () => {
+    const document = await vscode.workspace.openTextDocument(shopcoreItems);
+    assert.equal(document.languageId, 'hybris-items-xml');
+    const process = await vscode.workspace.openTextDocument(path.join(root, 'hybris/bin/custom/shop/shopcore/resources/shopcore/processes/warranty-process.xml'));
+    assert.equal(process.languageId, 'hybris-process-xml');
+
+    const editor = await vscode.window.showTextDocument(document);
+    const offset = document.getText().indexOf('<itemtypes>') + '<itemtypes>'.length;
+    editor.selection = new vscode.Selection(document.positionAt(offset), document.positionAt(offset));
+    try {
+      await vscode.commands.executeCommand('type', { text: '<typegroup name="x">' });
+      const after = await eventually(() => {
+        const text = document.getText();
+        return text.includes('<typegroup name="x"></typegroup>') ? text : undefined;
+      }, 'the closing tag', 5000);
+      // The cursor stays between the tags.
+      const between = after.indexOf('</typegroup>');
+      await eventually(() => (document.offsetAt(editor.selection.active) === between ? true : undefined), 'the cursor between the tags', 3000).catch(() => undefined);
+      assert.equal(document.offsetAt(editor.selection.active), between);
+    } finally {
+      await vscode.commands.executeCommand('workbench.action.files.revert');
+    }
+  });
 });

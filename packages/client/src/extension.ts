@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerOptions } from 'vscode-languageclient/node';
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
+  XML_LANGUAGES,
   COMPILED_BEAN_CLASS_METHOD,
   EXTENSIONS_METHOD,
   IMPEX_ROW_QUERY_METHOD,
@@ -28,6 +29,8 @@ import { classNameAt, findClassWithJava, redHatJavaAnswers, registerJavaHoverLin
 import { setUpJavaNavigation, watchJavaNavigation, type JavaNavigationStatus, type JavaSetupOptions } from './javaSetup';
 import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
+import { registerWelcome } from './welcome';
+import { registerXmlLanguages } from './xmlLanguages';
 import { connectSchemas } from './xmlSchemas';
 
 const SHOW_SERVER_INFO = 'hybris.showServerInfo';
@@ -58,6 +61,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const layouts = await findLayouts();
   void vscode.commands.executeCommand('setContext', 'hybris.active', layouts.length > 0);
   const schemaAssociations = connectSchemas(layouts, context);
+  if (layouts.length > 0) registerXmlLanguages(context);
+  if (layouts.length > 0) registerWelcome(context);
   const java: JavaNavigationStatus | undefined = layouts.length > 0 ? watchJavaNavigation(layouts, context) : undefined;
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
@@ -171,7 +176,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   const clientOptions: LanguageClientOptions = {
     // No scheme filter, so features also work in diff and PR views.
     documentSelector: [
-      { language: 'xml' },
+      ...XML_LANGUAGES.map((language) => ({ language })),
       { language: 'java' },
       { language: 'impex' },
       { language: 'flexiblesearch' },
@@ -197,7 +202,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
         const result = await next(document, position, token);
         if (Array.isArray(result) ? result.length : result) return result;
         const className =
-          (document.languageId === 'xml' ? classNameAt(document, position) : undefined) ??
+          ((XML_LANGUAGES as readonly string[]).includes(document.languageId) ? classNameAt(document, position) : undefined) ??
           (await client?.sendRequest<string | null>(COMPILED_BEAN_CLASS_METHOD, { textDocument: { uri: document.uri.toString() }, position }).catch(() => null)) ??
           undefined;
         return (className && (await findClassWithJava(className))) || result;

@@ -1,0 +1,80 @@
+# Changelog
+
+One minor version per phase of the plan.
+
+## 0.13.0
+
+- File icons for items.xml, beans.xml, business processes, ImpEx, FlexibleSearch and Polyglot
+  Query. The XML files get languages of their own for that; XML by Red Hat still validates and
+  completes them, and tags close as you type. `files.associations` puts a file back to plain XML.
+- A walkthrough on the Welcome page: **SAP Commerce: Get Started**.
+- This changelog, and a note after each update.
+
+## 0.12.0
+
+- Outlines (and breadcrumbs) for business processes, Spring XML, Backoffice config,
+  localextensions.xml, extensioninfo.xml and ImpEx.
+- Folding in ImpEx, highlights of a name's other places, links on the files Spring XML and
+  project.properties name.
+- Quick fixes with the closest known names; rename of ImpEx macros and process nodes.
+- `hybris.checks.scope`: problems of every ImpEx, query and process file of your extensions.
+- Ant targets as VS Code tasks, with javac errors in the Problems view.
+
+## 0.11.0
+
+- Every check can be turned off or given another severity, in the settings or by a quick fix.
+- ImpEx formatting options after the IntelliJ plugin's code style.
+
+## 0.10.0
+
+- Model classes, enums and DTOs used in your own Java code go to their generated class;
+  **Go to items.xml or beans.xml**.
+- The **SAP Java** status bar item; the Java classpath checked again when extensions or the
+  platform change.
+
+## 0.9.0
+
+- Java navigation offered once per workspace; its settings kept out of git.
+- Find references on a bean lists the business process actions that run it; process names in
+  Java go to the process file.
+- On the first start, SAP's jars are read after the project loads.
+
+## 0.8.0
+
+- Business process files: navigation, hover, completion and checks.
+- Beans declared by component scanning, Java configuration, `@Bean` methods and compiled
+  classes in jars.
+
+## 0.7.0
+
+- Java navigation into SAP's classes through Red Hat Java: **Set Up Java Navigation**.
+- A disk cache for a fast start, Windows paths, and tests on twelve real projects.
+
+## 0.6.0
+
+- Checks and outlines for items.xml and beans.xml; Backoffice config navigation and checks;
+  FlexibleSearch and Polyglot queries in Java strings.
+
+## 0.5.0
+
+- FlexibleSearch and Polyglot Query files: highlighting, formatting, checks, navigation and
+  completion.
+
+## 0.4.0
+
+- ImpEx: checks, navigation, completion, formatting, and **Open Row as FlexibleSearch Query**.
+
+## 0.3.0
+
+- Test Explorer runs your extensions' tests through ant; **Attach Debugger to Server**.
+
+## 0.2.0
+
+- Generated Model classes and DTOs linked to items.xml and beans.xml; Spring navigation to the
+  bean that wins in each context.
+
+## 0.1.0
+
+- The SAP Commerce Extensions view, items.xml navigation and hover, **Find Type**,
+  localextensions.xml and extensioninfo.xml support, read-only SAP code, and ImpEx and
+  FlexibleSearch highlighting.

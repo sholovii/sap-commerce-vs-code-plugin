@@ -102,6 +102,7 @@ import {
   JAVA_HOVER_LINKS_METHOD,
   PROJECTS_CHANGED_NOTIFICATION,
   SERVER_INFO_METHOD,
+  XML_LANGUAGES,
   SERVER_NAME,
   TESTS_METHOD,
   TYPES_METHOD,
@@ -157,14 +158,15 @@ connection.onInitialized(() => {
   void connection.client.register(DocumentRangeFormattingRequest.type, selector);
   // Outlines of ImpEx, and of the XML files we name things better in than the generic XML outline
   // (for other XML files the handler answers nothing).
-  void connection.client.register(DocumentSymbolRequest.type, { documentSelector: [{ language: 'xml' }, { language: 'impex' }] });
+  const xml = XML_LANGUAGES.map((language) => ({ language }));
+  void connection.client.register(DocumentSymbolRequest.type, { documentSelector: [...xml, { language: 'impex' }] });
   // Folding of ImpEx (XML and Java fold by their own extensions); highlights of names in our
   // files; links on the files Spring XML and properties name.
   void connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] });
-  void connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, { language: 'xml' }] });
-  void connection.client.register(DocumentLinkRequest.type, { documentSelector: [{ language: 'xml' }, { language: 'properties' }] });
+  void connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, ...xml] });
+  void connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }] });
   // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
-  void connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, { language: 'xml' }], prepareProvider: true });
+  void connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true });
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
   for (const project of workspace.projects) void readCompiledInBackground(project);

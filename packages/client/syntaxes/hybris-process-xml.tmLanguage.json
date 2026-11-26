@@ -1,0 +1,8 @@
+{
+  "scopeName": "text.xml.hybris.process",
+  "patterns": [
+    {
+      "include": "text.xml"
+    }
+  ]
+}

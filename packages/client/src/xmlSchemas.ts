@@ -4,6 +4,9 @@ import { existsSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import type { HybrisLayout } from '@vscode-hybris/core';
+import { XML_LANGUAGES } from '@vscode-hybris/server/protocol';
+
+const isXml = (document: vscode.TextDocument) => (XML_LANGUAGES as readonly string[]).includes(document.languageId);
 
 const RED_HAT_XML = 'redhat.vscode-xml';
 
@@ -51,12 +54,13 @@ export function connectSchemas(layouts: readonly HybrisLayout[], context: vscode
       api.addXMLFileAssociations(associations);
       resolve(associations.length);
     };
-    if (extension.isActive || vscode.workspace.textDocuments.some((d) => d.languageId === 'xml')) {
+    // Red Hat XML starts with an xml file, not with ours: start it for those too.
+    if (extension.isActive || vscode.workspace.textDocuments.some(isXml)) {
       void register();
       return;
     }
     const listener = vscode.workspace.onDidOpenTextDocument((document) => {
-      if (document.languageId !== 'xml') return;
+      if (!isXml(document)) return;
       listener.dispose();
       void register();
     });

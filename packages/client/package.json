@@ -2,7 +2,7 @@
   "name": "vscode-hybris",
   "displayName": "vscode-hybris",
   "description": "SAP Commerce (Hybris) navigation, language support and test running",
-  "version": "0.0.1",
+  "version": "0.13.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -42,7 +42,11 @@
         "extensions": [
           ".impex"
         ],
-        "configuration": "./languages/impex.language-configuration.json"
+        "configuration": "./languages/impex.language-configuration.json",
+        "icon": {
+          "light": "./icons/impex-light.svg",
+          "dark": "./icons/impex-dark.svg"
+        }
       },
       {
         "id": "flexiblesearch",
@@ -54,7 +58,11 @@
           ".fxs",
           ".flexsearch"
         ],
-        "configuration": "./languages/flexiblesearch.language-configuration.json"
+        "configuration": "./languages/flexiblesearch.language-configuration.json",
+        "icon": {
+          "light": "./icons/flexiblesearch-light.svg",
+          "dark": "./icons/flexiblesearch-dark.svg"
+        }
       },
       {
         "id": "polyglotquery",
@@ -65,7 +73,54 @@
         "extensions": [
           ".pgq"
         ],
-        "configuration": "./languages/polyglotquery.language-configuration.json"
+        "configuration": "./languages/polyglotquery.language-configuration.json",
+        "icon": {
+          "light": "./icons/polyglotquery-light.svg",
+          "dark": "./icons/polyglotquery-dark.svg"
+        }
+      },
+      {
+        "id": "hybris-items-xml",
+        "aliases": [
+          "SAP Commerce items.xml"
+        ],
+        "filenamePatterns": [
+          "*-items.xml"
+        ],
+        "configuration": "./languages/hybris-xml.language-configuration.json",
+        "icon": {
+          "light": "./icons/items-light.svg",
+          "dark": "./icons/items-dark.svg"
+        }
+      },
+      {
+        "id": "hybris-beans-xml",
+        "aliases": [
+          "SAP Commerce beans.xml"
+        ],
+        "filenamePatterns": [
+          "*-beans.xml"
+        ],
+        "configuration": "./languages/hybris-xml.language-configuration.json",
+        "icon": {
+          "light": "./icons/beans-light.svg",
+          "dark": "./icons/beans-dark.svg"
+        }
+      },
+      {
+        "id": "hybris-process-xml",
+        "aliases": [
+          "SAP Commerce business process"
+        ],
+        "filenamePatterns": [
+          "*-process.xml",
+          "*Process.xml"
+        ],
+        "configuration": "./languages/hybris-xml.language-configuration.json",
+        "icon": {
+          "light": "./icons/process-light.svg",
+          "dark": "./icons/process-dark.svg"
+        }
       }
     ],
     "grammars": [
@@ -83,6 +138,21 @@
         "language": "polyglotquery",
         "scopeName": "source.polyglotquery",
         "path": "./syntaxes/polyglotquery.tmLanguage.json"
+      },
+      {
+        "language": "hybris-items-xml",
+        "scopeName": "text.xml.hybris.items",
+        "path": "./syntaxes/hybris-items-xml.tmLanguage.json"
+      },
+      {
+        "language": "hybris-beans-xml",
+        "scopeName": "text.xml.hybris.beans",
+        "path": "./syntaxes/hybris-beans-xml.tmLanguage.json"
+      },
+      {
+        "language": "hybris-process-xml",
+        "scopeName": "text.xml.hybris.process",
+        "path": "./syntaxes/hybris-process-xml.tmLanguage.json"
       }
     ],
     "snippets": [
@@ -2023,6 +2093,11 @@
         "command": "hybris.checks.configure",
         "title": "Change a Check's Severity",
         "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.getStarted",
+        "title": "Get Started",
+        "category": "SAP Commerce"
       }
     ],
     "views": {
@@ -2088,6 +2163,10 @@
         {
           "command": "hybris.checks.configure",
           "when": "false"
+        },
+        {
+          "command": "hybris.getStarted",
+          "when": "hybris.active"
         }
       ],
       "editor/context": [
@@ -2137,6 +2216,96 @@
           "severity": 3,
           "message": 4
         }
+      }
+    ],
+    "xmlLanguageParticipants": [
+      {
+        "languageId": "hybris-items-xml"
+      },
+      {
+        "languageId": "hybris-beans-xml"
+      },
+      {
+        "languageId": "hybris-process-xml"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "Get Started with SAP Commerce",
+        "description": "What the extension found, the extensions it works with, Java navigation, and where things are.",
+        "when": "hybris.active",
+        "steps": [
+          {
+            "id": "found",
+            "title": "See what was found",
+            "description": "The extension reads the project from its files.\n[Show What Was Found](command:hybris.showServerInfo)\n[Open the Extensions View](command:hybris.extensions.focus)",
+            "media": {
+              "markdown": "walkthrough/found.md"
+            },
+            "completionEvents": [
+              "onCommand:hybris.showServerInfo",
+              "onView:hybris.extensions"
+            ]
+          },
+          {
+            "id": "extensions",
+            "title": "Add the extensions it works with",
+            "description": "XML and Java support by Red Hat add schema checks and Java navigation.\n[Install XML by Red Hat](command:workbench.extensions.installExtension?%22redhat.vscode-xml%22)\n[Install Language Support for Java](command:workbench.extensions.installExtension?%22redhat.java%22)",
+            "media": {
+              "markdown": "walkthrough/extensions.md"
+            },
+            "completionEvents": [
+              "extensionInstalled:redhat.vscode-xml",
+              "extensionInstalled:redhat.java"
+            ]
+          },
+          {
+            "id": "java",
+            "title": "Set up Java navigation",
+            "description": "Give Red Hat Java the project's classpath, so SAP's classes in jars resolve.\n[Set Up Java Navigation](command:hybris.java.setUp)",
+            "media": {
+              "markdown": "walkthrough/java.md"
+            },
+            "completionEvents": [
+              "onCommand:hybris.java.setUp"
+            ]
+          },
+          {
+            "id": "navigate",
+            "title": "Navigate the project",
+            "description": "Cmd+click and hover in items.xml, Spring XML, Java, ImpEx and business processes.\n[Find a Type](command:hybris.findType)",
+            "media": {
+              "markdown": "walkthrough/navigate.md"
+            },
+            "completionEvents": [
+              "onCommand:hybris.findType"
+            ]
+          },
+          {
+            "id": "checks",
+            "title": "Tune checks and formatting",
+            "description": "Turn checks off, change their severity, choose how ImpEx is formatted.\n[Configure Checks](command:hybris.checks.open)\n[ImpEx Formatting Settings](command:workbench.action.openSettings?%22hybris.impex.format%22)",
+            "media": {
+              "markdown": "walkthrough/checks.md"
+            },
+            "completionEvents": [
+              "onCommand:hybris.checks.open",
+              "onSettingChanged:hybris.checks"
+            ]
+          },
+          {
+            "id": "tests",
+            "title": "Run tests and ant",
+            "description": "Test Explorer runs your extensions' tests through ant; ant targets are tasks.\n[Open Test Explorer](command:workbench.view.testing.focus)",
+            "media": {
+              "markdown": "walkthrough/tests.md"
+            },
+            "completionEvents": [
+              "onView:workbench.view.testing"
+            ]
+          }
+        ]
       }
     ]
   },

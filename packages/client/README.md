@@ -24,8 +24,17 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 
 ## Features
 
+**SAP Commerce: Get Started** opens a walkthrough on the Welcome page (it opens by itself the
+first time): what was found, the extensions it works with, Java navigation, and where things
+are. After an update, a note names what's new, with the changelog a click away.
+
 ### Project
 
+- **File icons** for items.xml, beans.xml, business processes (`*-process.xml`,
+  `*Process.xml`, and any other when opened, by its content), ImpEx, FlexibleSearch and Polyglot
+  Query, with VS Code's default icon theme and others that leave these files to their language.
+  The XML files get languages of their own for it; XML by Red Hat still validates, completes and
+  formats them (they're registered with it), and tags close as you type.
 - **SAP Commerce Extensions** view in the Explorer: the loaded extensions by area (custom,
   modules, platform), why each one loads, its key files and dependencies. Extensions are
   found as SAP's build finds them, also through linked folders (a `bin/custom` that links to
@@ -325,11 +334,16 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
 | SAP Commerce: Configure Checks | Open the settings of the checks |
+| SAP Commerce: Get Started | Open the walkthrough |
 
 Click **SAP Commerce** in the status bar to see what was found.
 
 ## Known limitations
 
+- items.xml, beans.xml and business process files have languages of their own (for their
+  icons), so `[xml]` settings and other extensions that work on `xml` only don't apply to them.
+  To keep one as plain XML: `"files.associations": { "*-items.xml": "xml" }` (or
+  `*-beans.xml`, `*-process.xml`, `*Process.xml`).
 - Not tried on Windows yet. Paths, drive letters and the ant command (`setantenv.bat`,
   `ant.bat`) are handled, but haven't been run there.
 - Ant's test targets don't compile; build first, or turn on `hybris.tests.buildFirst`.

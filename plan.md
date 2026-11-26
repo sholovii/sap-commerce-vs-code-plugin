@@ -140,9 +140,9 @@ docs/        spike results and decisions
 | 12.5 | Problems of the whole project | 0.5–1 | 11.1 | done |
 | 12.6 | Ant targets as VS Code tasks | 0.5–1 | – | done |
 | **13** | **Looks and getting started** | **3–3.5** | | |
-| 13.1 | File icons | 1.5–2 | – | planned |
-| 13.2 | Welcome walkthrough | 1 | 10.2 | planned |
-| 13.3 | Changelog and what's new | 0.5 | – | planned |
+| 13.1 | File icons | 1.5–2 | – | done |
+| 13.2 | Welcome walkthrough | 1 | 10.2 | done |
+| 13.3 | Changelog and what's new | 0.5 | – | done |
 | **14** | **Sources of libraries** (separate) | **0.5–2.5** | | |
 | 14.1 | Why libraries open decompiled | 0.5 | 6.8 | planned |
 | 14.2 | Download library sources | 0–2 | 14.1 | planned |
@@ -1169,6 +1169,16 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   FlexibleSearch, Polyglot Query, and maybe Spring XML.
 - Done when the default icon theme shows them in the Explorer and tabs, Red Hat XML still
   validates and completes, and nothing of this extension's XML support is lost.
+- Outcome: the spike read vscode-xml 0.29.3's code: `xmlLanguageParticipants` of every
+  installed extension join its document selector (validation, completion, formatting work, as
+  the Red Hat XML tests confirm with the new languages), but it closes tags for `xml` and `xsl`
+  only. So `client/src/xmlLanguages.ts` closes tags for ours (honouring
+  `xml.completion.autoCloseTags`), switches a process file to its language by content when
+  opened (unless `files.associations` maps it to XML), and starts Red Hat XML for our languages
+  too. Process files by name: `*-process.xml`, `*Process.xml` (folder patterns would have caught
+  the `-spring.xml` files next to them). The cost: `[xml]` settings and XML-only extensions
+  don't reach these files; the README says how to keep one as plain XML. Icons are our own
+  simple drawings, light and dark.
 
 **13.2 Welcome walkthrough** (1 day). Needs: 10.2.
 - A VS Code walkthrough (Help: Welcome, and **SAP Commerce: Get Started**): what the extension
@@ -1177,6 +1187,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   checks and formatting; where things are (Extensions view, Problems, Test Explorer). Opens by
   itself once, the first time a SAP Commerce workspace is opened.
 - Done when every step's button works and steps tick off as they're done.
+- Outcome: six steps, each with a markdown page (`client/walkthrough/`), completed by the
+  command or view they point at. It opens once per machine (global state), never in the
+  extension's own tests.
 
 **13.3 Changelog and what's new** (0.5 days).
 - `CHANGELOG.md` in the extension (the Extensions view shows it in its Changelog tab), from the
@@ -1184,6 +1197,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
 - After an update, one notification: the new version and its headlines, with **What's New**
   opening the changelog. A test checks that the version in package.json has an entry.
 - Done when updating from one VSIX to the next shows the notification once.
+- Outcome: `client/CHANGELOG.md` from 0.1.0 (phase 1) to 0.13.0 (this phase); package.json is
+  0.13.0. The note's headline is the first sentence of the version's first bullet; a test checks
+  the version has an entry. The update itself wasn't tried across two VSIX builds.
 
 ### Phase 14: Sources of libraries (separate)
 
