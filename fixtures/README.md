@@ -69,7 +69,8 @@ Cases it covers:
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
   `bin/platform/setantenv.sh` and `bin/platform/apache-ant/bin/ant` are fakes: the "ant"
   writes a JUnit report for `DefaultWarrantyServiceTest` into `hybris/log/junit` (ignored by
-  git), failing when `HYBRIS_FAKE_RESULT=fail`.
+  git), failing when `HYBRIS_FAKE_RESULT=fail`, and prints a javac error the way ant does when
+  `HYBRIS_FAKE_JAVAC` is set (for the ant tasks' problem matcher).
 - **Schema.** `bin/platform/resources/schemas/items.xsd` is a tiny schema of our own that
   knows only what the fixture uses, for the Red Hat XML tests. Keep the fixture's
   `items.xml` files valid against SAP's element order (atomic, collection, enum, map,

@@ -129,6 +129,19 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+          },
+          "hybris.checks.scope": {
+            "type": "string",
+            "enum": [
+              "openFiles",
+              "customExtensions"
+            ],
+            "enumDescriptions": [
+              "ImpEx, query and business process files are checked while they're open",
+              "Also every ImpEx, query and loaded business process file of your own extensions, in the background, so the Problems view lists them"
+            ],
+            "default": "openFiles",
+            "markdownDescription": "Which ImpEx, FlexibleSearch, Polyglot Query and business process files are checked. items.xml, beans.xml, Backoffice config and the configuration files are always checked whole."
           }
         }
       },
@@ -1947,7 +1960,13 @@
       },
       "xml.symbols.excluded": [
         "**/*-items.xml",
-        "**/*-beans.xml"
+        "**/*-beans.xml",
+        "**/*-spring.xml",
+        "**/*-backoffice-config.xml",
+        "**/localextensions.xml",
+        "**/extensioninfo.xml",
+        "**/process/*.xml",
+        "**/processes/*.xml"
       ]
     },
     "commands": [
@@ -2083,7 +2102,43 @@
           "group": "navigation@90"
         }
       ]
-    }
+    },
+    "taskDefinitions": [
+      {
+        "type": "hybris-ant",
+        "required": [
+          "target"
+        ],
+        "properties": {
+          "target": {
+            "type": "string",
+            "description": "The ant target, run from the platform folder after setantenv"
+          },
+          "arguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "More arguments for ant, for example -Dmaven.update.dbdrivers=false"
+          }
+        }
+      }
+    ],
+    "problemMatchers": [
+      {
+        "name": "hybris-javac",
+        "owner": "hybris-ant",
+        "source": "javac",
+        "fileLocation": "absolute",
+        "pattern": {
+          "regexp": "^\\s*\\[javac\\]\\s+(.+\\.java):(\\d+):\\s+(error|warning):\\s+(.*)$",
+          "file": 1,
+          "line": 2,
+          "severity": 3,
+          "message": 4
+        }
+      }
+    ]
   },
   "dependencies": {
     "@vscode-hybris/core": "*",

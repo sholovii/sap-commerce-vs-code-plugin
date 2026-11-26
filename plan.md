@@ -133,12 +133,12 @@ docs/        spike results and decisions
 | 11.1 | Every check can be turned off or given another severity | 1.5–2 | – | done |
 | 11.2 | ImpEx formatting options | 1–1.5 | 4.7 | done |
 | **12** | **VS Code's own features, everywhere they fit** | **4.5–6.5** | | |
-| 12.1 | Audit: VS Code features by file kind | 0.5 | – | planned |
-| 12.2 | Outlines and breadcrumbs for more files | 1 | 12.1 | planned |
-| 12.3 | Folding, highlights and links | 1 | 12.1 | planned |
-| 12.4 | Quick fixes and rename | 1.5–2 | 11.1 | planned |
-| 12.5 | Problems of the whole project | 0.5–1 | 11.1 | planned |
-| 12.6 | Ant targets as VS Code tasks | 0.5–1 | – | planned |
+| 12.1 | Audit: VS Code features by file kind | 0.5 | – | done |
+| 12.2 | Outlines and breadcrumbs for more files | 1 | 12.1 | done |
+| 12.3 | Folding, highlights and links | 1 | 12.1 | done |
+| 12.4 | Quick fixes and rename | 1.5–2 | 11.1 | done |
+| 12.5 | Problems of the whole project | 0.5–1 | 11.1 | done |
+| 12.6 | Ant targets as VS Code tasks | 0.5–1 | – | done |
 | **13** | **Looks and getting started** | **3–3.5** | | |
 | 13.1 | File icons | 1.5–2 | – | planned |
 | 13.2 | Welcome walkthrough | 1 | 10.2 | planned |
@@ -1076,6 +1076,28 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   kind of file. Today: outlines for items.xml and beans.xml only; no folding, links, highlights,
   quick fixes or rename; problems of ImpEx, query and process files only while open.
 - Done when the table is in this plan, and 12.2–12.6 are adjusted to what it shows.
+- Outcome, before 12.2–12.6 ("XML" means Red Hat XML or VS Code's generic support; "settings"
+  means only the quick fixes of 11.1):
+
+  | File | Go to, refs, hover | Completion | Outline | Folding | Highlights | Links | Rename | Quick fixes | Problems | Formatting |
+  |---|---|---|---|---|---|---|---|---|---|---|
+  | items.xml | yes | XSD (XML) | yes | XML | tags (XML) | – | – | settings | always | XML |
+  | beans.xml | yes | XSD (XML) | yes | XML | tags (XML) | – | – | settings | always | XML |
+  | Spring XML | yes | bean names | XML elements | XML | tags (XML) | – | – | – | none | XML |
+  | Business process | yes | nodes, beans | XML elements | XML | tags (XML) | – | – | settings | while open | XML |
+  | Backoffice config | go to, hover | types, attributes | XML elements | XML | tags (XML) | – | – | settings | always | XML |
+  | localextensions, extensioninfo | go to, hover | extension names | XML elements | XML | tags (XML) | – | – | settings | always | XML |
+  | ImpEx | yes | yes | – | – | – | – | – | settings | while open | yes |
+  | FlexibleSearch, Polyglot | yes | yes | – | indentation | – | – | – | settings | while open | yes |
+  | Java | bean, process, Model names; queries | queries | Red Hat Java | Red Hat Java | Red Hat Java | – | – | settings | queries, while open | Red Hat Java |
+
+  Across files: workspace symbols (types, DTO beans, Spring beans), Test Explorer, debugging
+  (attach), the status bar, the Settings editor, context menus (ImpEx row query, Go to
+  items.xml). No tasks. Found besides: Spring XML has no checks at all (an unknown `ref` isn't
+  reported); that's for a later chunk, not this phase.
+- 12.2–12.6 stand as planned. Rename stays within a file (ImpEx macros, process node ids):
+  Spring bean names across files would need all contexts' references to be exact, which
+  component scans and `@Resource` names in Java make risky.
 
 **12.2 Outlines and breadcrumbs for more files** (1 day). Needs: 12.1.
 - Business processes (nodes by kind, actions with their bean), ImpEx (blocks by mode and type,
@@ -1083,6 +1105,10 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   config (contexts), localextensions.xml (extensions). Breadcrumbs and sticky scroll follow.
   Where Red Hat XML's generic outline exists, ours takes over, as for items.xml.
 - Done when each kind has an outline, and Go to Symbol in file finds its names.
+- Outcome: `server/src/features/outline.ts`; the provider is registered for all XML and ImpEx
+  and answers for our files only. Red Hat XML's outline is turned off by name for the files we
+  cover (`xml.symbols.excluded`, a list a user's own value replaces); a Spring or process file
+  with another name shows both outlines.
 
 **12.3 Folding, highlights and links** (1 day). Needs: 12.1.
 - Folding of ImpEx blocks, comment runs and user rights sections.
@@ -1091,6 +1117,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
 - Document links: Spring `import resource`, a `ProcessDefinitionResource`'s `resource`,
   `classpath:` values, and Spring file names in project.properties.
 - Done when each has a test on the fixture.
+- Outcome: `server/src/features/documentFeatures.ts`. Links resolve through the same
+  `SpringResources` the contexts are built with; `classpath*:` patterns aren't linked (they name
+  several files). The client now sends `.properties` documents too, for their links.
 
 **12.4 Quick fixes and rename** (1.5–2 days). Needs: 11.1.
 - Quick fixes for the common problems: an unknown type, attribute, node or bean → the closest
@@ -1099,6 +1128,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
 - Rename in a file: ImpEx macros, process node ids. Spring bean names across files only with a
   preview, if the audit shows it's worth it.
 - Done when each fix and rename has a test.
+- Outcome: `server/src/features/quickFixes.ts` (closest names by edit distance, with a swap of
+  two letters counting as one edit: `$lnag` → `$lang`) and `rename.ts`. Candidates come from the
+  project and the document; a problem's message names the type it looked in.
 
 **12.5 Problems of the whole project** (0.5–1 days). Needs: 11.1.
 - ImpEx, query and process files show problems only while open. A setting
@@ -1106,6 +1138,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   the background so the Problems view lists them, and kept up to date as files change.
 - Done when the Problems view lists the problems of every custom ImpEx and process file on the
   fixture and a real project, and checking stays off the startup path.
+- Outcome: `server/src/projectChecks.ts` finds the files; the server checks them 40 ms at a
+  time after the ImpEx warm-up, again when files or settings change, and from disk when an open
+  one closes. Query files are now watched too.
 
 **12.6 Ant targets as VS Code tasks** (0.5–1 days).
 - A task provider for the common ant targets (`all`, `build`, `clean`, `updatesystem`, a custom
@@ -1113,6 +1148,9 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   with a problem matcher for javac errors. `initialize` only with a confirmation.
 - Done when the targets show under **Tasks: Run Task**, and a compile error lands in the
   Problems view.
+- Outcome: `client/src/antTasks.ts`, `$hybris-javac` problem matcher; `initialize` runs through
+  a terminal of its own that asks first. Tested with the fixture's fake ant, which prints a
+  javac error on request.
 
 ### Phase 13: Looks and getting started
 

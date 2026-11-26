@@ -27,6 +27,7 @@ import {
   type JavaClassInfo,
   type ProjectModel,
   type SpringFile,
+  type SpringResources,
 } from '@vscode-hybris/core';
 import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
@@ -67,6 +68,8 @@ export class ProjectState {
   types!: TypeIndex;
   beans!: BeanIndex;
   spring!: SpringIndex;
+  /** How the Spring contexts find files: for links to the files a location names. */
+  springResources!: SpringResources;
   java!: JavaFiles;
   impex!: ImpexIndex;
   processes!: ProcessIndex;
@@ -311,6 +314,7 @@ export class ProjectState {
   private rebuildSpring(): void {
     const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
     const resources = springResources(this.model, readImports);
+    this.springResources = resources;
     const contexts = springContextsOf(this.model, readImports, resources);
     this.scanner.reset();
     this.spring = new SpringIndex(contexts, this.springFiles, dependencyChecker(this.model), {

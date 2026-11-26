@@ -36,6 +36,11 @@ export class CheckSettings {
     this.values = values;
   }
 
+  /** A setting's value as sent, by its full key. */
+  value(key: string): string | undefined {
+    return this.values.get(key);
+  }
+
   /** The problems of one kind of file as the settings want them. */
   apply(kind: CheckKind, diagnostics: Diagnostic[]): Diagnostic[] {
     const result: Diagnostic[] = [];

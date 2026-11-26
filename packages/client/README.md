@@ -35,6 +35,18 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 - **Read-only SAP code**: `bin/platform`, `bin/modules` and generated `gensrc` folders can't
   be edited by accident. **File: Set Active Editor Writeable in Session** unlocks a file.
 - Diff and PR views: navigation works there too.
+- **Outlines** (and so breadcrumbs, sticky scroll and Go to Symbol in Editor) name what matters:
+  types and attributes in items.xml, beans in beans.xml and Spring XML, nodes and their
+  transitions in business processes, contexts in Backoffice config, extensions in
+  localextensions.xml and extensioninfo.xml, macros, blocks with their columns and user rights
+  in ImpEx.
+- **Highlights** of a name's other places in the file (ImpEx macros, process nodes and action
+  beans, Spring bean names), **links** on the files Spring XML names (`import`, `classpath:`
+  values) and on the Spring files `project.properties` lists, and folding of ImpEx blocks,
+  comments and user rights.
+- **Quick fixes**: an unknown type, attribute, enum value, macro, process node or bean offers
+  the closest known names; a `$START_USERRIGHTS` without its end gets one added. **Rename**
+  (F2) renames an ImpEx macro or a process node everywhere in its file.
 
 ### Type system
 
@@ -215,6 +227,11 @@ Java server uses 1.5–3 GB of memory.
   is turned off until the workspace is trusted.
 - **SAP Commerce: Attach Debugger to Server** attaches Debugger for Java to
   `hybrisserver.sh debug`, on the port from `tomcat.debugjavaoptions`.
+- **Ant targets as tasks** (**Tasks: Run Task** › SAP Commerce): `all`, `build`, `clean`,
+  `updatesystem` and `initialize` (which asks first: it drops the database), run from the
+  platform folder after setantenv with the JDK and environment of the `hybris.tests` settings.
+  javac errors go to the Problems view. Other targets in `tasks.json`:
+  `{"type": "hybris-ant", "target": "customize", "arguments": ["-Dx=y"]}`.
 
 ## Settings
 
@@ -226,6 +243,12 @@ Java server uses 1.5–3 GB of memory.
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 
 ### Checks
+
+`hybris.checks.scope`: `openFiles` (default) checks ImpEx, query and business process files
+while they're open; `customExtensions` also checks every ImpEx, query and loaded process file of
+your own extensions in the background, so the Problems view lists them, and again as they
+change. items.xml, beans.xml, Backoffice config and the configuration files are always checked
+whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
@@ -273,8 +296,11 @@ them; set a pattern to `false` to turn it off.
 - `search.exclude` and `files.watcherExclude`: `hybris/data`, `hybris/log` and `hybris/temp`,
   which hold the media store, databases, Solr indexes, logs and build output, never sources.
   On a used system the media store alone can hold millions of files.
-- `xml.symbols.excluded`: `**/*-items.xml` and `**/*-beans.xml`, so that Red Hat XML's
-  element outline gives way to this extension's for those files.
+- `xml.symbols.excluded`: `items.xml`, `beans.xml`, `-spring.xml`, `-backoffice-config.xml`,
+  `localextensions.xml`, `extensioninfo.xml` and the XML files in `process` and `processes`
+  folders, so that Red Hat XML's element outline gives way to this extension's for those
+  files. This one is a list: your own value replaces it, so copy these patterns into it. (A
+  Spring or process file with another name gets both outlines.)
 
 A CCv2 project with a local configuration folder, for example:
 

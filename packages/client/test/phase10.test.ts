@@ -110,3 +110,62 @@ function positionOf(document: vscode.TextDocument, needle: string, inside = 1): 
     }
   });
 });
+
+(isShop ? suite : suite.skip)('Problems of the whole project on fixtures/shop', () => {
+  suiteSetup(() => vscode.extensions.getExtension('local.vscode-hybris')!.activate());
+
+  test('lists the problems of closed ImpEx files when the scope asks for it, and clears them when it no longer does', async function () {
+    this.timeout(60_000);
+    const { writeFileSync, rmSync } = await import('node:fs');
+    const file = custom('shopcore/resources/shopcore/import/zz-scope-test.impex');
+    const uri = vscode.Uri.file(file);
+    const ours = () => vscode.languages.getDiagnostics(uri).filter((d) => d.source === 'SAP Commerce');
+    const wait = async (ready: () => boolean) => {
+      for (let waited = 0; waited < 20_000 && !ready(); waited += 200) await new Promise((r) => setTimeout(r, 200));
+    };
+    const key = 'hybris.checks.scope';
+    writeFileSync(file, 'INSERT Warranti;code\n;a\n');
+    try {
+      await vscode.workspace.getConfiguration().update(key, 'customExtensions', vscode.ConfigurationTarget.Global);
+      await wait(() => ours().length > 0);
+      assert.deepEqual(ours().map((d) => d.code), ['unknown-type']);
+      await vscode.workspace.getConfiguration().update(key, undefined, vscode.ConfigurationTarget.Global);
+      await wait(() => ours().length === 0);
+      assert.deepEqual(ours(), []);
+    } finally {
+      await vscode.workspace.getConfiguration().update(key, undefined, vscode.ConfigurationTarget.Global);
+      rmSync(file, { force: true });
+    }
+  });
+});
+
+(isShop ? suite : suite.skip)('Ant tasks on fixtures/shop', () => {
+  suiteSetup(() => vscode.extensions.getExtension('local.vscode-hybris')!.activate());
+
+  test('lists the targets, runs one, and its javac errors land in the Problems view', async function () {
+    this.timeout(60_000);
+    const names = (await vscode.tasks.fetchTasks({ type: 'hybris-ant' })).map((t) => t.name).sort();
+    assert.deepEqual(names, ['ant all', 'ant build', 'ant clean', 'ant initialize', 'ant updatesystem']);
+    const key = 'hybris.tests.environment';
+    await vscode.workspace.getConfiguration().update(key, { HYBRIS_FAKE_JAVAC: '1' }, vscode.ConfigurationTarget.Global);
+    try {
+      // The environment is read when the tasks are made.
+      const build = (await vscode.tasks.fetchTasks({ type: 'hybris-ant' })).find((t) => t.name === 'ant build')!;
+      const ended = new Promise<number | undefined>((resolve) => {
+        const listener = vscode.tasks.onDidEndTaskProcess((e) => {
+          if (e.execution.task.name !== 'ant build') return;
+          listener.dispose();
+          resolve(e.exitCode);
+        });
+      });
+      await vscode.tasks.executeTask(build);
+      assert.equal(await ended, 0);
+      const uri = vscode.Uri.file(custom('shopcore/src/com/example/shop/core/warranty/WarrantyService.java'));
+      const javac = () => vscode.languages.getDiagnostics(uri).filter((d) => d.source === 'javac');
+      for (let waited = 0; waited < 10_000 && !javac().length; waited += 200) await new Promise((r) => setTimeout(r, 200));
+      assert.deepEqual(javac().map((d) => `${d.range.start.line}: ${d.message}`), ['2: cannot find symbol']);
+    } finally {
+      await vscode.workspace.getConfiguration().update(key, undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+});

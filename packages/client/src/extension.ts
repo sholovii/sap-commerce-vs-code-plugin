@@ -20,6 +20,7 @@ import {
   type TestListEntry,
   type TypeListEntry,
 } from '@vscode-hybris/server/protocol';
+import { ANT_TASK_TYPE, AntTaskProvider } from './antTasks';
 import { ExtensionsTree } from './extensionsTree';
 import { attachDebugger } from './attachDebugger';
 import { findType } from './findType';
@@ -92,6 +93,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       return done;
     }),
     vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
+    vscode.tasks.registerTaskProvider(ANT_TASK_TYPE, new AntTaskProvider(layouts)),
     vscode.commands.registerCommand('hybris.checks.set', setCheck),
     vscode.commands.registerCommand('hybris.checks.configure', configureCheck),
     vscode.commands.registerCommand('hybris.checks.open', () => vscode.commands.executeCommand('workbench.action.openSettings', 'hybris.checks')),
@@ -168,13 +170,21 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
     // No scheme filter, so features also work in diff and PR views.
-    documentSelector: [{ language: 'xml' }, { language: 'java' }, { language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }],
+    documentSelector: [
+      { language: 'xml' },
+      { language: 'java' },
+      { language: 'impex' },
+      { language: 'flexiblesearch' },
+      { language: 'polyglotquery' },
+      // For the links on the Spring files project.properties names.
+      { language: 'properties' },
+    ],
     initializationOptions,
     synchronize: {
       // Changes of the check settings go to the server, which publishes the problems again.
       configurationSection: ['hybris.checks', 'hybris.impex.format'],
       fileEvents: [
-        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex}'),
+        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq}'),
         // Generated classes, and classes component scans find.
         vscode.workspace.createFileSystemWatcher('**/*.java'),
       ],

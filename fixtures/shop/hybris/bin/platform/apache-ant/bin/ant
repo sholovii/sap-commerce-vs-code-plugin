@@ -5,6 +5,10 @@
 echo "fake ant $*"
 echo "JAVA_HOME=${JAVA_HOME:-unset}"
 hybris="$(cd "$(dirname "$0")/../../../.." && pwd)"
+# HYBRIS_FAKE_JAVAC=1: a compile error as ant's javac task prints it, for the problem matcher.
+if [ -n "$HYBRIS_FAKE_JAVAC" ]; then
+  echo "    [javac] $hybris/bin/custom/shop/shopcore/src/com/example/shop/core/warranty/WarrantyService.java:3: error: cannot find symbol"
+fi
 mkdir -p "$hybris/log/junit"
 failure=""
 if [ "$HYBRIS_FAKE_RESULT" = "fail" ]; then

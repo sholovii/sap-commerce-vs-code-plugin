@@ -1,6 +1,9 @@
-// Outlines of items.xml and beans.xml with the names that matter: type codes, qualifiers,
-// relation ends, enum values, bean classes and properties, instead of element names.
-import { attribute, childElements, findAttribute, LineIndex, parseXml, type XmlElement } from '@vscode-hybris/core';
+// Outlines with the names that matter instead of element names: items.xml (type codes,
+// qualifiers, relation ends, enum values), beans.xml (bean classes, properties), business
+// processes (nodes and their transitions), Spring XML (beans, aliases, imports, scans),
+// Backoffice config (contexts), localextensions.xml and extensioninfo.xml, and ImpEx (macros,
+// blocks and their columns, user rights).
+import { attribute, childElements, findAttribute, LineIndex, parseXml, type ImpexDocument, type Span, type XmlElement } from '@vscode-hybris/core';
 import { SymbolKind, type DocumentSymbol } from 'vscode-languageserver';
 
 const ITEMS_SECTIONS: Record<string, string> = {
@@ -17,6 +20,11 @@ class OutlineBuilder {
 
   constructor(text: string) {
     this.lines = new LineIndex(text);
+  }
+
+  /** A symbol over offsets. */
+  span(span: Span, name: string, kind: SymbolKind, detail?: string, selection: Span = span, children: DocumentSymbol[] = []): DocumentSymbol {
+    return { name: name || '(unnamed)', kind, range: this.lines.range(span), selectionRange: this.lines.range(selection), ...(detail ? { detail } : {}), ...(children.length ? { children } : {}) };
   }
 
   /** A symbol for `element`, selecting the value of `nameAttribute` when there is one. */
@@ -128,4 +136,145 @@ export function beansOutline(text: string): DocumentSymbol[] {
     }
     return [];
   });
+}
+
+const local = (element: XmlElement) => element.name.slice(element.name.indexOf(':') + 1);
+const shortClass = (className: string | undefined) => className?.trim().split('.').at(-1);
+
+const PROCESS_NODES: Record<string, SymbolKind> = {
+  action: SymbolKind.Function,
+  scriptAction: SymbolKind.Function,
+  wait: SymbolKind.Event,
+  notify: SymbolKind.Event,
+  split: SymbolKind.Struct,
+  join: SymbolKind.Struct,
+  end: SymbolKind.EnumMember,
+};
+
+export function processOutline(text: string): DocumentSymbol[] {
+  const root = parseXml(text).root;
+  if (!root || local(root) !== 'process') return [];
+  const b = new OutlineBuilder(text);
+  const leadsTo = (element: XmlElement): DocumentSymbol[] => {
+    const next: DocumentSymbol[] = [];
+    const then = findAttribute(element, 'then');
+    if (then) next.push(b.span(then.valueRange, `then → ${then.value}`, SymbolKind.Key));
+    for (const child of element.children) {
+      const name = local(child);
+      if (name === 'transition') next.push(b.symbol(child, `${attribute(child, 'name') ?? '?'} → ${attribute(child, 'to') ?? '?'}`, SymbolKind.Key));
+      else if (name === 'targetNode') next.push(b.symbol(child, `→ ${attribute(child, 'name') ?? '?'}`, SymbolKind.Key));
+      else if (name === 'timeout') next.push(b.symbol(child, `timeout ${attribute(child, 'delay') ?? ''} → ${attribute(child, 'then') ?? '?'}`, SymbolKind.Key));
+      else if (name === 'case') {
+        for (const choice of child.children) if (local(choice) === 'choice') next.push(b.symbol(choice, `${attribute(choice, 'id') ?? '?'} → ${attribute(choice, 'then') ?? '?'}`, SymbolKind.Key));
+      }
+    }
+    return next;
+  };
+  const children = root.children.flatMap((element) => {
+    const name = local(element);
+    if (name === 'contextParameter') return [b.symbol(element, attribute(element, 'name') ?? '', SymbolKind.Field, shortClass(attribute(element, 'type')), 'name')];
+    const kind = PROCESS_NODES[name];
+    if (!kind) return [];
+    const detail = name === 'action' ? attribute(element, 'bean') : name === 'end' ? attribute(element, 'state') : name;
+    return [b.symbol(element, attribute(element, 'id') ?? '', kind, detail, 'id', leadsTo(element))];
+  });
+  return [b.symbol(root, attribute(root, 'name') ?? 'process', SymbolKind.Namespace, shortClass(attribute(root, 'processClass')), 'name', children)];
+}
+
+/** Whether XML text is a Spring file: its root is <beans> in Spring's namespace. */
+export function isSpringXml(text: string): boolean {
+  const head = text.slice(0, 8000).replace(/<!--[\s\S]*?-->/g, (c) => ' '.repeat(c.length));
+  const root = /<(?![?!])([\w.-]+:)?([\w.-]+)\b[^>]*>/.exec(head);
+  return Boolean(root && root[2] === 'beans' && root[0].includes('springframework'));
+}
+
+export function springOutline(text: string): DocumentSymbol[] {
+  const root = parseXml(text).root;
+  if (!root || local(root) !== 'beans') return [];
+  const b = new OutlineBuilder(text);
+  const entries = (parent: XmlElement): DocumentSymbol[] =>
+    parent.children.flatMap((element) => {
+      const name = local(element);
+      if (name === 'beans') return [b.symbol(element, `profile ${attribute(element, 'profile') ?? ''}`.trim(), SymbolKind.Namespace, undefined, 'profile', entries(element))];
+      if (name === 'import') return [b.symbol(element, attribute(element, 'resource') ?? '', SymbolKind.Module, 'import', 'resource')];
+      if (name === 'alias') return [b.symbol(element, attribute(element, 'alias') ?? '', SymbolKind.Variable, `→ ${attribute(element, 'name') ?? '?'}`, 'alias')];
+      if (name === 'component-scan') return [b.symbol(element, attribute(element, 'base-package') ?? '', SymbolKind.Package, 'component scan', 'base-package')];
+      const id = attribute(element, 'id') ?? attribute(element, 'name')?.split(/[\s,;]+/)[0];
+      const className = attribute(element, 'class');
+      if (name === 'bean') {
+        return [b.symbol(element, id ?? `(${shortClass(className) ?? attribute(element, 'parent') ?? 'bean'})`, SymbolKind.Object, className?.trim() ?? (attribute(element, 'parent') ? `parent ${attribute(element, 'parent')}` : undefined), id ? (attribute(element, 'id') ? 'id' : 'name') : 'class')];
+      }
+      // util:list, util:map, security:authentication-manager and the like, when named.
+      if (id) return [b.symbol(element, id, name === 'list' || name === 'set' ? SymbolKind.Array : name === 'map' ? SymbolKind.Object : SymbolKind.Variable, element.name, attribute(element, 'id') ? 'id' : 'name')];
+      return [];
+    });
+  return entries(root);
+}
+
+export function backofficeOutline(text: string): DocumentSymbol[] {
+  const root = parseXml(text).root;
+  if (!root) return [];
+  const b = new OutlineBuilder(text);
+  const contexts = (parent: XmlElement): DocumentSymbol[] =>
+    parent.children.flatMap((element) => {
+      if (local(element) !== 'context') return [];
+      const type = attribute(element, 'type');
+      const component = attribute(element, 'component');
+      const detail = [type, attribute(element, 'merge-by') && `merge-by ${attribute(element, 'merge-by')}`, attribute(element, 'parent') && `parent ${attribute(element, 'parent')}`, attribute(element, 'principal')]
+        .filter(Boolean)
+        .join(' · ');
+      return [b.symbol(element, component ?? type ?? 'context', SymbolKind.Object, detail, component ? 'component' : 'type', contexts(element))];
+    });
+  return contexts(root);
+}
+
+export function extensionConfigOutline(text: string): DocumentSymbol[] {
+  const root = parseXml(text).root;
+  if (!root) return [];
+  const b = new OutlineBuilder(text);
+  if (local(root) === 'hybrisconfig') {
+    return root.children.flatMap((section) =>
+      local(section) !== 'extensions'
+        ? []
+        : section.children.flatMap((element) => {
+            if (local(element) === 'path') return [b.symbol(element, attribute(element, 'dir') ?? '', SymbolKind.Package, attribute(element, 'autoload') === 'false' ? 'path' : 'path, autoload', 'dir')];
+            if (local(element) === 'extension') {
+              const name = attribute(element, 'name');
+              return [b.symbol(element, name ?? attribute(element, 'dir') ?? '', SymbolKind.Module, name ? undefined : 'dir', name ? 'name' : 'dir')];
+            }
+            return [];
+          }),
+    );
+  }
+  const extension = root.children.find((c) => local(c) === 'extension');
+  if (!extension) return [];
+  const children = extension.children.flatMap((element) => {
+    const name = local(element);
+    if (name === 'requires-extension') return [b.symbol(element, attribute(element, 'name') ?? '', SymbolKind.Module, 'requires', 'name')];
+    if (name === 'coremodule') return [b.symbol(element, 'core module', SymbolKind.Package, shortClass(attribute(element, 'manager')))];
+    if (name === 'webmodule') return [b.symbol(element, 'web module', SymbolKind.Package, attribute(element, 'webroot'))];
+    return [];
+  });
+  return [b.symbol(extension, attribute(extension, 'name') ?? '', SymbolKind.Module, 'extension', 'name', children)];
+}
+
+export function impexOutline(doc: ImpexDocument): DocumentSymbol[] {
+  const b = new OutlineBuilder(doc.text);
+  const symbols: { at: number; symbol: DocumentSymbol }[] = [];
+  for (const macro of doc.macros) symbols.push({ at: macro.span.start, symbol: b.span(macro.span, `$${macro.name}`, SymbolKind.Constant, macro.value.trim().slice(0, 60), macro.nameSpan) });
+  for (const block of doc.blocks) {
+    const end = block.rows.at(-1)?.span.end ?? block.header.span.end;
+    const columns = block.header.columns.flatMap((c) => {
+      if (!c.attribute || !c.text.trim()) return [];
+      const modifiers = c.attribute.modifiers.length ? doc.text.slice(c.attribute.span.end, c.attribute.fullSpan.end).trim() : '';
+      return [b.span(c.span, doc.text.slice(c.attribute.span.start, c.attribute.span.end), SymbolKind.Field, modifiers || undefined, c.attribute.span)];
+    });
+    const rows = block.rows.length;
+    symbols.push({
+      at: block.header.span.start,
+      symbol: b.span({ start: block.header.span.start, end }, `${block.header.mode} ${block.header.typeCode}`, SymbolKind.Class, `${rows} ${rows === 1 ? 'row' : 'rows'}`, block.header.typeSpan, columns),
+    });
+  }
+  for (const rights of doc.userRights) symbols.push({ at: rights.start, symbol: b.span(rights, 'user rights', SymbolKind.Namespace) });
+  return symbols.sort((x, y) => x.at - y.at).map((s) => s.symbol);
 }

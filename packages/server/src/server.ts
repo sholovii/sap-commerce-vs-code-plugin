@@ -10,11 +10,13 @@ import {
   impexTargetAt,
   isProcessDefinition,
   itemsXmlPath,
+  isInside,
   normalizeDrive,
   parseBackofficeConfig,
   parseFlexibleSearch,
   parseImpex,
   parseProcessXml,
+  readText,
   parseSpringXml,
   rowToFlexibleSearch,
   type BackofficeFile,
@@ -26,6 +28,10 @@ import {
 import {
   CodeActionKind,
   createConnection,
+  DocumentHighlightRequest,
+  DocumentLinkRequest,
+  FoldingRangeRequest,
+  RenameRequest,
   DocumentFormattingRequest,
   DocumentSymbolRequest,
   DocumentRangeFormattingRequest,
@@ -38,8 +44,12 @@ import {
   type TextDocumentPositionParams,
 } from 'vscode-languageserver/node';
 import { TextDocument } from 'vscode-languageserver-textdocument';
+import type { Diagnostic } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 import { backofficeCompletions, backofficeDefinition, backofficeDiagnosticsByFile, backofficeHover } from './features/backoffice';
+import { impexFolding, impexHighlights, processHighlights, propertiesLinks, springHighlights, springLinks } from './features/documentFeatures';
+import { quickFixes } from './features/quickFixes';
+import { prepareRename, rename, type RenameSubject } from './features/rename';
 import { beansCodeLenses, beansDefinition, beansHover, beansReferences, beansTargetAt } from './features/beansXml';
 import {
   configFileKind,
@@ -60,7 +70,7 @@ import {
   impexUsagesOfType,
 } from './features/impex';
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
-import { beansOutline, itemsOutline } from './features/outline';
+import { backofficeOutline, beansOutline, extensionConfigOutline, impexOutline, isSpringXml, itemsOutline, processOutline, springOutline } from './features/outline';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
 import { javaBeanAt, javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
 import {
@@ -103,6 +113,7 @@ import {
   type TypeListEntry,
 } from './protocol';
 import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
+import { projectCheckFiles } from './projectChecks';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
 import { isExtensionConfigFile, Workspace, type JavaChange, type LoadStats, type ProjectState } from './workspace';
 
@@ -144,13 +155,16 @@ connection.onInitialized(() => {
   const selector = { documentSelector: [{ language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }] };
   void connection.client.register(DocumentFormattingRequest.type, selector);
   void connection.client.register(DocumentRangeFormattingRequest.type, selector);
-  // Outlines only where we name things better than the generic XML outline.
-  void connection.client.register(DocumentSymbolRequest.type, {
-    documentSelector: [
-      { language: 'xml', pattern: '**/*-items.xml' },
-      { language: 'xml', pattern: '**/*-beans.xml' },
-    ],
-  });
+  // Outlines of ImpEx, and of the XML files we name things better in than the generic XML outline
+  // (for other XML files the handler answers nothing).
+  void connection.client.register(DocumentSymbolRequest.type, { documentSelector: [{ language: 'xml' }, { language: 'impex' }] });
+  // Folding of ImpEx (XML and Java fold by their own extensions); highlights of names in our
+  // files; links on the files Spring XML and properties name.
+  void connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] });
+  void connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, { language: 'xml' }] });
+  void connection.client.register(DocumentLinkRequest.type, { documentSelector: [{ language: 'xml' }, { language: 'properties' }] });
+  // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
+  void connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, { language: 'xml' }], prepareProvider: true });
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
   for (const project of workspace.projects) void readCompiledInBackground(project);
@@ -164,6 +178,7 @@ connection.onInitialized(() => {
       await project.impex.warmInBackground(project.types);
       connection.console.info(`${project.layout.hybrisDir}: ${project.impex.impexFiles().length} ImpEx files indexed in ${project.impex.lastRefreshMs} ms`);
     }
+    void checkProject();
   }, 3000);
 });
 
@@ -375,25 +390,89 @@ connection.onRequest(COMPILED_BEAN_CLASS_METHOD, async ({ textDocument, position
   return bean?.compiled ? (bean.declaringClass ?? bean.className ?? null) : null;
 });
 
-// On a problem of a check: turn it off, or give it another severity (the client writes the setting).
-connection.onCodeAction(({ context }) =>
-  context.diagnostics.flatMap((diagnostic) => {
+// On a problem: the closest known names, or what's missing; and for a check, turning it off or
+// giving it another severity (the client writes the setting).
+connection.onCodeAction(async ({ textDocument, context }) => {
+  const document = documents.get(textDocument.uri);
+  if (!document) return null;
+  const at = context.diagnostics.length ? await locate(textDocument.uri, { line: 0, character: 0 }) : undefined;
+  const text = document.getText();
+  return context.diagnostics.flatMap((diagnostic) => {
+    if (diagnostic.source !== 'SAP Commerce') return [];
+    const fixes = quickFixes(at?.project, textDocument.uri, text, diagnostic);
     const check = (diagnostic.data as Partial<CheckData> | undefined)?.check;
-    if (!check) return [];
+    if (!check) return fixes;
     return [
+      ...fixes,
       { title: `Turn off this check (${check})`, kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], command: { title: 'Turn off', command: 'hybris.checks.set', arguments: [check, 'off'] } },
       { title: "Change this check's severity…", kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], command: { title: 'Change severity', command: 'hybris.checks.configure', arguments: [check] } },
     ];
-  }),
-);
+  });
+});
+
+/** What a rename at a document works on: an ImpEx file or a business process. */
+async function renameSubject(uri: string): Promise<{ subject: RenameSubject; document: TextDocument } | undefined> {
+  const document = documents.get(uri);
+  if (!document) return undefined;
+  if (scriptKind(document) === 'impex') return { subject: { kind: 'impex', doc: impexDocument(uri, document.getText()) }, document };
+  const at = await locate(uri, { line: 0, character: 0 });
+  return at?.kind === 'process' ? { subject: { kind: 'process', definition: processHere(at).definition, text: at.text }, document } : undefined;
+}
+
+connection.onPrepareRename(async ({ textDocument, position }) => {
+  const found = await renameSubject(textDocument.uri);
+  return found ? prepareRename(found.subject, found.document.offsetAt(position)) : null;
+});
+
+connection.onRenameRequest(async ({ textDocument, position, newName }) => {
+  const found = await renameSubject(textDocument.uri);
+  const edits = found && rename(found.subject, found.document.offsetAt(position), newName);
+  return edits ? { changes: { [textDocument.uri]: edits } } : null;
+});
 
 connection.onDocumentSymbol(({ textDocument }) => {
   const document = documents.get(textDocument.uri);
   if (!document) return null;
   const name = URI.parse(textDocument.uri).path;
-  if (name.endsWith('-items.xml')) return itemsOutline(document.getText());
-  if (name.endsWith('-beans.xml')) return beansOutline(document.getText());
+  const text = document.getText();
+  if (scriptKind(document) === 'impex') return impexOutline(impexDocument(textDocument.uri, text));
+  if (name.endsWith('-items.xml')) return itemsOutline(text);
+  if (name.endsWith('-beans.xml')) return beansOutline(text);
+  if (name.endsWith('-backoffice-config.xml')) return backofficeOutline(text);
+  if (name.endsWith('/localextensions.xml') || name.endsWith('/extensioninfo.xml')) return extensionConfigOutline(text);
+  if (isProcessDefinition(text)) return processOutline(text);
+  if (isSpringXml(text)) return springOutline(text);
   return null;
+});
+
+connection.onFoldingRanges(({ textDocument }) => {
+  const document = documents.get(textDocument.uri);
+  return document && scriptKind(document) === 'impex' ? impexFolding(impexDocument(textDocument.uri, document.getText())) : null;
+});
+
+connection.onDocumentHighlight(async ({ textDocument, position }) => {
+  const document = documents.get(textDocument.uri);
+  if (!document) return null;
+  if (scriptKind(document) === 'impex') return impexHighlights(impexDocument(textDocument.uri, document.getText()), document.offsetAt(position));
+  const at = await locate(textDocument.uri, position);
+  if (at?.kind === 'process') return processHighlights(processHere(at).definition, at.text, at.offset);
+  if (at?.kind === 'spring') {
+    const target = springTargetAt(at.text, at.offset, at.project.java);
+    if (target?.kind === 'reference' || target?.kind === 'definition') return springHighlights(at.text, at.file, target.name);
+  }
+  return null;
+});
+
+connection.onDocumentLinks(async ({ textDocument }) => {
+  const document = documents.get(textDocument.uri);
+  const file = document && fileOf(textDocument.uri);
+  const project = file ? workspace?.projectFor(file) : undefined;
+  if (!document || !file || !project) return null;
+  const name = path.basename(file);
+  if (name === 'project.properties' || name === 'local.properties') return propertiesLinks(project.springResources, project.model.extensions, document.getText());
+  if (!project.isSpringFile(file)) return null;
+  const extension = project.model.extensions.find((e) => isInside(e.dir, file));
+  return springLinks(project.springResources, extension, file, document.getText());
 });
 
 connection.onCodeLens(async ({ textDocument }) => {
@@ -448,6 +527,7 @@ connection.onRequest(SERVER_INFO_METHOD, async (): Promise<ServerInfo> => {
 // the problems again (the formatter reads its options when asked).
 connection.onDidChangeConfiguration(async ({ settings }) => {
   checks.update(settings);
+  scheduleProjectChecks(0);
   impexFormat = impexFormatOptions((settings as { hybris?: { impex?: { format?: unknown } } } | undefined)?.hybris?.impex?.format);
   await ready;
   publishDiagnostics();
@@ -472,7 +552,10 @@ documents.onDidClose(({ document }) => {
     impexDocuments.delete(document.uri);
     fxsDocuments.delete(document.uri);
     javaQueries.forget(document.uri);
-    void connection.sendDiagnostics({ uri: document.uri, diagnostics: [] });
+    // Checked project-wide: its problems as saved on disk; else none once closed.
+    const file = fileOf(document.uri);
+    const project = file && projectChecked.has(document.uri) ? workspace?.projectFor(file) : undefined;
+    void connection.sendDiagnostics({ uri: document.uri, diagnostics: (project && file && checkFile(project, file)) || [] });
   }
 });
 
@@ -507,6 +590,8 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
   }
   // Types or properties may have changed under the open ImpEx and query files.
   if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();
+  // Saved, added or removed ImpEx, query and process files, or what they depend on, project-wide.
+  if (checksProjectWide()) scheduleProjectChecks(changes.some((c) => /-(items|beans)\.xml$|\.properties$/.test(c.uri)) ? 2000 : 500);
 });
 
 function scheduleUpdate(uri: string, delayMs: number): void {
@@ -763,6 +848,70 @@ async function readCompiledInBackground(project: ProjectState): Promise<void> {
   if (!count) return;
   connection.console.info(`${project.layout.hybrisDir}: ${count} jars and class folders without sources read in ${Date.now() - started} ms; Spring index rebuilt`);
   validateOpenScripts();
+}
+
+// --- Problems of the whole project (hybris.checks.scope) ------------------------------
+
+/** Files whose problems the project-wide checks published (closed files). */
+const projectChecked = new Set<string>();
+let projectCheckRun = 0;
+let pendingProjectChecks: ReturnType<typeof setTimeout> | undefined;
+
+function checksProjectWide(): boolean {
+  return checks.value('hybris.checks.scope') === 'customExtensions';
+}
+
+function scheduleProjectChecks(delayMs: number): void {
+  clearTimeout(pendingProjectChecks);
+  pendingProjectChecks = setTimeout(() => void checkProject(), delayMs);
+}
+
+/** The problems of one ImpEx, query or process file, read from disk (or the editor). */
+function checkFile(project: ProjectState, file: string): Diagnostic[] | undefined {
+  let text: string;
+  try {
+    text = openText(file) ?? readText(file);
+  } catch {
+    return undefined;
+  }
+  const lower = file.toLowerCase();
+  if (lower.endsWith('.impex')) return checks.apply('impex', impexDiagnostics(project, parseImpex(text)));
+  if (lower.endsWith('.pgq')) return checks.apply('flexibleSearch', fxsDiagnostics(project, parseFlexibleSearch(text), 'polyglot'));
+  if (lower.endsWith('.fxs') || lower.endsWith('.flexsearch')) return checks.apply('flexibleSearch', fxsDiagnostics(project, parseFlexibleSearch(text), 'flexibleSearch'));
+  const definition = lower.endsWith('.xml') && isProcessDefinition(text) ? parseProcessXml(text) : undefined;
+  return definition ? checks.apply('businessProcess', processDiagnostics({ project, uri: toUri(file), file, text, definition })) : undefined;
+}
+
+/**
+ * Checks the ImpEx, query and process files of the project's own extensions in the background,
+ * a slice at a time, and publishes their problems (open files are checked as they're edited).
+ * With the scope back to open files, clears what it published.
+ */
+async function checkProject(): Promise<void> {
+  const run = ++projectCheckRun;
+  const seen = new Set<string>();
+  if (checksProjectWide()) {
+    let slice = performance.now();
+    for (const project of workspace?.projects ?? []) {
+      for (const file of projectCheckFiles(project)) {
+        if (run !== projectCheckRun) return;
+        const uri = toUri(file);
+        seen.add(uri);
+        if (documents.get(uri)) continue;
+        void connection.sendDiagnostics({ uri, diagnostics: checkFile(project, file) ?? [] });
+        projectChecked.add(uri);
+        if (performance.now() - slice >= 40) {
+          await new Promise((resolve) => setImmediate(resolve));
+          slice = performance.now();
+        }
+      }
+    }
+  }
+  for (const uri of projectChecked) {
+    if (seen.has(uri)) continue;
+    projectChecked.delete(uri);
+    if (!documents.get(uri)) void connection.sendDiagnostics({ uri, diagnostics: [] });
+  }
 }
 
 function logProject(project: ProjectState, stats: LoadStats): void {

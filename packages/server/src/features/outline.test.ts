@@ -2,7 +2,8 @@ import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { DocumentSymbol } from 'vscode-languageserver';
-import { beansOutline, itemsOutline } from './outline';
+import { parseImpex } from '@vscode-hybris/core';
+import { backofficeOutline, beansOutline, extensionConfigOutline, impexOutline, isSpringXml, itemsOutline, processOutline, springOutline } from './outline';
 
 const custom = path.resolve(import.meta.dirname, '../../../../fixtures/shop/hybris/bin/custom/shop');
 /** name (detail) and children, indented. */
@@ -58,5 +59,52 @@ describe('outlines', () => {
       'WarrantyBadge (com.example.shop.facades.data)',
       '  GOLD',
     ]));
+  });
+
+  const read = (p: string) => readFileSync(path.join(custom, p), 'utf8');
+
+  it('names the nodes of a business process and where they lead', () => {
+    expect(tree(processOutline(read('shopcore/resources/shopcore/processes/warranty-process.xml')))).toEqual([
+      'warranty-process (WarrantyModel)',
+      '  checkWarranty (checkWarrantyAction)',
+      '    OK → waitForExpiry',
+      '    NOK → error',
+      '  waitForExpiry (wait)',
+      '    then → sendReminder',
+      '  sendReminder (sendWarrantyReminderAction)',
+      '    OK → success',
+      '  error (ERROR)',
+      '  success (SUCCEEDED)',
+    ]);
+  });
+
+  it('names the beans, aliases, imports and scans of a Spring file', () => {
+    const text = read('shopcore/resources/shopcore-spring.xml');
+    expect(isSpringXml(text)).toBe(true);
+    expect(isSpringXml(read('shopcore/resources/shopcore-items.xml'))).toBe(false);
+    expect(tree(springOutline(text))).toEqual([
+      'warrantyService (→ defaultWarrantyService)',
+      'defaultWarrantyService (com.example.shop.core.warranty.impl.DefaultWarrantyService)',
+      'commercePriceService (→ shopCommercePriceService)',
+      'shopCommercePriceService (com.example.shop.core.price.impl.ShopCommercePriceService)',
+      'com.example.shop.core.process (component scan)',
+      '(WarrantyConfig) (com.example.shop.core.config.WarrantyConfig)',
+      'warrantyProcessDefinitionResource (de.hybris.platform.processengine.definition.ProcessDefinitionResource)',
+    ]);
+  });
+
+  it('names the contexts of a Backoffice config, and the extensions of the configuration files', () => {
+    expect(tree(backofficeOutline(read('shopcore/resources/shopcore-backoffice-config.xml'))).slice(0, 2)).toEqual([
+      'explorer-tree (merge-by module · parent auto)',
+      'listview (Warranty · merge-by type · parent GenericItem)',
+    ]);
+    expect(tree(extensionConfigOutline(read('shopcore/extensioninfo.xml')))[0]).toBe('shopcore (extension)');
+    const local = readFileSync(path.resolve(custom, '../../../config/localextensions.xml'), 'utf8');
+    expect(tree(extensionConfigOutline(local))).toEqual(expect.arrayContaining(['shopcore', '${HYBRIS_BIN_DIR}/custom/shop/shopocc (dir)']));
+  });
+
+  it('lists the macros, blocks with their columns, and user rights of an ImpEx file in order', () => {
+    const text = '$lang=en\nINSERT_UPDATE Warranty;code[unique=true];name[lang=$lang]\n;a;A\n;b;B\n$START_USERRIGHTS\nType;UID\nUserGroup;g\n$END_USERRIGHTS\n';
+    expect(tree(impexOutline(parseImpex(text)))).toEqual(['$lang (en)', 'INSERT_UPDATE Warranty (2 rows)', '  code ([unique=true])', '  name ([lang=$lang])', 'user rights']);
   });
 });
