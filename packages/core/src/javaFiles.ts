@@ -6,7 +6,18 @@ import { isInside } from './paths';
 import type { ProjectModel } from './discovery';
 
 /** Source folders of an extension, in the order they're searched. */
-const SOURCE_DIRS = ['src', 'testsrc', 'gensrc', path.join('web', 'src'), path.join('web', 'testsrc'), path.join('web', 'gensrc')];
+// Also an addon's web code and SAP's commonweb code, which ant compiles into the storefronts.
+const SOURCE_DIRS = [
+  'src',
+  'testsrc',
+  'gensrc',
+  path.join('web', 'src'),
+  path.join('web', 'testsrc'),
+  path.join('web', 'gensrc'),
+  path.join('acceleratoraddon', 'web', 'src'),
+  path.join('acceleratoraddon', 'web', 'testsrc'),
+  path.join('commonweb', 'src'),
+];
 
 export interface SourceRoot {
   dir: string;

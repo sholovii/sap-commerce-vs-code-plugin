@@ -1,0 +1,160 @@
+// Runs only in the smoke-java profile: Red Hat Java on a real project, with the classpath
+// settings this extension generates. Two runs on the same .code-workspace:
+// 1. HYBRIS_SMOKE_JAVA_SETUP=1 runs Set Up Java Navigation, which writes the settings into it.
+// 2. A fresh Java server reads them. HYBRIS_SMOKE_JAVA_PROBES is JSON:
+//    [{ "file": "/abs/Some.java", "symbols": ["FlexibleSearchService", "ProductModel"] }];
+//    HYBRIS_SMOKE_JAVA_XML and HYBRIS_SMOKE_JAVA_UNIT_TEST are described below.
+// Between them, delete .vscode-test/user-data/User/workspaceStorage/*/redhat.java so that the
+// second run imports from scratch.
+import assert from 'node:assert/strict';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { readdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
+import * as vscode from 'vscode';
+
+const probes = process.env.HYBRIS_SMOKE_JAVA_PROBES ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_PROBES) as { file: string; symbols: string[] }[]) : undefined;
+/** HYBRIS_SMOKE_JAVA_XML: a Spring XML file and an SAP class in it that only a jar has. */
+const xmlProbe = process.env.HYBRIS_SMOKE_JAVA_XML ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_XML) as { file: string; className: string }) : undefined;
+/** HYBRIS_SMOKE_JAVA_UNIT_TEST: a unit test class of a custom extension, to run on Red Hat Java's classpath. */
+const unitTest = process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST) as { file: string; className: string }) : undefined;
+
+interface TestConfig {
+  name?: string;
+  workingDirectory?: string;
+  classPaths?: string[];
+  vmArgs?: string[];
+}
+
+/** The JDK that Test Runner for Java launches with: the default runtime, else Red Hat Java's own. */
+function launchJava(): string {
+  const runtimes = vscode.workspace.getConfiguration('java').get<{ path: string; default?: boolean }[]>('configuration.runtimes') ?? [];
+  const home = runtimes.find((r) => r.default)?.path;
+  if (home) return path.join(home, 'bin', 'java');
+  const jre = path.join(vscode.extensions.getExtension('redhat.java')!.extensionPath, 'jre');
+  return path.join(jre, readdirSync(jre)[0]!, 'bin', 'java');
+}
+
+/** Resident memory of Red Hat Java's language server, in MB. */
+function serverMemoryMb(): number | undefined {
+  try {
+    const lines = execFileSync('ps', ['-axo', 'rss=,command='], { encoding: 'utf8' }).split('\n');
+    // This window's server: the one from the Red Hat Java installed into .vscode-test.
+    const extension = vscode.extensions.getExtension('redhat.java')!.extensionPath;
+    const server = lines.find((l) => l.includes('org.eclipse.equinox.launcher') && l.includes(extension));
+    return server ? Math.round(Number(server.trim().split(/\s+/)[0]) / 1024) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+// HYBRIS_SMOKE_JAVA_SETUP=1: run the setup command on the workspace and check what it wrote.
+(process.env.HYBRIS_SMOKE_JAVA_SETUP && vscode.extensions.getExtension('redhat.java') ? suite : suite.skip)('Set Up Java Navigation', () => {
+  test('writes the classpath settings into the workspace', async () => {
+    await vscode.extensions.getExtension('local.vscode-hybris')!.activate();
+    const started = Date.now();
+    const done = await vscode.commands.executeCommand<boolean>('hybris.java.setUp', { confirm: false, restart: false });
+    assert.equal(done, true);
+    const java = vscode.workspace.getConfiguration('java');
+    const libraries = java.get<{ include: string[]; sources: Record<string, string> }>('project.referencedLibraries');
+    console.log(
+      `    setup in ${Math.round((Date.now() - started) / 1000)} s: ${java.get<string[]>('project.sourcePaths')?.length} source paths, ` +
+        `${libraries?.include.length} libraries, ${Object.keys(libraries?.sources ?? {}).length} with sources; exclusions ${JSON.stringify(java.get('import.exclusions'))}; vmargs ${java.get('jdt.ls.vmargs')}`,
+    );
+    console.log(`    runtimes ${JSON.stringify(java.get('configuration.runtimes'))}; test config ${JSON.stringify(java.get('test.config')).slice(0, 200)}…`);
+    assert.ok((java.get<string[]>('project.sourcePaths')?.length ?? 0) > 0);
+    assert.ok(java.get<string[]>('import.exclusions')?.includes('**/hybris/**'));
+  });
+});
+
+(probes && vscode.extensions.getExtension('redhat.java') ? suite : suite.skip)('Java navigation through Red Hat Java', () => {
+  test('resolves SAP classes from custom code', async () => {
+    const started = Date.now();
+    const java = vscode.extensions.getExtension<{ serverReady(): Promise<boolean> }>('redhat.java')!;
+    const first = await vscode.workspace.openTextDocument(probes![0]!.file);
+    await vscode.window.showTextDocument(first);
+    const api = await java.activate();
+    await api.serverReady();
+    console.log(`    Java server ready after ${Math.round((Date.now() - started) / 1000)} s, ${serverMemoryMb() ?? '?'} MB`);
+
+    const results: string[] = [];
+    for (const probe of probes!) {
+      const document = await vscode.workspace.openTextDocument(probe.file);
+      await vscode.window.showTextDocument(document);
+      for (const symbol of probe.symbols) {
+        // The first use after the imports, not the import itself.
+        const text = document.getText();
+        const body = text.indexOf('\n', text.lastIndexOf('\nimport '));
+        const word = new RegExp(`\\b${symbol}\\b`, 'g');
+        word.lastIndex = body;
+        const index = word.exec(text)?.index ?? text.search(new RegExp(`\\b${symbol}\\b`));
+        const position = document.positionAt(index + 1);
+        let target = '';
+        const until = Date.now() + 5 * 60_000;
+        while (!target && Date.now() < until) {
+          const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', document.uri, position);
+          const location = found?.[0];
+          const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
+          if (uri) target = `${uri.scheme}:${decodeURIComponent(uri.toString()).slice(0, 160)}`;
+          else await new Promise((r) => setTimeout(r, 3000));
+        }
+        results.push(`${symbol} → ${target || 'not resolved'}`);
+        console.log(`    ${symbol} → ${target || 'not resolved'} (${Math.round((Date.now() - started) / 1000)} s)`);
+      }
+    }
+    // 2.6: our links in Red Hat Java's hover over a Model class.
+    const dao = await vscode.workspace.openTextDocument(probes![0]!.file);
+    const model = /\b[A-Z]\w*Model\b/.exec(dao.getText().slice(dao.getText().indexOf('\n', dao.getText().lastIndexOf('\nimport '))));
+    if (model) {
+      const offset = dao.getText().indexOf(model[0], dao.getText().indexOf('\n', dao.getText().lastIndexOf('\nimport ')));
+      const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', dao.uri, dao.positionAt(offset + 1));
+      const text = hovers.flatMap((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value))).join('\n');
+      results.push(`hover on ${model[0]} ${/Open in items\.xml/.test(text) ? 'has' : 'lacks'} the items.xml link`);
+      console.log(`    hover on ${model[0]}: ${/Open in items\.xml/.test(text) ? 'has "Open in items.xml"' : 'no items.xml link'} (${hovers.length} hovers)`);
+    }
+    // 2.5: an SAP class in Spring XML that only a jar has goes to the jar, through Red Hat Java.
+    if (xmlProbe) {
+      const xml = await vscode.workspace.openTextDocument(xmlProbe.file);
+      await vscode.window.showTextDocument(xml);
+      const offset = xml.getText().indexOf(xmlProbe.className);
+      const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', xml.uri, xml.positionAt(offset + 5));
+      const location = found?.[0];
+      const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
+      results.push(`Spring class ${uri ? `→ ${uri.scheme}` : 'not resolved'}`);
+      console.log(`    Spring class ${xmlProbe.className} → ${uri ? decodeURIComponent(uri.toString()).slice(0, 140) : 'not resolved'}`);
+    }
+    console.log(`    memory after resolving: ${serverMemoryMb() ?? '?'} MB`);
+    assert.ok(results.every((r) => !r.endsWith('not resolved') && !r.includes('lacks')), results.join('\n'));
+  });
+
+  // What Test Runner for Java does with our configuration: Red Hat Java's test classpath with
+  // the configuration's folders in front, in its working directory, on the project's JDK.
+  test('runs a unit test with the Test Runner for Java configuration', async function () {
+    if (!unitTest) return this.skip();
+    const started = Date.now();
+    const document = await vscode.workspace.openTextDocument(unitTest.file);
+    await vscode.window.showTextDocument(document);
+    const status = await vscode.commands.executeCommand<number>('java.workspace.compile', false);
+    console.log(`    build status ${status} after ${Math.round((Date.now() - started) / 1000)} s`);
+    const { classpaths } = await vscode.commands.executeCommand<{ classpaths: string[] }>(
+      'java.execute.workspaceCommand',
+      'java.project.getClasspaths',
+      document.uri.toString(),
+      JSON.stringify({ scope: 'test' }),
+    );
+    const configs = vscode.workspace.getConfiguration('java').get<TestConfig[] | TestConfig>('test.config');
+    const ours = (Array.isArray(configs) ? configs : []).find((c) => c.name === 'SAP Commerce unit tests');
+    assert.ok(ours, `no unit test configuration in ${JSON.stringify(configs)}`);
+    const java = launchJava();
+    // For trying other settings without VS Code: the classpath Red Hat Java resolved, one per line.
+    if (process.env.HYBRIS_SMOKE_JAVA_CLASSPATH_OUT) writeFileSync(process.env.HYBRIS_SMOKE_JAVA_CLASSPATH_OUT, `${classpaths.join('\n')}\n`);
+    const run = spawnSync(java, [...(ours.vmArgs ?? []), '-cp', [...(ours.classPaths ?? []), ...classpaths].join(path.delimiter), 'org.junit.runner.JUnitCore', unitTest.className], {
+      cwd: ours.workingDirectory,
+      encoding: 'utf8',
+      timeout: 5 * 60_000,
+    });
+    const output = `${run.stdout}${run.stderr}`;
+    console.log(`    ${java}: ${classpaths.length} classpath entries, ${ours.classPaths?.length ?? 0} added, in ${ours.workingDirectory}`);
+    console.log(output.split('\n').filter((l) => l.trim()).slice(-12).map((l) => `      ${l}`).join('\n'));
+    assert.match(output, /^OK \(\d+ tests?\)/m);
+  });
+});

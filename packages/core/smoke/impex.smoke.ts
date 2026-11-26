@@ -1,9 +1,9 @@
 // Parses every .impex file of HYBRIS_SMOKE_PROJECT (or the shop fixture): crashes, errors by kind
 // with examples, and timing.
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatImpex, parseImpex } from '../src';
+import { formatImpex, parseImpex, readText } from '../src';
 
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? path.resolve(import.meta.dirname, '../../../fixtures/shop'));
 const SKIPPED = new Set(['node_modules', '.git', 'classes', 'testclasses', 'eclipsebin']);
@@ -33,16 +33,18 @@ describe(`ImpEx parser on ${project}`, () => {
     let macros = 0;
     const started = performance.now();
     for (const file of files) {
-      const text = readFileSync(file, 'utf8');
+      const text = readText(file);
       try {
         const doc = parseImpex(text);
         blocks += doc.blocks.length;
         rows += doc.blocks.reduce((n, b) => n + b.rows.length, 0);
         macros += doc.macros.length;
+        let textLines: string[] | undefined;
         for (const error of doc.errors) {
           const line = doc.lines.positionAt(error.span.start).line;
           const key = error.message.replace(/"[^"]*"/, '"…"');
-          const sample = `${path.relative(project, file)}:${line + 1}: ${text.split(/\r?\n/)[line]?.trim().slice(0, 110)}`;
+          textLines ??= text.split(/\r?\n/);
+          const sample = `${path.relative(project, file)}:${line + 1}: ${textLines[line]?.trim().slice(0, 110)}`;
           errors.set(key, [...(errors.get(key) ?? []), sample]);
         }
       } catch (error) {
@@ -87,7 +89,7 @@ describe(`ImpEx parser on ${project}`, () => {
     let formatted = 0;
     const started = performance.now();
     for (const file of impexFiles(project)) {
-      const text = readFileSync(file, 'utf8');
+      const text = readText(file);
       const once = apply(text);
       if (once !== text) formatted++;
       if (JSON.stringify(content(once)) !== JSON.stringify(content(text))) changed.push(path.relative(project, file));

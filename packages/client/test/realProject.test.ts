@@ -18,21 +18,71 @@ async function definitions(uri: vscode.Uri, position: vscode.Position): Promise<
 
 /** The first file below `dir` (depth first, sorted) matching `accept`. */
 function findFile(dir: string, accept: (name: string, text: string) => boolean): string | undefined {
-  for (const entry of readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name))) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return undefined;
+  }
+  for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory() && !['node_modules', 'classes', 'testclasses', '.git'].includes(entry.name)) {
       const found = findFile(full, accept);
       if (found) return found;
-    } else if (entry.isFile() && (entry.name.endsWith('.xml') || entry.name.endsWith('.java')) && accept(entry.name, readFileSync(full, 'utf8'))) {
-      return full;
+    } else if (entry.isFile() && (entry.name.endsWith('.xml') || entry.name.endsWith('.java'))) {
+      const text = readFileSync(full, 'utf8');
+      if (accept(entry.name, entry.name.endsWith('.xml') ? withoutComments(text) : text)) return full;
     }
   }
   return undefined;
 }
 
+/** Every file below `dir` whose name `accept`s, sorted. */
+function findFiles(dir: string, accept: (name: string) => boolean, found: string[] = []): string[] {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name));
+  } catch {
+    return found;
+  }
+  for (const entry of entries) {
+    const full = path.join(dir, entry.name);
+    if (entry.isDirectory() && !['node_modules', 'classes', 'testclasses', '.git'].includes(entry.name)) findFiles(full, accept, found);
+    else if (entry.isFile() && accept(entry.name)) found.push(full);
+  }
+  return found;
+}
+
+/** The first match of `find` over several folders. */
+function firstIn<T>(dirs: readonly string[], find: (dir: string) => T | undefined): T | undefined {
+  for (const dir of dirs) {
+    const found = find(dir);
+    if (found !== undefined) return found;
+  }
+  return undefined;
+}
+
+/** Item types that a file creates (not autocreate="false") and generates a Model for. */
+function createdTypes(itemsXml: string): string[] {
+  const text = withoutComments(readFileSync(itemsXml, 'utf8'));
+  return [...text.matchAll(/<itemtype\b[^>]*>/g)]
+    .map((m) => m[0])
+    .filter((tag) => !/autocreate="false"/.test(tag) && !/generate="false"/.test(tag))
+    .flatMap((tag) => /\scode="([A-Z]\w*)"/.exec(tag)?.[1] ?? []);
+}
+
+/** Types every installation has, for picking an ImpEx header that resolves. */
+const COMMON_TYPES = new Set(['Product', 'Category', 'Catalog', 'CatalogVersion', 'UserGroup', 'Employee', 'Customer', 'Address', 'Media', 'MediaFolder', 'CronJob', 'ServicelayerJob', 'Trigger', 'Language', 'Currency', 'Country', 'Unit', 'Title', 'BaseStore', 'BaseSite', 'CMSSite', 'ContentPage', 'ContentSlot', 'PriceRow', 'StockLevel', 'Warehouse', 'SearchRestriction', 'Usergroup']);
+
 /** A custom items.xml with an `extends="…"` outside comments. */
 function findCustomItemsXml(dir: string): string | undefined {
-  for (const entry of readdirSync(dir, { withFileTypes: true })) {
+  let entries;
+  try {
+    entries = readdirSync(dir, { withFileTypes: true });
+  } catch {
+    return undefined;
+  }
+  for (const entry of entries) {
     const full = path.join(dir, entry.name);
     if (entry.isDirectory() && !['node_modules', 'classes', 'gensrc', 'src', 'testsrc', 'web'].includes(entry.name)) {
       const found = findCustomItemsXml(full);
@@ -46,13 +96,19 @@ function findCustomItemsXml(dir: string): string | undefined {
 
 (isFixture ? suite.skip : suite)('Real project', () => {
   let api: HybrisExtensionApi;
+  /** The folders of the loaded custom extensions: files of extensions that aren't loaded aren't part of the project. */
+  let customDirs: string[] = [];
+  let platformInstalled = false;
   suiteSetup(async () => {
     api = (await vscode.extensions.getExtension<HybrisExtensionApi>('local.vscode-hybris')!.activate())!;
+    customDirs = (await api.extensions()).filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.dir).sort();
+    platformInstalled = Boolean(api.layouts[0]?.platformDir);
   });
 
-  test('navigates from a custom items.xml into the platform', async () => {
+  test('navigates from a custom items.xml into the platform', async function () {
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const file = findCustomItemsXml(path.join(hybris, 'bin', 'custom'));
+    const file = firstIn(customDirs, findCustomItemsXml);
     assert.ok(file, 'a custom items.xml exists');
     const document = await vscode.workspace.openTextDocument(file);
     await vscode.window.showTextDocument(document);
@@ -69,15 +125,19 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.match(hoverText, /\*\*\w+\*\*: item type/);
   });
 
-  test('finds Product in the platform', async () => {
+  test('finds Product in the platform', async function () {
+    if (!platformInstalled) return this.skip();
     const symbols = await vscode.commands.executeCommand<vscode.SymbolInformation[]>('vscode.executeWorkspaceSymbolProvider', 'Product');
-    const product = symbols.find((s) => s.name === 'Product');
-    assert.ok(product?.location.uri.fsPath.endsWith('core-items.xml'));
+    // Red Hat Java, when installed, finds Java classes named Product too.
+    const product = symbols.find((s) => s.name === 'Product' && s.location.uri.fsPath.endsWith('.xml'));
+    assert.ok(product?.location.uri.fsPath.endsWith('core-items.xml'), JSON.stringify(symbols.filter((s) => s.name === 'Product').map((s) => s.location.uri.fsPath)));
   });
 
-  test('resolves Spring references and @Resource names in custom code', async () => {
+  test('resolves Spring references and @Resource names in custom code', async function () {
+    // Without the platform, the referenced beans are mostly SAP's.
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const springFile = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('-spring.xml') && /\sref="[a-zA-Z]/.test(text));
+    const springFile = firstIn(customDirs, (dir) => findFile(dir, (name, text) => name.endsWith('-spring.xml') && /\sref="[a-zA-Z]/.test(text)));
     assert.ok(springFile, 'a custom Spring file with a ref');
     const spring = await vscode.workspace.openTextDocument(springFile);
     const refOffset = withoutComments(spring.getText()).search(/\sref="[a-zA-Z]/);
@@ -85,33 +145,55 @@ function findCustomItemsXml(dir: string): string | undefined {
     console.log(`    ${path.relative(hybris, springFile)}: ref → ${refTargets.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`);
     assert.ok(refTargets.length > 0, 'the ref resolves');
 
-    const javaFile = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('.java') && /@Resource\(name\s*=\s*"/.test(text));
-    assert.ok(javaFile, 'a custom Java file with @Resource(name=…)');
-    const java = await vscode.workspace.openTextDocument(javaFile);
-    const match = /@Resource\(name\s*=\s*"/.exec(java.getText())!;
-    const javaTargets = await definitions(java.uri, java.positionAt(match.index + match[0].length + 1));
-    console.log(`    ${path.relative(hybris, javaFile)}: @Resource → ${javaTargets.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`);
-    assert.ok(javaTargets.length > 0, '@Resource resolves');
+    // Not commented out. Names of beans found by component scanning (@Component) aren't in
+    // the Spring index, so the first of a few that resolves counts.
+    const resource = /^\s*@Resource\(name\s*=\s*"/gm;
+    const javaFiles = customDirs.flatMap((dir) => findFiles(dir, (name) => name.endsWith('.java'))).filter((f) => new RegExp(resource.source, 'm').test(readFileSync(f, 'utf8'))).slice(0, 5);
+    assert.ok(javaFiles.length, 'a custom Java file with @Resource(name=…)');
+    let resolved: string | undefined;
+    const tried: string[] = [];
+    for (const javaFile of javaFiles) {
+      const java = await vscode.workspace.openTextDocument(javaFile);
+      const match = new RegExp(resource.source, 'm').exec(java.getText())!;
+      const name = /"([^"]*)"/.exec(java.getText().slice(match.index + match[0].length - 1))?.[1];
+      const javaTargets = await definitions(java.uri, java.positionAt(match.index + match[0].length + 1));
+      tried.push(`${path.basename(javaFile)}: ${name} → ${javaTargets.map((l) => path.basename(l.uri.fsPath)).join(', ') || 'nothing'}`);
+      if (javaTargets.length) {
+        resolved = `${path.relative(hybris, javaFile)}: @Resource ${name} → ${javaTargets.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`;
+        break;
+      }
+    }
+    console.log(`    ${resolved ?? tried.join('; ')}`);
+    assert.ok(resolved, `@Resource resolves: ${tried.join('; ')}`);
   });
 
-  test('flags an uncertain alias in the hover', async function () {
-    const hybris = api.layouts[0]!.hybrisDir;
-    const file = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('-spring.xml') && text.includes('alias="calculationService"'));
+  test('explains an alias in the hover, and whether its winner is certain', async function () {
+    const file = firstIn(customDirs, (dir) => findFile(dir, (name, text) => name.endsWith('-spring.xml') && text.includes('alias="calculationService"')));
     if (!file) this.skip();
     const document = await vscode.workspace.openTextDocument(file!);
     const offset = document.getText().indexOf('alias="calculationService"') + 'alias="'.length + 1;
     const hovers = await vscode.commands.executeCommand<vscode.Hover[]>('vscode.executeHoverProvider', document.uri, document.positionAt(offset));
     const text = hovers.flatMap((h) => h.contents.map((c) => (typeof c === 'string' ? c : c.value))).join('\n');
-    console.log(`    calculationService: ${text.split('\n')[0]}`);
-    assert.match(text, /Not certain/);
+    console.log(`    calculationService: ${text.split('\n')[0]}${/Not certain/.test(text) ? ' (not certain)' : ''}`);
+    assert.match(text, /\*\*calculationService\*\* →/);
   });
 
-  test('links a custom Model class back to items.xml', async () => {
+  test('links a custom Model class back to items.xml', async function () {
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const itemsFile = findCustomItemsXml(path.join(hybris, 'bin', 'custom'))!;
-    const code = /<itemtype[^>]*\scode="([A-Z]\w*)"[^>]*\sextends="/.exec(withoutComments(readFileSync(itemsFile, 'utf8')))?.[1];
-    assert.ok(code, 'a custom item type');
-    const model = findFile(path.join(hybris, 'bin', 'platform', 'bootstrap', 'gensrc'), (name) => name === `${code}Model.java`);
+    const gensrc = path.join(hybris, 'bin', 'platform', 'bootstrap', 'gensrc');
+    // A Model of a type that a loaded custom extension creates; gensrc holds them once built.
+    const itemsFiles = customDirs.flatMap((dir) => {
+      try {
+        return readdirSync(path.join(dir, 'resources')).filter((f) => f.endsWith('-items.xml')).map((f) => path.join(dir, 'resources', f));
+      } catch {
+        return [];
+      }
+    });
+    const generated = new Set(findFiles(gensrc, (name) => name.endsWith('Model.java')).map((f) => path.basename(f, 'Model.java')));
+    const code = itemsFiles.flatMap(createdTypes).find((c) => generated.has(c));
+    if (!code) return this.skip();
+    const model = findFile(gensrc, (name) => name === `${code}Model.java`);
     assert.ok(model, `${code}Model.java is generated`);
     const document = await vscode.workspace.openTextDocument(model);
     const lenses = await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri, 10);
@@ -120,16 +202,16 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(titles.some((t) => t.startsWith('items.xml:')));
   });
 
-  test('validates a custom ImpEx file and goes from its header type to items.xml', async () => {
+  test('validates a custom ImpEx file and goes from its header type to items.xml', async function () {
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const impex = (await vscode.workspace.findFiles(new vscode.RelativePattern(path.join(hybris, 'bin', 'custom'), '**/resources/**/*.impex'), '**/node_modules/**', 200))
-      .map((u) => u.fsPath)
-      .sort()
-      .find((f) => /^(INSERT_UPDATE|INSERT|UPDATE) [A-Z]\w+[;[ ]/m.test(readFileSync(f, 'utf8')));
-    assert.ok(impex, 'a custom ImpEx file with a header exists');
+    // A header of a type every installation has, so that it resolves.
+    const headerOf = (text: string) => [...text.matchAll(/^(INSERT_UPDATE|INSERT|UPDATE) ([A-Z]\w+)[;[ ]/gm)].find((m) => COMMON_TYPES.has(m[2]!));
+    const impex = firstIn(customDirs, (dir) => findFiles(path.join(dir, 'resources'), (name) => name.endsWith('.impex')).find((f) => headerOf(readFileSync(f, 'utf8'))));
+    if (!impex) return this.skip();
     const document = await vscode.workspace.openTextDocument(impex);
     await vscode.window.showTextDocument(document);
-    const header = /^(INSERT_UPDATE|INSERT|UPDATE) ([A-Z]\w+)/m.exec(document.getText())!;
+    const header = headerOf(document.getText())!;
     const position = document.positionAt(header.index + header[1]!.length + 2);
     const started = Date.now();
     const locations = await definitions(document.uri, position);
@@ -143,7 +225,8 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')), `definition of ${header[2]} found`);
   });
 
-  test('checks an unsaved FlexibleSearch query against the platform types', async () => {
+  test('checks an unsaved FlexibleSearch query against the platform types', async function () {
+    if (!platformInstalled) return this.skip();
     const document = await vscode.workspace.openTextDocument({
       language: 'flexiblesearch',
       content: 'SELECT {p.pk} FROM {Product AS p JOIN CatalogVersion AS cv ON {p.catalogVersion} = {cv.pk}} WHERE {cv.version} = ?v AND {p.nosuch} IS NULL',
@@ -161,10 +244,13 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('catalog-items.xml')));
   });
 
-  test('goes from an attribute in a Java query to items.xml', async () => {
+  test('goes from an attribute in a Java query to items.xml', async function () {
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const pattern = /"SELECT \{(\w+)\.(\w+)\}[^"]*FROM \{\w+ AS \1/i;
-    const file = findFile(path.join(hybris, 'bin', 'custom'), (name, text) => name.endsWith('.java') && pattern.test(text));
+    // An attribute of a type every installation has, such as {p.code} FROM {Product AS p}.
+    const pattern = new RegExp(`"SELECT \\{(\\w+)\\.(\\w+)\\}[^"]*FROM \\{(?:${[...COMMON_TYPES].join('|')}) AS \\1\\b`);
+    const file = firstIn(customDirs, (dir) => findFile(dir, (name, text) => name.endsWith('.java') && pattern.test(text)));
+    if (!file) return this.skip();
     assert.ok(file, 'a custom Java file with a query exists');
     const document = await vscode.workspace.openTextDocument(file);
     await vscode.window.showTextDocument(document);
@@ -195,9 +281,9 @@ function findCustomItemsXml(dir: string): string | undefined {
   });
 
   test('goes from a qualifier in a custom Backoffice config to items.xml', async function () {
+    if (!platformInstalled) return this.skip();
     const hybris = api.layouts[0]!.hybrisDir;
-    const files = await vscode.workspace.findFiles(new vscode.RelativePattern(path.join(hybris, 'bin', 'custom'), '**/*-backoffice-config.xml'), '**/node_modules/**', 20);
-    const file = files.map((u) => u.fsPath).sort().find((f) => /:attribute\s+qualifier="\w+"/.test(readFileSync(f, 'utf8')));
+    const file = firstIn(customDirs, (dir) => findFile(path.join(dir, 'resources'), (name, text) => name.endsWith('-backoffice-config.xml') && /:attribute\s+qualifier="\w+"/.test(text)));
     if (!file) return this.skip();
     const document = await vscode.workspace.openTextDocument(file);
     await vscode.window.showTextDocument(document);

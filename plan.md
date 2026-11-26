@@ -1,6 +1,6 @@
 # Implementation plan
 
-Status: phases 0–7 done except the optional 6.8; 7.2 is prepared but not run on Windows. Last updated 2026-11-25.
+Status: phases 0–7 done; 7.2 is prepared but not run on Windows. Last updated 2026-11-26.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -109,11 +109,12 @@ docs/        spike results and decisions
 | 6.5 | Queries in Java strings: completion and navigation | 3–4 | 6.4 | done |
 | 6.6 | Backoffice config: references | 3–4 | 1.1 | done |
 | 6.7 | Backoffice config: `merge-by` and `parent` checks | 3–4 | 6.6 | done |
-| 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | todo |
+| 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | done (unit tests; integration tests stay with ant) |
 | **7** | **Hardening and release** | **5–8** | | |
 | 7.1 | Performance pass | 2–3 | – | done |
 | 7.2 | Windows paths and edge cases | 1–2 | – | prepared, not run on Windows |
 | 7.3 | Docs and VSIX packaging | 2–3 | – | done |
+| 7.4 | More real projects | 2–3 | – | done |
 | | **Total** | **about 120–160** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -280,9 +281,9 @@ is chunk 6.8.
 - Contribute a `configurationDefaults` entry for VS Code's `files.readonlyInclude`
   (a resource-scoped setting, so extensions may set its default) with
   `**/hybris/bin/platform/**`, `**/hybris/bin/modules/**` and `**/hybris/bin/ext-*/**`.
-- On activation, check whether the user or project set `files.readonlyInclude`
-  themselves, which replaces the default. If so, offer to add the patterns to the
-  workspace settings. Never write settings without that click.
+- A user's or project's own `files.readonlyInclude` is merged with the default by VS Code,
+  so nothing needs checking. (A first version offered to add the patterns back, assuming
+  VS Code replaces the default; 7.4 showed it merges, and the prompt was removed.)
 - `gensrc` folders of custom extensions are read-only too, through the same default
   (`**/hybris/bin/custom/**/gensrc/**`). Out-of-the-box extensions in other locations
   were dropped: nothing tells them apart from project code.
@@ -352,16 +353,15 @@ is chunk 6.8.
 - Java class → where it's declared as a bean. `@Resource(name=…)` → bean.
 - Outcome: also references, hover (alias chain, what's replaced, uncertainty) and
   completion of bean names; `value="a.b.C"` class values; `@Qualifier`. Web module code
-  resolves in its web context. The fallback to Red Hat Java for classes in jars is in
-  place but untested: it needs the Java extension with a working classpath (0.4).
+  resolves in its web context. The fallback to Red Hat Java for classes in jars works with
+  the classpath from 6.8 (checked there).
 
 **2.6 Links in Java hovers** (1 day). Needs: 2.2, 2.5.
 - When Red Hat Java is installed, add "Open in items.xml" and "Show bean declarations"
   to its Java hovers.
 - Outcome: through `registerHoverCommand`, once the Java extension is active: "Open in
   items.xml", "Open in beans.xml", "Show Spring beans (n)" for the class name under the
-  cursor. The server side is unit-tested; the hover itself is untested without the Java
-  extension.
+  cursor. The server side is unit-tested; the hover in Red Hat Java is checked in 6.8.
 
 **2.7 Diff and PR views** (1–2 days). Needs: 1.4, 2.5.
 - Make all navigation work in diff editors and GitHub PR views, using the local
@@ -677,6 +677,47 @@ The spike in 0.4 picked the ant route (3.A). 3.B moved to 6.8, redesigned.
   are (see the 0.4 spike).
 - Then Test Runner for Java settings for unit and integration tests, and verify the parts
   of 2.5 and 2.6 that need the Java extension.
+- Outcome: **SAP Commerce: Set Up Java Navigation** (`client/src/javaSetup.ts`) writes, after
+  asking, workspace settings that make Red Hat Java see the project as one unmanaged folder.
+  `core/src/javaClasspath.ts` builds the classpath from the loaded extensions: the source
+  folders of our own extensions, plus SAP's web code that ships as sources only
+  (`commonweb/src`, addons' `acceleratoraddon/web/src`, which ant compiles into each
+  storefront); the jars of the platform (bootstrap, `lib`, JDBC drivers, Tomcat) and of each
+  loaded extension, one per library; `models.jar` with `bootstrap/gensrc` attached; and SAP's
+  module `classes` folders, packed into jars (`core/src/jarWriter.ts`, a stored zip) in the
+  extension's storage with their `src` attached. It also sets `**/hybris/**` in
+  `java.import.exclusions`, turns Gradle and Maven import off, the server to Standard mode
+  and at least 4 GB of heap, and makes a JDK of the platform's Java version the default
+  runtime (from `build.number`: 2011 and 2105 → 11, 2205 and 2211 → 17, `2211-jdk21` → 21,
+  as SAP's jars are compiled; looks in `hybris.tests.javaHome`, known
+  runtimes, `JAVA_HOME`). With Test Runner for Java, it adds an "SAP Commerce unit tests"
+  configuration: run in the platform folder with `ext/core/resources` and our `resources`
+  folders on the classpath. A fingerprint of the classpath offers an update when extensions
+  or SAP's classes change.
+- What it took, found on the ant project: SAP's `hybris/config` holds an Eclipse `.project`,
+  which Red Hat Java imported instead of the folder (hence the exclusion); 2 GB of heap ran
+  out; class folders in `referencedLibraries` are ignored (hence the packing); Red Hat Java
+  doesn't keep the order of libraries, so with several versions of a library (three
+  `commons-lang3`, four `jackson-core`) an arbitrary one won and broke compiles; its own
+  JRE is Java 25, for which Byte Buddy under SAP's Mockito refuses to mock; and SAP finds the
+  platform through `core-items.xml` on the classpath as soon as a test creates a Model.
+- Verified in a test VS Code with Red Hat Java 1.58 on the ant project (184 extensions): the
+  command takes 1–3 s (packing 99 jars the first time); 91 source folders and 736 libraries.
+  After a clean import, go to definition from custom code reaches SAP's classes in
+  `coreserver.jar`, `platformservices.jar`, `commerceservices.jar` (packed), `models.jar`
+  and Spring's jars within about a minute; a `class` in Spring XML goes to the class in
+  `coreserver.jar` through Red Hat Java (2.5); its hover over a Model class has our
+  "Open in items.xml" (2.6). The Java server's memory was 1.3–1.5 GB in early runs and up to
+  about 3 GB once Test Runner for Java was installed and the JDK was 21. Unit tests on the
+  classpath Red Hat Java resolves, with our configuration and JDK 21: 1,824 of the 1,875
+  `@UnitTest` methods pass; 33 of the failures are in a bundled payment extension whose
+  library is on the classpath twice under two names, the rest are tests of web filters and
+  security. On the Gradle project (2211-jdk21.18) the same checks pass, definitions resolve
+  within 15 s, the build has no errors, about 2.2 GB; of its JUnit 4 unit tests, 5 of about
+  600 fail (one needs a Spring context). JUnit 5 classes were left out of these command-line
+  runs; Test Runner for Java runs both. `client/test/javaNavigation.test.ts` checks all of
+  this in two runs (see `.vscode-test.mjs`).
+- Integration tests stay with ant (3.A): they need a started platform with the junit tenant.
 
 ### Phase 7: Hardening and release
 
@@ -709,3 +750,49 @@ real project available.
   limitations. `npm run package` builds `vscode-hybris.vsix` (352 KB: the two bundles,
   language files, manifest and guide) with `@vscode/vsce`; checked by installing it into
   a separate VS Code profile.
+
+**7.4 More real projects** (2–3 days). The smoke reports, the extension's tests and the Java
+setup on every SAP Commerce project at hand from 2022 on, 2011 or newer: twelve, from 2011 to
+2211-jdk21, with `hybris/` or CCv2 `core-customize/hybris/`, ant or Gradle, one without the
+platform, one whose `bin/custom` links to the extensions elsewhere.
+- Outcome: all smoke reports and extension tests pass on all twelve. What they found and
+  what changed:
+  - Extensions in a linked folder weren't found (a symlink isn't a directory entry); now
+    followed, keeping the path through the link, each real folder read once.
+  - Files starting with a UTF-8 byte order mark: headers on their first line weren't
+    recognized. Files are read without it, as VS Code shows them (`core/src/readText.ts`).
+  - A file of ImpEx rows only (data for `impex.includeExternalData`) got an error per row
+    (57,000 in one file); now none. A `$START_USERRIGHTS` without `$END_USERRIGHTS` is an
+    error: SAP's reader imports the rights only at the end, and reads all later rows as
+    rights.
+  - An ImpEx header column naming an attribute that only a subtype has is valid, as SAP's
+    header resolution enables columns per subtype (`ConstraintGroup;dedicatedTypes`, in
+    SAP's own Backoffice data).
+  - Dynamic attributes without an `attributeHandler` were errors; SAP has 30 of its own,
+    computed by Jalo classes, and view types compute theirs by query. Now a warning, and none
+    for `ViewAttributeDescriptor`.
+  - Reserved typecodes in SAP's Cloud Hot Folder extensions, which ship as source for
+    `bin/custom`, are no longer reported; neither are unknown classes in beans.xml when the
+    platform isn't on disk.
+  - Spring files that no context reads (`*-test-spring.xml`, Backoffice and cockpit
+    contexts) got no navigation; now they resolve in the core context and in the file. An
+    addon's `acceleratoraddon/web/src` wasn't a Java source folder, and its `@Resource` names
+    resolved in the core context; now in the web context of the storefront that requires it.
+  - Java setup knows the Java version of 2011 to 2205 too (11 for 2011 and 2105, 17 for 2205
+    and 2211), checked against the class versions of SAP's jars.
+  - `hybris/data`, `hybris/log` and `hybris/temp` are left out of search and file watching
+    (one project has 2.7 million media files), and Red Hat Java stops tracking SAP's media
+    store (`sys_<tenant>`) and `.log` files. Its filters match names only, so `data` and `log`
+    themselves can't be listed.
+  - The extension's real-project tests had assumptions of the two reference projects; they
+    now look only in loaded extensions and skip what a project doesn't have.
+  The other findings in custom code were checked and are real: types of extensions that
+  aren't loaded (old cockpits, MCC), enum values that don't exist, the `;SiteLogo;;;logo`
+  row copied from SAP's samples with one value too many, macros defined in other files.
+- Java: Set Up Java Navigation ran on the eleven with the platform (and on the one without:
+  source folders only, no JDK). On six of them, from 2011 to 2211-jdk21 and with the linked
+  folder, a clean import resolved every SAP class probed (from `coreserver.jar`,
+  `models.jar`, packed module jars), Spring `class` values and the items.xml link in the
+  hover, with JDK 11, 17 or 21 as the platform needs, in 1.2–2.6 GB. A unit test ran on four
+  of them; on the other two the tests picked fail by themselves (Mockito's strict stubs, a
+  request mock missing a stub).

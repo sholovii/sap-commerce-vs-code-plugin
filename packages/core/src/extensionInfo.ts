@@ -99,3 +99,12 @@ export function areaOf(layout: HybrisLayout, dir: string): ExtensionArea {
 function withoutUndefined<T extends object>(value: T): T {
   return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as T;
 }
+
+/**
+ * Whether SAP wrote the extension, wherever it is: SAP ships some as source to put in
+ * bin/custom (the Cloud Hot Folder extensions, for example), under its own package names.
+ */
+export function isSapExtension(info: Pick<ExtensionInfo, 'coreModule'>): boolean {
+  const root = info.coreModule?.packageRoot ?? '';
+  return root.startsWith('de.hybris.platform.') || root.startsWith('com.sap.');
+}

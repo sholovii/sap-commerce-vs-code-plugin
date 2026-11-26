@@ -1,5 +1,5 @@
 // Spring XML: go to the class or to the bean that wins for a name, references, hover, completion.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   attributeValueAt,
@@ -12,7 +12,9 @@ import {
   type ProjectModel,
   type Range,
   type Registration,
+  type SpringFile,
   type SpringIndex,
+  readText,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, MarkupKind, type CompletionItem, type Hover, type Location } from 'vscode-languageserver';
 import { fileLink, overlaps, toLocation, toUri } from '../lsp';
@@ -63,6 +65,8 @@ export function springDefinition(
   target: SpringTarget,
   file: string,
   cursor: Range,
+  /** For a file that no context lists: its own beans and aliases, which no index holds. */
+  looseFile?: SpringFile,
 ): Location[] {
   const context = project.spring.contextFor(file);
   switch (target.kind) {
@@ -71,6 +75,8 @@ export function springDefinition(
       return location ? [location] : [];
     }
     case 'reference': {
+      const own = looseFile && ownDeclaration(looseFile, target.name);
+      if (own) return [toLocation(own)];
       const bean = project.spring.resolve(context, target.name)?.bean;
       return bean ? [toLocation(bean.location)] : [];
     }
@@ -156,7 +162,7 @@ export function classLocation(java: JavaFiles, className: string): Location | un
   const simple = className.slice(className.lastIndexOf('.') + 1).replace(/^.*\$/, '');
   let range = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
   try {
-    const outline = parseJavaOutline(readFileSync(file, 'utf8'));
+    const outline = parseJavaOutline(readText(file));
     range = (outline.types.find((t) => t.name === simple) ?? outline.types[0])?.nameRange ?? range;
   } catch {
     // Keep the file start.
@@ -190,4 +196,9 @@ function tokenAt(text: string, start: number, end: number, offset: number): { te
     if (offset >= tokenStart && offset <= tokenEnd) return { text: m[0], start: tokenStart, end: tokenEnd };
   }
   return undefined;
+}
+
+/** A bean or alias of `name` declared in the file itself. */
+function ownDeclaration(file: SpringFile, name: string): CoreLocation | undefined {
+  return file.beans.find((b) => b.id === name || b.names.includes(name))?.location ?? file.aliases.find((a) => a.alias === name)?.location;
 }

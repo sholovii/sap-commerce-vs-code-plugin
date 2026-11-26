@@ -1,6 +1,6 @@
 // Backoffice config (*-backoffice-config.xml): go to definition, hover and completion on type
 // codes and attribute paths, and the problems of the custom extensions' files.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import {
   backofficeConfigPath,
   backofficeSlotAt,
@@ -12,6 +12,7 @@ import {
   type InheritedAttribute,
   type TypeIndex,
   type TypeInfo,
+  readText,
 } from '@vscode-hybris/core';
 import { DiagnosticSeverity, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
 import { toLocation } from '../lsp';
@@ -80,7 +81,7 @@ export function backofficeDiagnosticsByFile(project: ProjectState, openText: (fi
   const own = project.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other');
   const files = own.flatMap((e) => {
     const file = backofficeConfigPath(e.dir, e.name);
-    const text = openText(file) ?? (existsSync(file) ? readFileSync(file, 'utf8') : undefined);
+    const text = openText(file) ?? (existsSync(file) ? readText(file) : undefined);
     return text === undefined ? [] : [parseBackofficeConfig(text, file, e.name)];
   });
   const problems = checkBackoffice(files, project.types, {

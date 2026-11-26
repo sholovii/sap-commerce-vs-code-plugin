@@ -127,7 +127,16 @@ export class ProjectState {
   }
 
   isSpringFile(file: string): boolean {
-    return this.springFiles.has(file);
+    return this.springFiles.has(file) || this.isLooseSpringFile(file);
+  }
+
+  /**
+   * A -spring.xml file of a loaded extension that no context of ours lists: a test context, a
+   * Backoffice widget context, an addon's cockpit context. Its names resolve in the core
+   * context and in the file itself.
+   */
+  isLooseSpringFile(file: string): boolean {
+    return !this.springFiles.has(file) && file.endsWith('-spring.xml') && this.model.extensions.some((e) => isInside(e.dir, file));
   }
 
   /**

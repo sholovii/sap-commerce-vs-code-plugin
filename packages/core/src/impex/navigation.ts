@@ -41,7 +41,7 @@ export function headerType(doc: ImpexDocument, types: TypeIndex, header: ImpexHe
 }
 
 export function resolveColumn(doc: ImpexDocument, types: TypeIndex, header: ImpexHeader, column: ImpexColumn): ResolvedNode {
-  return resolveAttribute(types, column.attribute!, headerType(doc, types, header));
+  return resolveAttribute(types, column.attribute!, headerType(doc, types, header), true);
 }
 
 function nodeTarget(resolved: ResolvedNode, offset: number): ImpexTarget | undefined {

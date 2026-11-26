@@ -1,6 +1,6 @@
 // Finds the queries in the Java files of the loaded extensions of HYBRIS_SMOKE_PROJECT (or the
 // shop fixture), with Model constants resolved, and reports the problems found in them.
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
 import {
@@ -14,6 +14,7 @@ import {
   projectProperties,
   readProperties,
   validateJavaQuery,
+  readText,
 } from '../src';
 
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? path.resolve(import.meta.dirname, '../../../fixtures/shop'));
@@ -59,7 +60,7 @@ describe(`Queries in Java on ${project}`, () => {
         const byCode = new Map<string, string[]>();
         const started = performance.now();
         for (const file of files) {
-          const text = readFileSync(file, 'utf8');
+          const text = readText(file);
           if (!/select|GET/i.test(text)) continue;
           const found = findJavaQueries(text, resolve);
           if (!found.length) continue;

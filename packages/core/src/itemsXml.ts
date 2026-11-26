@@ -61,6 +61,8 @@ export interface AttributeDeclaration {
   persistence?: string;
   /** The bean that computes a dynamic attribute. */
   attributeHandler?: string;
+  /** The `metatype`, for example ViewAttributeDescriptor on the attributes of a view type. */
+  metatype?: string;
   modifiers: Record<string, string>;
   defaultValue?: string;
   description?: string;
@@ -232,6 +234,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
             location: qualifierLocation,
             persistence: persistence && attribute(persistence, 'type'),
             attributeHandler: persistence && attribute(persistence, 'attributeHandler'),
+            metatype: attribute(a, 'metatype'),
             modifiers: Object.fromEntries((modifiers?.attributes ?? []).map((m) => [m.name, m.value])),
             defaultValue: childElement(a, 'defaultvalue')?.text.trim() || undefined,
             description: description(a),

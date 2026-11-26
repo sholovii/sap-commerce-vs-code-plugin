@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex } from '@vscode-hybris/core';
+import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseSpringXml } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { beansCodeLenses, beansDefinition, beansHover, beansTargetAt } from './beansXml';
@@ -38,6 +38,21 @@ describe('Spring XML', () => {
     expect(target).toMatchObject({ kind: 'reference', name: 'warrantyService' });
     const [location] = springDefinition(project, target, facades, at.range);
     expect(relative(location!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-spring.xml');
+  });
+
+  it('resolves a test context file no context lists: its own beans, then the core context', () => {
+    const file = custom('shopcore/resources/shopcore/test/shopcore-test-spring.xml');
+    const text = '<beans>\n  <bean id="testClock" class="java.time.Clock"/>\n  <bean id="x" class="X"><property name="clock" ref="testClock"/><property name="s" ref="warrantyService"/></bean>\n</beans>\n';
+    const loose = parseSpringXml(text, file, '');
+    const at = (needle: string) => {
+      const offset = text.indexOf(needle) + 'ref="'.length + 1;
+      const lines = new LineIndex(text);
+      return { target: springTargetAt(text, offset, project.java)!, range: lines.range({ start: offset, end: offset + 1 }) };
+    };
+    const own = at('ref="testClock"');
+    expect(springDefinition(project, own.target, file, own.range, loose).map((l) => l.range.start.line)).toEqual([1]);
+    const core = at('ref="warrantyService"');
+    expect(relative(springDefinition(project, core.target, file, core.range, loose)[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-spring.xml');
   });
 
   it('goes from class to the Java source', () => {

@@ -106,7 +106,7 @@
           "type": "string",
           "default": "",
           "scope": "machine-overridable",
-          "markdownDescription": "JDK that runs ant, for example a JDK 21 for 2211-jdk21. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced."
+          "markdownDescription": "JDK that runs ant, for example a JDK 21 for 2211-jdk21. **Set Up Java Navigation** gives it to Red Hat Java too. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced."
         },
         "hybris.tests.environment": {
           "type": "object",
@@ -137,6 +137,16 @@
         "**/hybris/bin/modules/**": true,
         "**/hybris/bin/ext-*/**": true,
         "**/hybris/bin/custom/**/gensrc/**": true
+      },
+      "search.exclude": {
+        "**/hybris/data/**": true,
+        "**/hybris/log/**": true,
+        "**/hybris/temp/**": true
+      },
+      "files.watcherExclude": {
+        "**/hybris/data/**": true,
+        "**/hybris/log/**": true,
+        "**/hybris/temp/**": true
       },
       "xml.symbols.excluded": [
         "**/*-items.xml",
@@ -170,6 +180,11 @@
       {
         "command": "hybris.impex.rowToFlexibleSearch",
         "title": "Open Row as FlexibleSearch Query",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.java.setUp",
+        "title": "Set Up Java Navigation",
         "category": "SAP Commerce"
       }
     ],
@@ -209,12 +224,12 @@
           "when": "hybris.active"
         },
         {
-          "command": "hybris.showLocations",
-          "when": "false"
-        },
-        {
           "command": "hybris.impex.rowToFlexibleSearch",
           "when": "hybris.active && editorLangId == impex"
+        },
+        {
+          "command": "hybris.java.setUp",
+          "when": "hybris.active"
         }
       ],
       "editor/context": [

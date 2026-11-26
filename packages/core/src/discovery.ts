@@ -1,11 +1,12 @@
 // Finds which extensions a SAP Commerce installation loads, and in what order.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, realpathSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { EXTENSION_INFO_FILE, parseExtensionInfo, type ExtensionInfo } from './extensionInfo';
 import type { HybrisLayout } from './layout';
 import { computeLoadOrder } from './loadOrder';
 import { parseLocalExtensions, type LocalExtensions } from './localExtensions';
 import type { Problem } from './problems';
+import { readText } from './readText';
 
 /** Why an extension is loaded. */
 export type LoadReason = 'platform' | 'listed' | 'autoload' | 'required';
@@ -174,7 +175,7 @@ function readLocalExtensions(layout: HybrisLayout, problems: Problem[]): LocalEx
     });
     return { file, platformAutoload: true, paths: [], extensions: [], problems: [] };
   }
-  const config = parseLocalExtensions(readFileSync(file, 'utf8'), file, layout);
+  const config = parseLocalExtensions(readText(file), file, layout);
   problems.push(...config.problems);
   return config;
 }
@@ -182,17 +183,23 @@ function readLocalExtensions(layout: HybrisLayout, problems: Problem[]): LocalEx
 function readExtensionInfo(dir: string, layout: HybrisLayout, problems: Problem[]): ExtensionInfo | undefined {
   const file = path.join(dir, EXTENSION_INFO_FILE);
   if (!existsSync(file)) return undefined;
-  return parseExtensionInfo(readFileSync(file, 'utf8'), file, layout, problems);
+  return parseExtensionInfo(readText(file), file, layout, problems);
 }
 
 /**
  * Folders below `root` that contain an extensioninfo.xml. Doesn't look inside extensions,
  * inside hidden folders, or inside the platform folder (its extensions are always loaded).
+ * Follows links to folders, as SAP's build does (a project may link `bin/custom` to its
+ * extensions elsewhere), keeping the path through the link; each real folder is read once.
  */
 export function findExtensionDirs(root: string, maxDepth: number | undefined, platformDir: string | undefined): string[] {
   const found: string[] = [];
+  const seen = new Set<string>();
   const pending: { dir: string; depth: number }[] = [{ dir: root, depth: 0 }];
   for (let current = pending.shift(); current !== undefined; current = pending.shift()) {
+    const real = realDir(current.dir);
+    if (seen.has(real)) continue;
+    seen.add(real);
     if (existsSync(path.join(current.dir, EXTENSION_INFO_FILE))) {
       found.push(current.dir);
       continue;
@@ -214,7 +221,23 @@ function listDirs(dir: string): string[] {
     return [];
   }
   return entries
-    .filter((e) => e.isDirectory() && !e.name.startsWith('.') && !SKIPPED_DIRS.has(e.name))
+    .filter((e) => (e.isDirectory() || (e.isSymbolicLink() && isDirectory(path.join(dir, e.name)))) && !e.name.startsWith('.') && !SKIPPED_DIRS.has(e.name))
     .map((e) => path.join(dir, e.name))
     .sort();
+}
+
+function isDirectory(file: string): boolean {
+  try {
+    return statSync(file).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function realDir(dir: string): string {
+  try {
+    return realpathSync(dir);
+  } catch {
+    return dir;
+  }
 }

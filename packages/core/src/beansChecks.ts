@@ -25,6 +25,8 @@ export interface BeansProblem {
 
 export interface BeansCheckContext {
   isOwn(extension: string): boolean;
+  /** Without the platform, SAP's beans are unknown, so unresolved classes aren't checked. */
+  platformInstalled?: boolean;
   /** Whether a class exists as source in the project. Unresolved classes aren't checked without it. */
   classExists?(className: string): boolean;
 }
@@ -51,7 +53,7 @@ export function checkBeans(index: BeanIndex, context: BeansCheckContext): BeansP
   for (const file of index.files) {
     if (!context.isOwn(file.extension)) continue;
     checkFile(file, problems);
-    if (context.classExists) {
+    if (context.classExists && context.platformInstalled !== false) {
       for (const reference of file.references) {
         if (index.get(reference.className) || !beanPackages.has(packageOf(reference.className)) || context.classExists(reference.className)) continue;
         problems.push({ severity: 'warning', code: 'unknown-class', message: `No bean, enum or class ${reference.className}`, location: reference.location });

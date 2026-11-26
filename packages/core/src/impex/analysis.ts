@@ -14,12 +14,16 @@ export interface ResolvedNode {
   expansion?: ResolvedNode;
 }
 
-/** Resolves a header column's descriptor tree (macros expanded) against the header's type. */
-export function resolveAttribute(types: TypeIndex, node: ImpexAttribute, owner: TypeInfo | undefined): ResolvedNode {
+/**
+ * Resolves a header column's descriptor tree (macros expanded) against the header's type. A
+ * column of the header itself may name an attribute that only subtypes have: SAP's ImpEx
+ * enables it for the rows of those subtypes.
+ */
+export function resolveAttribute(types: TypeIndex, node: ImpexAttribute, owner: TypeInfo | undefined, headerColumn = false): ResolvedNode {
   if (node.kind === 'macro') {
     const scope = node.typeQualifier ? types.get(node.typeQualifier.name) : owner;
     if (!node.expansion) return { node, ...(scope ? { owner: scope } : {}), children: [] };
-    const expansion = resolveAttribute(types, node.expansion, scope);
+    const expansion = resolveAttribute(types, node.expansion, scope, headerColumn && !node.typeQualifier);
     return {
       node,
       ...(scope ? { owner: scope } : {}),
@@ -31,8 +35,13 @@ export function resolveAttribute(types: TypeIndex, node: ImpexAttribute, owner: 
   }
   if (node.kind !== 'attribute') return { node, children: [] };
   const scope = node.typeQualifier ? types.get(node.typeQualifier.name) : owner;
-  const attribute = scope ? types.findAttribute(scope.code, node.name) : undefined;
-  const valueType = scope ? valueTypeOf(types, scope, node.name, attribute) : undefined;
+  let attribute = scope ? types.findAttribute(scope.code, node.name) : undefined;
+  let declaringType = scope;
+  if (!attribute && scope && headerColumn && !node.typeQualifier) {
+    const inSubtype = types.findAttributeInSubtypes(scope.code, node.name);
+    if (inSubtype) ({ attribute, type: declaringType } = inSubtype);
+  }
+  const valueType = declaringType ? valueTypeOf(types, declaringType, node.name, attribute) : undefined;
   return {
     node,
     ...(scope ? { owner: scope } : {}),
@@ -151,7 +160,7 @@ export function validateImpex(doc: ImpexDocument, context: ValidationContext): I
     const enumColumns: { index: number; check: EnumColumn }[] = [];
     for (const column of header.columns) {
       if (!column.attribute) continue;
-      const resolved = resolveAttribute(types, column.attribute, type);
+      const resolved = resolveAttribute(types, column.attribute, type, true);
       checkNode(problems, resolved, context, unknownSeverity);
       const check = enumColumn(types, resolved);
       if (check) enumColumns.push({ index: column.index, check });

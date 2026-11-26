@@ -32,3 +32,6 @@ export * from './beansChecks';
 export * from './backofficeConfig';
 export * from './backofficeChecks';
 export * from './paths';
+export * from './javaClasspath';
+export * from './jarWriter';
+export * from './readText';

@@ -97,6 +97,18 @@ describe('parseImpex', () => {
     );
   });
 
+  it('reports a user rights section that is never ended', () => {
+    const doc = parseImpex('$START_USERRIGHTS;;;;\n;;;;Product;+\n\nINSERT_UPDATE Product;code[unique=true]\n;a\n');
+    expect(doc.errors.map((e) => e.message)).toEqual([expect.stringMatching(/^\$START_USERRIGHTS has no \$END_USERRIGHTS/)]);
+    expect(parseImpex('$START_USERRIGHTS;;;;\n;;;;Product;+\n$END_USERRIGHTS;;;;\n').errors).toEqual([]);
+  });
+
+  it('reads a header after a byte order mark', () => {
+    const doc = parseImpex('\ufeffINSERT_UPDATE Product;code[unique=true]\n;a\n');
+    expect(doc.blocks.map((b) => `${b.header.typeCode}@${b.header.typeSpan.start}`)).toEqual(['Product@15']);
+    expect(doc.errors).toEqual([]);
+  });
+
   it('reads the syntax seen in real projects', () => {
     const doc = parseImpex(
       [
@@ -151,8 +163,12 @@ describe('parseImpex', () => {
     expect(doc.blocks[0]!.rows).toHaveLength(2);
   });
 
-  it('reports rows without a header', () => {
-    expect(parseImpex(';orphan;row').errors.map((e) => e.message)).toEqual(['Data row without a header above it']);
+  it('reports rows above the first header, not a file of rows only', () => {
+    expect(parseImpex(';orphan;row\nINSERT_UPDATE Product;code[unique=true]\n;a').errors.map((e) => e.message)).toEqual(['Data row without a header above it']);
+    // The data of a header in another file (impex.includeExternalData).
+    const data = parseImpex(';a;1\n;b;2\n');
+    expect(data.errors).toEqual([]);
+    expect(data.orphanRows).toHaveLength(2);
   });
 });
 

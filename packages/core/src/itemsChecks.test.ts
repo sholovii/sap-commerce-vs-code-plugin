@@ -89,6 +89,16 @@ describe('checkItems: structure', () => {
   });
 });
 
+describe('checkItems: SAP code in bin/custom', () => {
+  it('lets SAP\'s own extensions use reserved typecodes', () => {
+    const xml = '<itemtypes><itemtype code="Lock" extends="GenericItem"><deployment table="locks" typecode="6755"/></itemtype></itemtypes>';
+    const types = new TypeIndex([parseItemsXml(`<items>${xml}</items>`, '/x/cloudcommons-items.xml', 'cloudcommons')]);
+    const codes = (isSap: boolean) => checkItems(types, { platformInstalled: true, isOwn: () => true, isSap: () => isSap }).map((p) => p.code);
+    expect(codes(false)).toContain('reserved-typecode');
+    expect(codes(true)).not.toContain('reserved-typecode');
+  });
+});
+
 describe('checkItems: best practices', () => {
   it('reports naming, persistence and dynamic attributes without a handler', () => {
     expect(
@@ -96,8 +106,9 @@ describe('checkItems: best practices', () => {
         <attribute qualifier="Size" type="java.lang.Integer"><persistence type="jalo"/></attribute>
         <attribute qualifier="computed" type="java.lang.String"><persistence type="dynamic"/></attribute>
         <attribute qualifier="URL" type="java.lang.String"><persistence type="dynamic" attributeHandler="urlHandler"/></attribute>
+        <attribute qualifier="viewed" type="java.lang.String" metatype="ViewAttributeDescriptor"><persistence type="dynamic"/></attribute>
       </attributes></itemtype></itemtypes>`),
-    ).toEqual(['warning type-name-case gadget', 'warning attribute-name-case Size', 'warning deprecated-persistence Size', 'error dynamic-without-handler computed']);
+    ).toEqual(['warning type-name-case gadget', 'warning attribute-name-case Size', 'warning deprecated-persistence Size', 'warning dynamic-without-handler computed']);
   });
 
   it('reports mandatory attributes added to an existing type without a default', () => {

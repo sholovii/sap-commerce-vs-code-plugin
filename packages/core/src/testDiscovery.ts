@@ -1,10 +1,11 @@
 // Finds the project's own tests: classes in the testsrc folders of custom (and other non-SAP)
 // extensions with one of SAP's test annotations, and their @Test methods.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import type { ProjectModel } from './discovery';
 import { javaCode } from './javaOutline';
 import { LineIndex, type Range } from './text';
+import { readText } from './readText';
 
 /** SAP's test categories (de.hybris.bootstrap.annotations), each run by its own ant target. */
 export type TestKind = 'unit' | 'integration' | 'manual' | 'demo' | 'performance';
@@ -81,7 +82,7 @@ export function discoverTests(project: ProjectModel): TestClass[] {
     if (extension.area === 'platform' || extension.area === 'modules') continue;
     for (const dir of TEST_DIRS) {
       for (const file of javaFilesIn(path.join(extension.dir, dir))) {
-        const test = parseTestClass(readFileSync(file, 'utf8'), file, extension.name);
+        const test = parseTestClass(readText(file), file, extension.name);
         if (test) tests.push(test);
       }
     }

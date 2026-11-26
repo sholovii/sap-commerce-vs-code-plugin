@@ -97,9 +97,8 @@ those classes are generated into `bootstrap/gensrc`.
 - To change one file anyway, use VS Code's own **File: Set Active Editor Writeable in
   Session** command. To turn the protection off for a folder, add it to
   `files.readonlyExclude`.
-- VS Code replaces the default rather than merging when a project or user sets
-  `files.readonlyInclude` itself. The extension detects that and offers to add its
-  patterns to the workspace settings.
+- When a project or user sets `files.readonlyInclude` itself, VS Code merges that value
+  with the default, so the SAP folders stay read-only unless a pattern is set to `false`.
 
 ### 2. Language support and validation: 54–71 days
 

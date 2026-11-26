@@ -1,6 +1,5 @@
 // Java files: generated Model, enum and DTO classes link back to items.xml and beans.xml;
 // classes used by Spring beans link to those beans; @Resource/@Qualifier names go to the bean.
-import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import {
   isInside,
@@ -17,6 +16,7 @@ import {
   type SpringIndex,
   type TypeIndex,
   type TypeInfo,
+  readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Command, type Hover, type Location } from 'vscode-languageserver';
 import { contains, toLocation } from '../lsp';
@@ -133,11 +133,24 @@ export function javaHoverLinks(project: JavaProject, file: string, text: string,
   return commands;
 }
 
-/** The Spring context Java code runs in: a web module's web context for its web/src, else core. */
+/**
+ * The Spring context Java code runs in: a web module's web context for its web/src; for an
+ * addon's acceleratoraddon/web/src, the web context of a storefront it's installed in (ant
+ * addoninstall makes the storefront require it; or the context reads the addon's files);
+ * else core.
+ */
 function contextOf(project: JavaProject, file: string): string {
-  const extension = project.java.extensionOf(file);
-  const web = extension ? project.model.extensions.find((e) => e.name === extension && e.webModule) : undefined;
-  return web && isInside(path.join(web.dir, 'web'), file) ? project.spring.contextFor(file, web.name) : 'core';
+  const name = project.java.extensionOf(file);
+  const extension = name ? project.model.extensions.find((e) => e.name === name) : undefined;
+  if (!extension) return 'core';
+  if (extension.webModule && isInside(path.join(extension.dir, 'web'), file)) return project.spring.contextFor(file, extension.name);
+  if (isInside(path.join(extension.dir, 'acceleratoraddon', 'web'), file)) {
+    const storefront = project.model.extensions.find((e) => e.webModule && e.requires.includes(extension.name));
+    if (storefront && project.spring.context(`web:${storefront.name}`)) return `web:${storefront.name}`;
+    const reading = project.spring.contexts.find((c) => c.kind === 'web' && c.files.some((f) => isInside(extension.dir, f)));
+    if (reading) return reading.id;
+  }
+  return 'core';
 }
 
 /** The property behind a getter/setter declared at the cursor: getWarrantyYears → warrantyYears. */
@@ -156,7 +169,7 @@ function extensionList(extensions: string[]): string {
 export function modelAccessorLocation(project: { java: JavaFiles }, typeCode: string, qualifier: string): Location | undefined {
   const [file] = project.java.findGenerated(`${typeCode}Model`);
   if (!file) return undefined;
-  const outline = parseJavaOutline(readFileSync(file, 'utf8'));
+  const outline = parseJavaOutline(readText(file));
   const capitalized = qualifier.charAt(0).toUpperCase() + qualifier.slice(1);
   const method = outline.methods.find((m) => m.name === `get${capitalized}` || m.name === `is${capitalized}`);
   return method ? toLocation({ file, range: method.nameRange }) : undefined;
@@ -174,7 +187,7 @@ export function modelClassLocation(project: { java: JavaFiles }, type: TypeInfo)
   const [file] = candidates;
   if (!file) return undefined;
   // Cheaper than an outline: code lenses ask for many of these at once.
-  const text = readFileSync(file, 'utf8');
+  const text = readText(file);
   const match = new RegExp(`\\b(?:class|enum)\\s+(${name})\\b`).exec(text);
   const lines = new LineIndex(text);
   const start = match ? match.index + match[0].length - name.length : 0;

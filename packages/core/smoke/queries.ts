@@ -1,8 +1,9 @@
 // Collects FlexibleSearch and Polyglot queries written out in full in a project's Java and XML
 // files: string literals (joined when only literals are concatenated), text blocks, and XML
 // values. Queries built from constants are skipped.
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import path from 'node:path';
+import { readText } from '../src';
 
 export interface FoundQuery {
   file: string;
@@ -43,7 +44,7 @@ export function findQueries(root: string, found: FoundQuery[] = []): FoundQuery[
     if (entry.isDirectory()) {
       if (!SKIPPED.has(entry.name) && !entry.name.startsWith('.')) findQueries(full, found);
     } else if (entry.name.endsWith('.java')) {
-      const text = readFileSync(full, 'utf8');
+      const text = readText(full);
       if (!/select|GET \{/i.test(text)) continue;
       for (const m of text.matchAll(LITERALS)) {
         const before = text.slice(Math.max(0, m.index - 40), m.index).trimEnd();
@@ -57,7 +58,7 @@ export function findQueries(root: string, found: FoundQuery[] = []): FoundQuery[
         if (looksLikeQuery(m[1]!)) found.push({ file: full, line: lineOf(text, m.index), text: m[1]!.replace(/\\\r?\n/g, '') });
       }
     } else if (entry.name.endsWith('.xml') && !entry.name.endsWith('-items.xml')) {
-      const text = readFileSync(full, 'utf8');
+      const text = readText(full);
       if (!/select/i.test(text)) continue;
       for (const m of text.matchAll(/="([^"]*)"|<!\[CDATA\[([\s\S]*?)\]\]>|>([^<]+)</g)) {
         const value = m[2] ?? unescapeXml(m[1] ?? m[3] ?? '');

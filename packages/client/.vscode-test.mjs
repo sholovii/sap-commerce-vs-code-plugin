@@ -37,6 +37,25 @@ if (antWorkspace) {
   throw new Error('Set HYBRIS_SMOKE_ANT_WORKSPACE to a .code-workspace file of an ant project.');
 }
 
+// A .code-workspace of a real project. With HYBRIS_SMOKE_JAVA_SETUP=1, runs Set Up Java Navigation,
+// which writes the settings into that file; a second run with HYBRIS_SMOKE_JAVA_PROBES (and
+// optionally HYBRIS_SMOKE_JAVA_XML, HYBRIS_SMOKE_JAVA_UNIT_TEST) checks what Red Hat Java then
+// resolves. See test/javaNavigation.test.ts. Installs Red Hat Java and Test Runner for Java into
+// .vscode-test.
+const javaWorkspace = process.env.HYBRIS_SMOKE_JAVA_WORKSPACE;
+if (javaWorkspace) {
+  profiles.push({
+    ...common,
+    label: 'smoke-java',
+    workspaceFolder: javaWorkspace,
+    installExtensions: ['redhat.java', 'vscjava.vscode-java-test'],
+    launchArgs: ['--disable-workspace-trust'],
+    mocha: { ...common.mocha, timeout: 20 * 60_000 },
+  });
+} else if (process.argv.includes('smoke-java')) {
+  throw new Error('Set HYBRIS_SMOKE_JAVA_WORKSPACE to a .code-workspace file of a real project.');
+}
+
 const smokeProject = process.env.HYBRIS_SMOKE_PROJECT;
 if (smokeProject) {
   profiles.push({ ...common, label: 'smoke', workspaceFolder: smokeProject });

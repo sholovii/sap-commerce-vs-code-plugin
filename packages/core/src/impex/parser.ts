@@ -142,7 +142,8 @@ export function parseImpex(text: string): ImpexDocument {
     errors: [],
   };
   const length = text.length;
-  let pos = 0;
+  // A byte order mark that came from disk (VS Code's documents have none).
+  let pos = text.charCodeAt(0) === 0xfeff ? 1 : 0;
 
   const lineEnd = (from: number) => {
     const n = text.indexOf('\n', from);
@@ -198,12 +199,24 @@ export function parseImpex(text: string): ImpexDocument {
     } else if (/^\$START_USERRIGHTS\b/.test(line)) {
       let cursor = nextLine(start);
       let blockEnd = end;
+      let ended = false;
       while (cursor < length) {
         const lineStart = skipBlanks(text, cursor);
         const lineText = text.slice(lineStart, contentEnd(lineStart));
         blockEnd = contentEnd(lineStart);
         cursor = nextLine(lineStart);
-        if (/^\$END_USERRIGHTS\b/.test(lineText)) break;
+        if (/^\$END_USERRIGHTS\b/.test(lineText)) {
+          ended = true;
+          break;
+        }
+      }
+      // SAP's reader imports user rights only at $END_USERRIGHTS, and until then reads every
+      // data row as a user rights line, also the rows of later headers.
+      if (!ended) {
+        doc.errors.push({
+          message: '$START_USERRIGHTS has no $END_USERRIGHTS: none of these user rights are imported, and the rows below are read as user rights too',
+          span: { start, end: start + '$START_USERRIGHTS'.length },
+        });
       }
       doc.userRights.push({ start, end: blockEnd });
       pos = cursor;
@@ -234,11 +247,14 @@ export function parseImpex(text: string): ImpexDocument {
       if (row.fields.every((f) => !f.value && !f.quoted)) continue;
       const block = doc.blocks.at(-1);
       if (block) block.rows.push(row);
-      else {
-        doc.orphanRows.push(row);
-        doc.errors.push({ message: 'Data row without a header above it', span: row.span });
-      }
+      else doc.orphanRows.push(row);
     }
+  }
+  // A file of rows only is the data of another file's header, read with
+  // impex.includeExternalData; rows above the first header of a file that has headers aren't.
+  if (doc.blocks.length > 0 && doc.orphanRows.length > 0) {
+    for (const row of doc.orphanRows) doc.errors.push({ message: 'Data row without a header above it', span: row.span });
+    doc.errors.sort((a, b) => a.span.start - b.span.start);
   }
 
   // Each usage sees the latest definition above it.

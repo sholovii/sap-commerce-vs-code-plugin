@@ -1,8 +1,8 @@
 // Where the ImpEx files of custom extensions use each type and attribute. Built on the first
 // request, then kept per file (by modification time and size) until the type system changes.
-import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
-import { impexUsages, parseImpex, type Location, type ProjectModel, type TypeIndex } from '@vscode-hybris/core';
+import { impexUsages, parseImpex, readText, type Location, type ProjectModel, type TypeIndex } from '@vscode-hybris/core';
 
 interface Entry {
   mtimeMs: number;
@@ -102,7 +102,7 @@ export class ImpexIndex {
       return;
     }
     if (known && known.openText === undefined && known.mtimeMs === stat.mtimeMs && known.size === stat.size) return;
-    this.entries.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, usages: usagesOf(readText(file), file, types) });
+    this.entries.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, usages: usagesOf(readTextOrEmpty(file), file, types) });
   }
 }
 
@@ -137,9 +137,9 @@ function usagesOf(text: string, file: string, types: TypeIndex): Map<string, Loc
   return result;
 }
 
-function readText(file: string): string {
+function readTextOrEmpty(file: string): string {
   try {
-    return readFileSync(file, 'utf8');
+    return readText(file);
   } catch {
     return '';
   }

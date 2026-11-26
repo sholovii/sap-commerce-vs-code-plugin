@@ -2,6 +2,7 @@
 // and keeps it on disk between sessions.
 import { mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
+import { readText } from '@vscode-hybris/core';
 
 interface Entry<T> {
   mtimeMs: number;
@@ -43,7 +44,7 @@ export class FileCache<T> {
       return entry.value;
     }
     this.misses++;
-    const value = compute(readFileSync(file, 'utf8'));
+    const value = compute(readText(file));
     this.entries.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, value });
     this.dirty = true;
     return value;

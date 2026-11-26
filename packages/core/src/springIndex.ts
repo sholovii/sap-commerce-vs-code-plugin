@@ -7,13 +7,14 @@
 // Files listed in a property are comma-separated, relative to the extension's resources folder or
 // `classpath:` paths (the resources folders of all loaded extensions). Imports are followed;
 // an imported file comes before the file importing it.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { isInside } from './paths';
 import type { LoadedExtension, ProjectModel } from './discovery';
 import { readProperties } from './properties';
 import { parseSpringXml, type SpringAlias, type SpringBean, type SpringFile, type SpringReference } from './springXml';
 import { childElement, childElements, parseXml } from './xml';
+import { readText } from './readText';
 
 export type SpringContextKind = 'global' | 'core' | 'web';
 
@@ -144,7 +145,7 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
 /** contextConfigLocation values (context-param and servlet init-param) of a web.xml. */
 export function webXmlConfigLocations(file: string): string[] {
   if (!existsSync(file)) return [];
-  const root = parseXml(readFileSync(file, 'utf8')).root;
+  const root = parseXml(readText(file)).root;
   if (!root) return [];
   const params = [
     ...childElements(root, 'context-param'),
@@ -269,7 +270,7 @@ export function buildSpringIndex(project: ProjectModel): SpringIndex {
   const parse = (file: string, extension: string) => {
     let spring = parsed.get(file);
     if (!spring) {
-      spring = parseSpringXml(readFileSync(file, 'utf8'), file, extension);
+      spring = parseSpringXml(readText(file), file, extension);
       parsed.set(file, spring);
     }
     return spring;

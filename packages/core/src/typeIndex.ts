@@ -1,5 +1,5 @@
 // The merged type system of a project: every items.xml of the loaded extensions, in load order.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ProjectModel } from './discovery';
 import {
@@ -11,6 +11,7 @@ import {
   type TypeKind,
   type TypeReference,
 } from './itemsXml';
+import { readText } from './readText';
 
 export interface TypeInfo {
   code: string;
@@ -142,6 +143,20 @@ export class TypeIndex {
     return this.attributesOf(code).find((a) => a.attribute.qualifier.toLowerCase() === key);
   }
 
+  /** The first subtype of `code`, at any depth, that has the attribute, with it. */
+  findAttributeInSubtypes(code: string, qualifier: string): { type: TypeInfo; attribute: InheritedAttribute } | undefined {
+    const seen = new Set<string>();
+    const pending = [...this.subTypes(code)];
+    for (let type = pending.shift(); type !== undefined; type = pending.shift()) {
+      if (seen.has(type.code.toLowerCase())) continue;
+      seen.add(type.code.toLowerCase());
+      const attribute = this.findAttribute(type.code, qualifier);
+      if (attribute) return { type, attribute };
+      pending.push(...this.subTypes(type.code));
+    }
+    return undefined;
+  }
+
   /** Every place a type is used by code: extends, attribute types, relation ends, collection and map types. */
   referencesTo(code: string): TypeReference[] {
     return this.referencesByCode.get(code.toLowerCase()) ?? [];
@@ -193,5 +208,5 @@ export function itemsFilesOf(project: ProjectModel): { file: string; extension: 
 
 /** Reads and parses every items.xml of the project. */
 export function buildTypeIndex(project: ProjectModel): TypeIndex {
-  return new TypeIndex(itemsFilesOf(project).map((f) => parseItemsXml(readFileSync(f.file, 'utf8'), f.file, f.extension)));
+  return new TypeIndex(itemsFilesOf(project).map((f) => parseItemsXml(readText(f.file), f.file, f.extension)));
 }

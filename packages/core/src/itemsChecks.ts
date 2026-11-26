@@ -42,6 +42,8 @@ export interface ItemsCheckContext {
   isOwn(extension: string): boolean;
   /** Whether `extension` requires `dependency`, directly or not. Skips the check when absent. */
   requires?(extension: string, dependency: string): boolean;
+  /** SAP's own extensions that ship as source to put in bin/custom (Cloud Hot Folder, …). */
+  isSap?(extension: string): boolean;
 }
 
 /** Typecodes up to this one are SAP's. */
@@ -134,7 +136,7 @@ function checkDeployments(types: TypeIndex, context: ItemsCheckContext, report: 
       const typecode = deployment.typecode.trim();
       if (!/^\d+$/.test(typecode)) {
         report({ severity: 'error', code: 'invalid-typecode', message: `Typecode "${typecode}" isn't a number`, location: deployment.location });
-      } else if (Number(typecode) <= LAST_RESERVED_TYPECODE) {
+      } else if (Number(typecode) <= LAST_RESERVED_TYPECODE && !context.isSap?.(declaration.extension)) {
         report({ severity: 'warning', code: 'reserved-typecode', message: `Typecodes up to ${LAST_RESERVED_TYPECODE} are reserved for SAP`, location: deployment.location });
       }
     }
@@ -284,8 +286,15 @@ function checkPractices(types: TypeIndex, file: ItemsFile, report: Report): void
     if (persistence === 'jalo' || persistence === 'cmp') {
       report({ severity: 'warning', code: 'deprecated-persistence', message: `Persistence "${persistence}" is deprecated; use property, or dynamic with an attribute handler`, location: attribute.location });
     }
-    if (persistence === 'dynamic' && !attribute.attributeHandler) {
-      report({ severity: 'error', code: 'dynamic-without-handler', message: 'A dynamic attribute needs an attributeHandler bean on <persistence>', location: attribute.location });
+    // Without a handler, the type's Jalo class computes the value, as in some of SAP's own types.
+    // The attributes of a view type are computed by its query.
+    if (persistence === 'dynamic' && !attribute.attributeHandler && attribute.metatype !== 'ViewAttributeDescriptor') {
+      report({
+        severity: 'warning',
+        code: 'dynamic-without-handler',
+        message: 'A dynamic attribute without an attributeHandler is computed by the Jalo class, which is deprecated; give <persistence> an attributeHandler bean',
+        location: attribute.location,
+      });
     }
     // Mandatory attributes added to a type that already has items: those items have no value.
     const owner = types.get(attribute.owner);

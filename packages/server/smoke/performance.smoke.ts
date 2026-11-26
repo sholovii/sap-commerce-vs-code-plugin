@@ -1,10 +1,10 @@
 // What the server spends on HYBRIS_SMOKE_PROJECT (or the shop fixture): startup with and without
 // the cache, memory, the work done on every configuration change, and typical requests.
 // Run with node --expose-gc for steadier memory numbers (NODE_OPTIONS=--expose-gc).
-import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findJavaQueries, findLayoutsInFolder, impexCompletionAt, modelConstantResolver, parseImpex, parseItemsXml, validateImpex } from '@vscode-hybris/core';
+import { findJavaQueries, findLayoutsInFolder, impexCompletionAt, modelConstantResolver, parseImpex, parseItemsXml, readText, validateImpex } from '@vscode-hybris/core';
 import { describe, it } from 'vitest';
 import { backofficeDiagnosticsByFile } from '../src/features/backoffice';
 import { diagnosticsByFile } from '../src/features/extensionConfig';
@@ -70,7 +70,7 @@ describe(`performance on ${project}`, () => {
       );
       const items = p.types.files.filter((f) => p.model.extensions.find((e) => e.name === f.extension)?.area === 'custom').sort((a, b) => b.attributes.length - a.attributes.length)[0];
       if (items) {
-        const text = readFileSync(items.file, 'utf8');
+        const text = readText(items.file);
         lines.push(
           `  editing the largest custom items.xml (${items.attributes.length} attributes, ${Math.round(text.length / 1024)} KB): parse ${median(() => parseItemsXml(text, items.file, items.extension))} ms, ` +
             `rebuild the types ${median(() => p.updateFile(items.file))} ms`,
@@ -99,7 +99,7 @@ describe(`performance on ${project}`, () => {
       const custom = p.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other');
       const impex = custom.flatMap((e) => largest(path.join(e.dir, 'resources'), '.impex', 1)).sort((a, b) => b.size - a.size)[0];
       if (impex) {
-        const text = readFileSync(impex.file, 'utf8');
+        const text = readText(impex.file);
         const context = { types, propertyKeys: new Set(p.propertyMap().keys()), platformInstalled: Boolean(p.layout.platformDir) };
         lines.push(`  largest custom ImpEx (${Math.round(impex.size / 1024)} KB): parse ${median(() => parseImpex(text))} ms, parse and validate ${median(() => validateImpex(parseImpex(text), context))} ms`);
         const doc = parseImpex(text);
@@ -116,7 +116,7 @@ describe(`performance on ${project}`, () => {
 
       const java = custom.flatMap((e) => largest(path.join(e.dir, 'src'), 'DaoImpl.java', 3)).sort((a, b) => b.size - a.size).slice(0, 3);
       for (const { file, size } of java) {
-        const text = readFileSync(file, 'utf8');
+        const text = readText(file);
         const queries = findJavaQueries(text, modelConstantResolver(types));
         lines.push(
           `  Java ${path.basename(file)} (${Math.round(size / 1024)} KB, ${queries.length} queries): find ${median(() => findJavaQueries(text, modelConstantResolver(types)))} ms, ` +

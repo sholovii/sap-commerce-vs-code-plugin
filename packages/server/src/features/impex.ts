@@ -1,5 +1,4 @@
 // ImpEx: diagnostics, go to definition, find usages, hover and completion.
-import { readFileSync } from 'node:fs';
 import {
   ATTRIBUTE_MODIFIERS,
   attributeKey,
@@ -16,6 +15,7 @@ import {
   type ImpexTarget,
   type Location as CoreLocation,
   type TypeIndex,
+  readText,
 } from '@vscode-hybris/core';
 import {
   CompletionItemKind,
@@ -212,7 +212,7 @@ function propertyLocations(project: ProjectState, key: string): CoreLocation[] {
   return project.propertyFiles().flatMap((file) => {
     let text: string;
     try {
-      text = readFileSync(file, 'utf8');
+      text = readText(file);
     } catch {
       return [];
     }

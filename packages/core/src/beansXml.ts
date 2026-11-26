@@ -1,10 +1,11 @@
 // Reads one <extension>-beans.xml (DTO beans, enums and events) with positions,
 // and merges all of them in load order.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ProjectModel } from './discovery';
 import { LineIndex, type Location } from './text';
 import { attribute, childElement, childElements, findAttribute, parseXml, type XmlElement } from './xml';
+import { readText } from './readText';
 
 export type BeanKind = 'bean' | 'enum' | 'event';
 
@@ -206,5 +207,5 @@ export function beansFilesOf(project: ProjectModel): { file: string; extension: 
 }
 
 export function buildBeanIndex(project: ProjectModel): BeanIndex {
-  return new BeanIndex(beansFilesOf(project).map((f) => parseBeansXml(readFileSync(f.file, 'utf8'), f.file, f.extension)));
+  return new BeanIndex(beansFilesOf(project).map((f) => parseBeansXml(readText(f.file), f.file, f.extension)));
 }

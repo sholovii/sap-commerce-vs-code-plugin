@@ -1,5 +1,5 @@
 // Problems of the custom extensions' items.xml and beans.xml files, for the Problems panel.
-import { checkBeans, checkItems, dependencyChecker, type Location } from '@vscode-hybris/core';
+import { checkBeans, checkItems, dependencyChecker, isSapExtension, type Location } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 import type { ProjectState } from '../workspace';
 
@@ -7,17 +7,23 @@ const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.
 
 export function itemsDiagnosticsByFile(project: ProjectState): Map<string, Diagnostic[]> {
   const own = new Set(project.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
+  const sap = new Set(project.model.extensions.filter(isSapExtension).map((e) => e.name));
   const problems = checkItems(project.types, {
     platformInstalled: Boolean(project.layout.platformDir),
     isOwn: (extension) => own.has(extension),
     requires: dependencyChecker(project.model),
+    isSap: (extension) => sap.has(extension),
   });
   return byFile(problems);
 }
 
 export function beansDiagnosticsByFile(project: ProjectState): Map<string, Diagnostic[]> {
   const own = new Set(project.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
-  const problems = checkBeans(project.beans, { isOwn: (extension) => own.has(extension), classExists: (className) => Boolean(project.java.find(className)) });
+  const problems = checkBeans(project.beans, {
+    isOwn: (extension) => own.has(extension),
+    platformInstalled: Boolean(project.layout.platformDir),
+    classExists: (className) => Boolean(project.java.find(className)),
+  });
   return byFile(problems);
 }
 

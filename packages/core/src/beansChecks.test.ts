@@ -67,4 +67,10 @@ describe('checkBeans', () => {
         <property name="helper" type="com.example.gadgets.data.Helper"/><property name="event" type="de.hybris.platform.servicelayer.event.events.AbstractEvent"/></bean>`),
     ).toEqual(['warning unknown-class com.example.gadgets.data.BaseData']);
   });
+
+  it('checks no classes without the platform, whose beans are unknown then', () => {
+    const file = parseBeansXml('<beans><bean class="com.example.gadgets.data.GadgetData" extends="com.example.gadgets.data.BaseData"/></beans>', '/gadgets-beans.xml', 'gadgets');
+    const codes = checkBeans(new BeanIndex([file]), { isOwn: () => true, platformInstalled: false, classExists: () => false }).map((p) => p.code);
+    expect(codes).not.toContain('unknown-class');
+  });
 });

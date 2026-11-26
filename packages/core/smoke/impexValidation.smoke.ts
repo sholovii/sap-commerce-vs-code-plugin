@@ -1,9 +1,9 @@
 // Validates every .impex file of the loaded extensions of HYBRIS_SMOKE_PROJECT (or the shop
 // fixture) and summarizes the problems by kind, separately for custom and SAP extensions.
-import { existsSync, readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, it } from 'vitest';
-import { buildTypeIndex, discoverProject, findLayoutsInFolder, parseImpex, projectProperties, readProperties, validateImpex } from '../src';
+import { buildTypeIndex, discoverProject, findLayoutsInFolder, parseImpex, projectProperties, readProperties, readText, validateImpex } from '../src';
 
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? path.resolve(import.meta.dirname, '../../../fixtures/shop'));
 
@@ -32,7 +32,7 @@ describe(`ImpEx validation on ${project}`, () => {
         const byCode = new Map<string, string[]>();
         const started = performance.now();
         for (const file of files) {
-          const text = readFileSync(file, 'utf8');
+          const text = readText(file);
           const doc = parseImpex(text);
           for (const p of validateImpex(doc, context)) {
             const line = doc.lines.positionAt(p.span.start).line;

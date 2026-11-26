@@ -1,8 +1,8 @@
 # vscode-hybris
 
 A VS Code extension for SAP Commerce (Hybris) projects: navigation, ImpEx and
-FlexibleSearch support, validation and test running. All planned phases are done except
-the optional 6.8; it hasn't been tried on Windows yet.
+FlexibleSearch support, validation and test running. All planned phases are done; it
+hasn't been tried on Windows yet.
 
 - [scope.md](scope.md): what we build and why
 - [plan.md](plan.md): how we build it, chunk by chunk
@@ -67,6 +67,24 @@ with the `hybris.tests` settings above (keep it outside the repo), then:
 
 ```bash
 HYBRIS_SMOKE_ANT_WORKSPACE=/path/to/project.code-workspace HYBRIS_SMOKE_TEST_CLASS=com.example.SomeTest npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-ant
+```
+
+To check Java navigation through Red Hat Java (installed into `.vscode-test` with Test Runner
+for Java), write a `.code-workspace` for the project with only its folder and
+`hybris.tests.javaHome`, then run twice: first the setup command, which writes its settings
+into that file, then the checks on a fresh Java import. The variables are described in
+`packages/client/test/javaNavigation.test.ts`.
+
+```bash
+HYBRIS_SMOKE_JAVA_WORKSPACE=/path/to/project.code-workspace HYBRIS_SMOKE_JAVA_SETUP=1 npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-java
+```
+
+```bash
+rm -rf .vscode-test/user-data/User/workspaceStorage/*/redhat.java
+```
+
+```bash
+HYBRIS_SMOKE_JAVA_WORKSPACE=/path/to/project.code-workspace HYBRIS_SMOKE_JAVA_PROBES='[{"file":"/path/to/Some.java","symbols":["FlexibleSearchService"]}]' npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-java
 ```
 
 To check discovery against the server, also point `HYBRIS_SMOKE_SERVER_LOG` at a

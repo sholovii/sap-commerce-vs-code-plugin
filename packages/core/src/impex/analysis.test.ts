@@ -50,6 +50,12 @@ describe('validateImpex', () => {
     ]);
   });
 
+  it('accepts a header column that only a subtype has, as SAP does for the rows of that subtype', () => {
+    expect(problems('INSERT_UPDATE Product;code[unique=true];refurbished\nShopProduct;p1;true')).toEqual([]);
+    // In a reference, only the referenced type and its supertypes count.
+    expect(problems('INSERT_UPDATE Warranty;code[unique=true];product(refurbished)')).toContainEqual(expect.stringMatching(/^error unknown-attribute (product|refurbished)$/));
+  });
+
   it('says when the case differs from the declaration, as a hint', () => {
     expect(problems('INSERT_UPDATE warranty;CODE[unique=true]')).toEqual(['hint type-case warranty', 'hint attribute-case CODE']);
   });

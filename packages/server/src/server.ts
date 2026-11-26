@@ -13,6 +13,7 @@ import {
   parseBackofficeConfig,
   parseFlexibleSearch,
   parseImpex,
+  parseSpringXml,
   rowToFlexibleSearch,
   type BackofficeFile,
   type FxsDocument,
@@ -171,7 +172,9 @@ connection.onDefinition(async ({ textDocument, position }) => {
     }
     case 'spring': {
       const target = springTargetAt(at.text, at.offset, at.project.java);
-      return target ? springDefinition(at.project, target, at.file, at.range(target)) : null;
+      if (!target) return null;
+      const loose = at.project.isLooseSpringFile(at.file) ? parseSpringXml(at.text, at.file, '') : undefined;
+      return springDefinition(at.project, target, at.file, at.range(target), loose);
     }
     case 'java': {
       const inQuery = javaQueryDefinition(javaHere(at));

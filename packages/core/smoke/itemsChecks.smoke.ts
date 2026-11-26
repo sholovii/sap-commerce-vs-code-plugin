@@ -2,7 +2,7 @@
 // problems in custom extensions by kind. CODES=a,b prints only those; SAMPLES=n samples each.
 import path from 'node:path';
 import { describe, it } from 'vitest';
-import { buildTypeIndex, checkItems, dependencyChecker, discoverProject, findLayoutsInFolder } from '../src';
+import { buildTypeIndex, checkItems, dependencyChecker, discoverProject, findLayoutsInFolder, isSapExtension } from '../src';
 
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? path.resolve(import.meta.dirname, '../../../fixtures/shop'));
 const SAMPLES = Number(process.env.SAMPLES ?? 3);
@@ -15,7 +15,7 @@ describe(`items.xml checks on ${project}`, () => {
       const types = buildTypeIndex(model);
       const own = new Set(model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
       const started = performance.now();
-      const problems = checkItems(types, { platformInstalled: Boolean(layout.platformDir), isOwn: (e) => own.has(e), requires: dependencyChecker(model) });
+      const problems = checkItems(types, { platformInstalled: Boolean(layout.platformDir), isOwn: (e) => own.has(e), requires: dependencyChecker(model), isSap: (e) => model.extensions.some((x) => x.name === e && isSapExtension(x)) });
       const lines = ['', `items.xml checks on ${layout.hybrisDir}: ${problems.length} problems in ${own.size} custom extensions, ${Math.round(performance.now() - started)} ms`];
       const byCode = new Map<string, typeof problems>();
       for (const p of problems) byCode.set(`${p.severity} ${p.code}`, [...(byCode.get(`${p.severity} ${p.code}`) ?? []), p]);

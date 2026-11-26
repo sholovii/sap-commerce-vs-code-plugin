@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
@@ -125,6 +125,18 @@ describe('discoverProject edge cases', () => {
       }),
     );
     expect(result.extensions.map((e) => `${e.name}:${e.reason}`)).toEqual(['core:listed']);
+  });
+
+  it('follows a linked custom folder, keeping the path through the link, and survives a loop', () => {
+    const layout = project({
+      'config/localextensions.xml': localExtensions('<path dir="${HYBRIS_BIN_DIR}" autoload="false"/><extension name="mine"/>'),
+      '../elsewhere/extensions/mine/extensioninfo.xml': extension('mine'),
+    });
+    symlinkSync(path.join(root, 'elsewhere', 'extensions'), path.join(root, 'hybris', 'bin', 'custom'));
+    symlinkSync(path.join(root, 'elsewhere'), path.join(root, 'elsewhere', 'extensions', 'loop'));
+    const result = discoverProject(layout);
+    expect(result.extensions.map((e) => `${e.name}:${path.relative(root, e.dir)}`)).toEqual([`mine:${path.join('hybris', 'bin', 'custom', 'mine')}`]);
+    expect(result.problems).toEqual([]);
   });
 
   it('respects the depth limit of a scan path', () => {

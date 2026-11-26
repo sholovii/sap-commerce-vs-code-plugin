@@ -1,6 +1,7 @@
 // Reads Java .properties files: `key=value`, `key: value` or `key value`, `#`/`!` comments,
 // `\` line continuations and escapes such as `\:`.
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync } from 'node:fs';
+import { readText } from './readText';
 
 export function parseProperties(text: string): Map<string, string> {
   const result = new Map<string, string>();
@@ -19,7 +20,7 @@ export function parseProperties(text: string): Map<string, string> {
 }
 
 export function readProperties(file: string): Map<string, string> {
-  return existsSync(file) ? parseProperties(readFileSync(file, 'utf8')) : new Map();
+  return existsSync(file) ? parseProperties(readText(file)) : new Map();
 }
 
 function endsWithContinuation(line: string): boolean {

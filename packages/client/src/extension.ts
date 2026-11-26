@@ -23,7 +23,7 @@ import { ExtensionsTree } from './extensionsTree';
 import { attachDebugger } from './attachDebugger';
 import { findType } from './findType';
 import { classNameAt, findClassWithJava, registerJavaHoverLinks } from './javaExtension';
-import { checkReadOnlySetting } from './readOnly';
+import { checkJavaNavigation, setUpJavaNavigation, type JavaSetupOptions } from './javaSetup';
 import { SapCommerceTests } from './tests/testController';
 import { connectSchemas } from './xmlSchemas';
 
@@ -38,6 +38,8 @@ export interface HybrisExtensionApi {
   serverInfo(): Promise<ServerInfo>;
   /** Top-level labels of the extensions tree, for tests. */
   extensionTreeLabels(): string[];
+  /** The loaded extensions of every installation, for tests. */
+  extensions(): Promise<ExtensionListEntry[]>;
   /** Resolves to the number of schemas given to Red Hat XML once it's active (0 without it). */
   readonly schemaAssociations: Promise<number>;
   /** The Test Explorer integration, for tests. */
@@ -51,7 +53,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const layouts = await findLayouts();
   void vscode.commands.executeCommand('setContext', 'hybris.active', layouts.length > 0);
   const schemaAssociations = connectSchemas(layouts, context);
-  if (layouts.length > 0) void checkReadOnlySetting(context);
+  if (layouts.length > 0) checkJavaNavigation(layouts, context);
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
   statusBar.name = 'SAP Commerce';
@@ -77,6 +79,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
     vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
+    vscode.commands.registerCommand('hybris.java.setUp', (options?: JavaSetupOptions) => setUpJavaNavigation(layouts, context, options)),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -117,6 +120,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     startupMs,
     serverInfo,
     extensionTreeLabels: () => tree.rootLabels(),
+    extensions: () => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD),
     schemaAssociations,
     tests,
   };
