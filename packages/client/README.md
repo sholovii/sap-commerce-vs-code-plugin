@@ -115,7 +115,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 
 ### ImpEx
 
-- Highlighting, snippets, and **Format Document** to line up the columns of each block.
+- Highlighting, snippets, and **Format Document** to line up the columns of each block, with
+  the options of the IntelliJ plugin's ImpEx code style (see Settings). Values are never changed.
 - Checks: unknown types, attributes, macros and modifiers, invalid modifier values, `lang` on
   an attribute that isn't localized, unknown `$config-` keys, rows with more values than
   columns, values that the enum of their column doesn't have, UPDATE or REMOVE without a
@@ -224,6 +225,47 @@ Java server uses 1.5–3 GB of memory.
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 
+### Checks
+
+Every check has a setting, `hybris.checks.<kind>.<check>` (for example
+`hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
+`error`, `warning`, `information`, `hint`, or `off`. The Settings editor lists them by kind of
+file under **SAP Commerce: … checks**; **SAP Commerce: Configure Checks** opens them. On a
+problem, the quick fixes **Turn off this check** and **Change this check's severity…** write the
+setting into the workspace settings (the user settings without a folder). Changes show in the
+Problems view at once. Syntax errors of ImpEx and queries stay errors.
+
+```json
+{
+  "hybris.checks.impex.unknownConfigProperty": "off",
+  "hybris.checks.itemsXml.reservedTypecode": "error"
+}
+```
+
+### ImpEx formatting
+
+| Setting | Default | What it does |
+|---|---|---|
+| `hybris.impex.format.alignment` | `headerAndValues` | Line up the `;` columns with the header (a table), among the values only (`values`), or not at all (`none`) |
+| `hybris.impex.format.spaceBeforeSemicolonInHeader` / `…InValues` | `false` / `false` | A space before each `;` of header lines, value lines |
+| `hybris.impex.format.spaceAfterSemicolonInHeader` / `…InValues` | `true` / `true` | A space after each `;` |
+| `hybris.impex.format.afterCommaInParameters` | `keep` | After `,` in `catalogVersion(catalog(id), version)`: `keep` as written, `space`, `none` |
+| `hybris.impex.format.afterCommaInModifiers` | `keep` | After `,` in `[unique=true, lang=en]` |
+| `hybris.impex.format.aroundEquals` | `keep` | Around `=` in modifiers |
+| `hybris.impex.format.aroundPipe` | `keep` | Around `|` between alternatives |
+| `hybris.impex.format.insideParentheses` / `insideSquareBrackets` | `keep` | Inside `( )` and `[ ]` of header cells |
+| `hybris.impex.format.maxBlankLines` | `-1` | Blank lines kept in a row; `-1` keeps all (never inside a value) |
+| `hybris.impex.format.formatterMarkers` | `true` | Leave the lines between `# @formatter:off` and `# @formatter:on` alone |
+
+The defaults give what the formatter always did. The IntelliJ plugin's defaults are
+`spaceBeforeSemicolonInValues: true`, `afterCommaInParameters`, `afterCommaInModifiers`,
+`aroundEquals` and `aroundPipe`: `space`, `insideParentheses` and `insideSquareBrackets`:
+`none`, `maxBlankLines: 2`. Its option for spaces after `,` inside values has no equivalent
+here: this formatter doesn't change values. The mode and the type always get one space between
+them.
+
+### Settings of other extensions
+
 The extension also sets defaults for settings of others. Your own values of these add to
 them; set a pattern to `false` to turn it off.
 
@@ -255,6 +297,8 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Attach Debugger to Server | Attach to a server started in debug mode |
 | SAP Commerce: Open Row as FlexibleSearch Query | In an ImpEx file: the query for the row under the cursor |
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
+| SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
+| SAP Commerce: Configure Checks | Open the settings of the checks |
 
 Click **SAP Commerce** in the status bar to see what was found.
 

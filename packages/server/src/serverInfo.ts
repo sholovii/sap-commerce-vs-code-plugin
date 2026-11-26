@@ -9,6 +9,8 @@ export function readInitializationOptions(raw: unknown): InitializationOptions {
   if (isRecord(raw) && Array.isArray(raw.workspaceFolders)) {
     options.workspaceFolders = raw.workspaceFolders.filter((f): f is string => typeof f === 'string');
   }
+  if (isRecord(raw) && isRecord(raw.checks)) options.checks = raw.checks;
+  if (isRecord(raw) && isRecord(raw.impexFormat)) options.impexFormat = raw.impexFormat;
   return options;
 }
 

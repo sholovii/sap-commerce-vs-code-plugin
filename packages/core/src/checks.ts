@@ -1,0 +1,146 @@
+// Every check this extension reports, with its kind of file, code and what it finds: the source
+// of the `hybris.checks.*` settings (one per check, generated into the client's package.json)
+// and of the quick fixes that turn a check off or change its severity. Parser syntax errors
+// aren't here: they stay errors.
+
+export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess';
+
+export type CheckSeverity = 'error' | 'warning' | 'info' | 'hint';
+
+/** A setting's value: `default` keeps the check's own severity, `off` hides it. */
+export type CheckSetting = 'default' | 'error' | 'warning' | 'information' | 'hint' | 'off';
+
+export interface CheckInfo {
+  kind: CheckKind;
+  code: string;
+  /** The check's usual severity (some depend on what they find). */
+  severity: CheckSeverity;
+  description: string;
+}
+
+export const CHECK_KINDS: Record<CheckKind, string> = {
+  configuration: 'Configuration (localextensions.xml, extensioninfo.xml)',
+  itemsXml: 'items.xml',
+  beansXml: 'beans.xml',
+  backoffice: 'Backoffice config',
+  impex: 'ImpEx',
+  flexibleSearch: 'FlexibleSearch and Polyglot Query (files and Java strings)',
+  businessProcess: 'Business process',
+};
+
+const check = (kind: CheckKind, code: string, severity: CheckSeverity, description: string): CheckInfo => ({ kind, code, severity, description });
+
+export const CHECKS: readonly CheckInfo[] = [
+  check('configuration', 'invalid-file', 'error', 'localextensions.xml or extensioninfo.xml without its root element.'),
+  check('configuration', 'unknown-variable', 'warning', 'A `${…}` in a path of localextensions.xml that no property defines.'),
+  check('configuration', 'missing-localextensions', 'info', 'No localextensions.xml in the config folder.'),
+  check('configuration', 'missing-extension', 'error', 'An extension localextensions.xml lists that isn\'t on disk.'),
+  check('configuration', 'missing-required-extension', 'error', 'An extension another one requires that isn\'t on disk.'),
+  check('configuration', 'duplicate-extension', 'warning', 'Two extensions on disk with the same name.'),
+  check('configuration', 'duplicate-requirement', 'warning', 'An extension required twice in one extensioninfo.xml.'),
+  check('configuration', 'dependency-cycle', 'error', 'Extensions that require each other.'),
+
+  check('itemsXml', 'unknown-type', 'error', 'A type no loaded extension declares.'),
+  check('itemsXml', 'missing-dependency', 'warning', 'A type from an extension this one doesn\'t require.'),
+  check('itemsXml', 'not-created', 'error', 'A type extended (autocreate="false") that no extension creates.'),
+  check('itemsXml', 'created-twice', 'error', 'A type created (autocreate="true") by two extensions.'),
+  check('itemsXml', 'missing-deployment', 'warning', 'A new item type without a deployment of its own.'),
+  check('itemsXml', 'missing-relation-deployment', 'warning', 'A many-to-many relation without a deployment.'),
+  check('itemsXml', 'invalid-typecode', 'error', 'A typecode that isn\'t a number from 1 to 32767.'),
+  check('itemsXml', 'reserved-typecode', 'warning', 'A typecode below 10000, which SAP keeps for itself.'),
+  check('itemsXml', 'duplicate-typecode', 'error', 'Two deployments with the same typecode.'),
+  check('itemsXml', 'duplicate-table', 'error', 'Two deployments with the same table.'),
+  check('itemsXml', 'duplicate-attribute', 'error', 'An attribute declared twice for a type.'),
+  check('itemsXml', 'missing-redeclare', 'error', 'An inherited attribute changed without redeclare="true".'),
+  check('itemsXml', 'needless-redeclare', 'warning', 'redeclare="true" on an attribute that isn\'t inherited.'),
+  check('itemsXml', 'duplicate-enum-value', 'warning', 'An enum value declared twice.'),
+  check('itemsXml', 'mandatory-without-default', 'warning', 'A mandatory attribute added to an existing type without a default.'),
+  check('itemsXml', 'type-name-case', 'warning', 'A type code that doesn\'t start with a capital letter.'),
+  check('itemsXml', 'attribute-name-case', 'warning', 'An attribute qualifier that doesn\'t start with a small letter.'),
+  check('itemsXml', 'deprecated-persistence', 'warning', 'Persistence type `jalo` or `cmp`, which SAP deprecates.'),
+  check('itemsXml', 'dynamic-without-handler', 'warning', 'A dynamic attribute without an attributeHandler (left to the Jalo class).'),
+  check('itemsXml', 'ordered-relation', 'info', 'An ordered relation end, which costs a column update on every change.'),
+  check('itemsXml', 'list-relation', 'info', 'A relation end of collection type list, which keeps an order.'),
+
+  check('beansXml', 'unknown-class', 'warning', 'A class in a property type that exists nowhere.'),
+  check('beansXml', 'duplicate-bean', 'error', 'A bean declared twice in one file with different templates or extends.'),
+  check('beansXml', 'duplicate-enum', 'error', 'An enum declared twice in one file.'),
+  check('beansXml', 'duplicate-property', 'warning', 'A property declared twice.'),
+  check('beansXml', 'duplicate-enum-value', 'error', 'An enum value declared twice.'),
+  check('beansXml', 'keyword-property', 'error', 'A property named with a Java keyword.'),
+  check('beansXml', 'unescaped-less-than', 'error', 'A `<` in a type that should be `&lt;`.'),
+  check('beansXml', 'unescaped-greater-than', 'hint', 'A `>` in a type, which `&gt;` makes clearer.'),
+  check('beansXml', 'unescaped-class', 'warning', 'A generic class in a class attribute.'),
+  check('beansXml', 'java-lang-prefix', 'hint', 'A `java.lang.` prefix the generator doesn\'t need.'),
+
+  check('backoffice', 'unknown-type', 'warning', 'A type no loaded extension declares.'),
+  check('backoffice', 'unknown-attribute', 'warning', 'An attribute the type and its supertypes don\'t have.'),
+  check('backoffice', 'unknown-merge-by', 'warning', 'A merge-by value SAP\'s config doesn\'t use.'),
+  check('backoffice', 'parent-not-supertype', 'warning', 'A parent that isn\'t a supertype of the context\'s type.'),
+  check('backoffice', 'unknown-parent-module', 'warning', 'A parent module that isn\'t a loaded extension.'),
+
+  check('impex', 'unknown-type', 'error', 'A type no loaded extension declares.'),
+  check('impex', 'type-case', 'hint', 'A type written in another case than it\'s declared.'),
+  check('impex', 'unknown-attribute', 'error', 'An attribute the type and its supertypes (or subtypes, in a header) don\'t have.'),
+  check('impex', 'attribute-case', 'hint', 'An attribute written in another case than it\'s declared.'),
+  check('impex', 'unknown-macro', 'warning', 'A macro used before any definition.'),
+  check('impex', 'unused-macro', 'hint', 'A macro defined and never used.'),
+  check('impex', 'unknown-modifier', 'warning', 'A modifier ImpEx doesn\'t know.'),
+  check('impex', 'invalid-modifier-value', 'warning', 'A modifier value of the wrong kind.'),
+  check('impex', 'lang-not-localized', 'warning', '`lang` on an attribute that isn\'t localized.'),
+  check('impex', 'unknown-config-property', 'info', 'A `$config-` key no properties file defines.'),
+  check('impex', 'too-many-values', 'warning', 'A row with more values than the header has columns.'),
+  check('impex', 'missing-unique', 'error', 'UPDATE or REMOVE without a unique column.'),
+  check('impex', 'unknown-enum-value', 'error', 'A value the enum of its column doesn\'t have.'),
+
+  check('flexibleSearch', 'unknown-type', 'error', 'A type no loaded extension declares.'),
+  check('flexibleSearch', 'type-case', 'hint', 'A type written in another case than it\'s declared.'),
+  check('flexibleSearch', 'unknown-alias', 'error', 'An alias the query doesn\'t define.'),
+  check('flexibleSearch', 'duplicate-alias', 'warning', 'An alias defined twice.'),
+  check('flexibleSearch', 'unknown-attribute', 'error', 'An attribute the type and its supertypes don\'t have.'),
+  check('flexibleSearch', 'not-localized', 'warning', '`[lang]` on an attribute that isn\'t localized.'),
+  check('flexibleSearch', 'unknown-language', 'warning', 'A language that isn\'t in lang.packs.'),
+  check('flexibleSearch', 'mixed-separators', 'hint', 'Both `.` and `:` used between alias and attribute.'),
+  check('flexibleSearch', 'polyglot-alias', 'error', 'An alias, which Polyglot Query doesn\'t support.'),
+  check('flexibleSearch', 'polyglot-unsupported', 'warning', 'Something else Polyglot Query doesn\'t support.'),
+  check('flexibleSearch', 'wrong-language', 'error', 'FlexibleSearch syntax in a Polyglot query, or the other way round.'),
+
+  check('businessProcess', 'unknown-node', 'error', 'A node name that doesn\'t exist in the process (it fails with NoSuchNodeException there).'),
+  check('businessProcess', 'duplicate-node', 'error', 'Two nodes with one id.'),
+  check('businessProcess', 'unknown-bean', 'warning', 'An action bean the core context doesn\'t have.'),
+  check('businessProcess', 'unreachable-node', 'hint', 'A node nothing leads to from the start node.'),
+  check('businessProcess', 'not-loaded', 'info', 'A process file no ProcessDefinitionResource of the core context loads.'),
+];
+
+/** `unknown-type` → `unknownType`. */
+const camel = (code: string) => code.replace(/-([a-z])/g, (_m, c: string) => c.toUpperCase());
+
+/** The setting of a check: `hybris.checks.impex.unknownType`. */
+export function checkSettingKey(kind: CheckKind, code: string): string {
+  return `hybris.checks.${kind}.${camel(code)}`;
+}
+
+export function findCheck(kind: CheckKind, code: string): CheckInfo | undefined {
+  return CHECKS.find((c) => c.kind === kind && c.code === code);
+}
+
+/**
+ * The severity a problem gets with the settings: its own for `default` (or no setting), none
+ * for `off`. `settings` maps setting keys to values.
+ */
+export function configuredSeverity(kind: CheckKind, code: string, own: CheckSeverity, settings: ReadonlyMap<string, string>): CheckSeverity | undefined {
+  if (!findCheck(kind, code)) return own;
+  const value = settings.get(checkSettingKey(kind, code)) as CheckSetting | undefined;
+  switch (value) {
+    case 'off':
+      return undefined;
+    case 'error':
+    case 'warning':
+    case 'hint':
+      return value;
+    case 'information':
+      return 'info';
+    default:
+      return own;
+  }
+}

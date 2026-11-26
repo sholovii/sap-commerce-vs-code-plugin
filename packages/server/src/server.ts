@@ -24,6 +24,7 @@ import {
   type SpringBean,
 } from '@vscode-hybris/core';
 import {
+  CodeActionKind,
   createConnection,
   DocumentFormattingRequest,
   DocumentSymbolRequest,
@@ -101,6 +102,7 @@ import {
   type TestListEntry,
   type TypeListEntry,
 } from './protocol';
+import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
 import { isExtensionConfigFile, Workspace, type JavaChange, type LoadStats, type ProjectState } from './workspace';
 
@@ -113,9 +115,13 @@ let workspace: Workspace | undefined;
 let markReady: () => void = () => {};
 const ready = new Promise<void>((resolve) => (markReady = resolve));
 const publishedDiagnostics = new Set<string>();
+const checks = new CheckSettings();
+let impexFormat = impexFormatOptions(undefined);
 
 connection.onInitialize((params): InitializeResult => {
   options = readInitializationOptions(params.initializationOptions);
+  checks.update({ hybris: { checks: options.checks } });
+  impexFormat = impexFormatOptions(options.impexFormat);
   return {
     capabilities: {
       textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -124,6 +130,7 @@ connection.onInitialize((params): InitializeResult => {
       hoverProvider: true,
       workspaceSymbolProvider: true,
       codeLensProvider: {},
+      codeActionProvider: { codeActionKinds: [CodeActionKind.QuickFix] },
       // " for XML attribute values; the others for ImpEx headers, modifiers and macros, and
       // FlexibleSearch braces, aliases and languages.
       completionProvider: { triggerCharacters: ['"', '$', ';', '[', '(', ',', '=', '{', '.', ':'] },
@@ -347,7 +354,7 @@ async function scriptFormatting(uri: string, range?: { start: Position; end: Pos
   if (at?.kind !== 'impex') return null;
   const doc = impexDocument(uri, at.text);
   const span = range && { start: doc.lines.offsetAt(range.start), end: doc.lines.offsetAt(range.end) };
-  return formatImpex(doc, span).map((edit) => ({ range: at.range(edit.span), newText: edit.newText }));
+  return formatImpex(doc, span, impexFormat).map((edit) => ({ range: at.range(edit.span), newText: edit.newText }));
 }
 
 connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<ImpexRowQuery | null> => {
@@ -367,6 +374,18 @@ connection.onRequest(COMPILED_BEAN_CLASS_METHOD, async ({ textDocument, position
   // A @Bean method's bean opens its configuration class.
   return bean?.compiled ? (bean.declaringClass ?? bean.className ?? null) : null;
 });
+
+// On a problem of a check: turn it off, or give it another severity (the client writes the setting).
+connection.onCodeAction(({ context }) =>
+  context.diagnostics.flatMap((diagnostic) => {
+    const check = (diagnostic.data as Partial<CheckData> | undefined)?.check;
+    if (!check) return [];
+    return [
+      { title: `Turn off this check (${check})`, kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], command: { title: 'Turn off', command: 'hybris.checks.set', arguments: [check, 'off'] } },
+      { title: "Change this check's severity…", kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], command: { title: 'Change severity', command: 'hybris.checks.configure', arguments: [check] } },
+    ];
+  }),
+);
 
 connection.onDocumentSymbol(({ textDocument }) => {
   const document = documents.get(textDocument.uri);
@@ -424,6 +443,16 @@ connection.onRequest(SERVER_INFO_METHOD, async (): Promise<ServerInfo> => {
 });
 
 // --- Keeping up with changes ---------------------------------------------------------
+
+// The client sends the hybris.checks and hybris.impex.format settings when they change: publish
+// the problems again (the formatter reads its options when asked).
+connection.onDidChangeConfiguration(async ({ settings }) => {
+  checks.update(settings);
+  impexFormat = impexFormatOptions((settings as { hybris?: { impex?: { format?: unknown } } } | undefined)?.hybris?.impex?.format);
+  await ready;
+  publishDiagnostics();
+  validateOpenScripts();
+});
 
 const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
@@ -612,13 +641,13 @@ function scheduleScriptValidation(uri: string, delayMs: number): void {
 
 async function validateScript(uri: string): Promise<void> {
   const at = await locate(uri, { line: 0, character: 0 });
-  if (at?.kind === 'impex') void connection.sendDiagnostics({ uri, diagnostics: impexDiagnostics(at.project, impexDocument(uri, at.text)) });
+  if (at?.kind === 'impex') void connection.sendDiagnostics({ uri, diagnostics: checks.apply('impex', impexDiagnostics(at.project, impexDocument(uri, at.text))) });
   else if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') {
-    void connection.sendDiagnostics({ uri, diagnostics: fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind) });
+    void connection.sendDiagnostics({ uri, diagnostics: checks.apply('flexibleSearch', fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind)) });
   } else if (at?.kind === 'java') {
-    void connection.sendDiagnostics({ uri, diagnostics: javaQueryDiagnostics(at.project, javaQueries.queries(uri, at.text, at.project.types), at.text) });
+    void connection.sendDiagnostics({ uri, diagnostics: checks.apply('flexibleSearch', javaQueryDiagnostics(at.project, javaQueries.queries(uri, at.text, at.project.types), at.text)) });
   } else if (at?.kind === 'process') {
-    void connection.sendDiagnostics({ uri, diagnostics: processDiagnostics(processHere(at)) });
+    void connection.sendDiagnostics({ uri, diagnostics: checks.apply('businessProcess', processDiagnostics(processHere(at))) });
   }
 }
 
@@ -705,10 +734,16 @@ function extensionList(project: ProjectState): ExtensionListEntry[] {
 function publishDiagnostics(): void {
   const current = new Set<string>();
   for (const project of workspace?.projects ?? []) {
-    // Configuration problems and the items.xml checks, which can land in the same file.
-    const byFile = diagnosticsByFile(project.model);
-    for (const checks of [itemsDiagnosticsByFile(project), beansDiagnosticsByFile(project), backofficeDiagnosticsByFile(project, openText)]) {
-      for (const [file, diagnostics] of checks) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
+    // Configuration problems and the items.xml checks, which can land in the same file; each kind
+    // as its settings want it.
+    const byFile = checks.applyByFile('configuration', diagnosticsByFile(project.model));
+    const kinds = [
+      checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
+      checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
+      checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
+    ];
+    for (const kind of kinds) {
+      for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
     }
     for (const [file, diagnostics] of byFile) {
       const uri = toUri(file);

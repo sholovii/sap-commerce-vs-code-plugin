@@ -16,6 +16,10 @@ export interface InitializationOptions {
   storageDir?: string;
   /** Workspace folders, to map documents of diff and PR views back to files. */
   workspaceFolders?: string[];
+  /** The hybris.checks settings at start, as `{ impex: { unknownType: 'off' } }`; changes come as configuration changes. */
+  checks?: unknown;
+  /** The hybris.impex.format settings at start. */
+  impexFormat?: unknown;
 }
 
 /** Custom request: every type and DTO bean, for the "Find type" picker. */

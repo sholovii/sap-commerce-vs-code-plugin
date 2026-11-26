@@ -99,38 +99,1835 @@
         "path": "./snippets/polyglotquery.json"
       }
     ],
-    "configuration": {
-      "title": "SAP Commerce",
-      "properties": {
-        "hybris.tests.javaHome": {
-          "type": "string",
-          "default": "",
-          "scope": "machine-overridable",
-          "markdownDescription": "JDK that runs ant, for example a JDK 21 for 2211-jdk21. **Set Up Java Navigation** gives it to Red Hat Java too. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced."
-        },
-        "hybris.tests.environment": {
-          "type": "object",
-          "default": {},
-          "additionalProperties": {
-            "type": "string"
+    "configuration": [
+      {
+        "title": "SAP Commerce",
+        "properties": {
+          "hybris.tests.javaHome": {
+            "type": "string",
+            "default": "",
+            "scope": "machine-overridable",
+            "markdownDescription": "JDK that runs ant, for example a JDK 21 for 2211-jdk21. **Set Up Java Navigation** gives it to Red Hat Java too. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced."
           },
-          "markdownDescription": "Extra environment variables for ant, for example `{\"HYBRIS_OPT_CONFIG_DIR\": \"${workspaceFolder}/core-customize/hybris/config/_local\"}`. `${workspaceFolder}` is replaced."
-        },
-        "hybris.tests.antArguments": {
-          "type": "array",
-          "items": {
-            "type": "string"
+          "hybris.tests.environment": {
+            "type": "object",
+            "default": {},
+            "additionalProperties": {
+              "type": "string"
+            },
+            "markdownDescription": "Extra environment variables for ant, for example `{\"HYBRIS_OPT_CONFIG_DIR\": \"${workspaceFolder}/core-customize/hybris/config/_local\"}`. `${workspaceFolder}` is replaced."
           },
-          "default": [],
-          "markdownDescription": "Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`."
-        },
-        "hybris.tests.buildFirst": {
-          "type": "boolean",
-          "default": false,
-          "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+          "hybris.tests.antArguments": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "default": [],
+            "markdownDescription": "Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`."
+          },
+          "hybris.tests.buildFirst": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: ImpEx formatting",
+        "properties": {
+          "hybris.impex.format.alignment": {
+            "type": "string",
+            "enum": [
+              "headerAndValues",
+              "values",
+              "none"
+            ],
+            "enumDescriptions": [
+              "The header's columns line up with the values' (a table)",
+              "Only the values' columns line up",
+              "No alignment"
+            ],
+            "default": "headerAndValues",
+            "markdownDescription": "How **Format Document** lines up the `;` columns of a block. The IntelliJ plugin's \"table-like style\" is `headerAndValues`.",
+            "order": 0
+          },
+          "hybris.impex.format.spaceBeforeSemicolonInHeader": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "A space before each `;` of a header line.",
+            "order": 1
+          },
+          "hybris.impex.format.spaceAfterSemicolonInHeader": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "A space after each `;` of a header line.",
+            "order": 2
+          },
+          "hybris.impex.format.spaceBeforeSemicolonInValues": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "A space before each `;` of a value line (the IntelliJ plugin has one).",
+            "order": 3
+          },
+          "hybris.impex.format.spaceAfterSemicolonInValues": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "A space after each `;` of a value line.",
+            "order": 4
+          },
+          "hybris.impex.format.afterCommaInParameters": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "After `,` between header parameters: `catalogVersion(catalog(id), version)`.",
+            "order": 5
+          },
+          "hybris.impex.format.afterCommaInModifiers": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "After `,` between modifiers: `[unique=true, lang=en]`.",
+            "order": 6
+          },
+          "hybris.impex.format.aroundEquals": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "Around `=` in modifiers: `[unique = true]`.",
+            "order": 7
+          },
+          "hybris.impex.format.aroundPipe": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "Around `|` between alternatives: `owner(Principal.uid | AbstractOrder.code)`.",
+            "order": 8
+          },
+          "hybris.impex.format.insideParentheses": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "Inside `(` and `)` of header parameters.",
+            "order": 9
+          },
+          "hybris.impex.format.insideSquareBrackets": {
+            "type": "string",
+            "enum": [
+              "keep",
+              "space",
+              "none"
+            ],
+            "enumDescriptions": [
+              "As written",
+              "One space",
+              "No space"
+            ],
+            "default": "keep",
+            "markdownDescription": "Inside `[` and `]` of modifiers.",
+            "order": 10
+          },
+          "hybris.impex.format.maxBlankLines": {
+            "type": "integer",
+            "default": -1,
+            "minimum": -1,
+            "markdownDescription": "Blank lines kept in a row; `-1` keeps them all. Blank lines inside a value are never touched.",
+            "order": 11
+          },
+          "hybris.impex.format.formatterMarkers": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "Leave the lines between `# @formatter:off` and `# @formatter:on` as they are.",
+            "order": 12
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: Configuration (localextensions.xml, extensioninfo.xml) checks",
+        "properties": {
+          "hybris.checks.configuration.invalidFile": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "localextensions.xml or extensioninfo.xml without its root element. Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.configuration.unknownVariable": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `${…}` in a path of localextensions.xml that no property defines. Usually a warning.",
+            "order": 1
+          },
+          "hybris.checks.configuration.missingLocalextensions": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "No localextensions.xml in the config folder. Usually a information.",
+            "order": 2
+          },
+          "hybris.checks.configuration.missingExtension": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An extension localextensions.xml lists that isn't on disk. Usually an error.",
+            "order": 3
+          },
+          "hybris.checks.configuration.missingRequiredExtension": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An extension another one requires that isn't on disk. Usually an error.",
+            "order": 4
+          },
+          "hybris.checks.configuration.duplicateExtension": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Two extensions on disk with the same name. Usually a warning.",
+            "order": 5
+          },
+          "hybris.checks.configuration.duplicateRequirement": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An extension required twice in one extensioninfo.xml. Usually a warning.",
+            "order": 6
+          },
+          "hybris.checks.configuration.dependencyCycle": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Extensions that require each other. Usually an error.",
+            "order": 7
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: items.xml checks",
+        "properties": {
+          "hybris.checks.itemsXml.unknownType": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type no loaded extension declares. Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.itemsXml.missingDependency": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type from an extension this one doesn't require. Usually a warning.",
+            "order": 1
+          },
+          "hybris.checks.itemsXml.notCreated": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type extended (autocreate=\"false\") that no extension creates. Usually an error.",
+            "order": 2
+          },
+          "hybris.checks.itemsXml.createdTwice": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type created (autocreate=\"true\") by two extensions. Usually an error.",
+            "order": 3
+          },
+          "hybris.checks.itemsXml.missingDeployment": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A new item type without a deployment of its own. Usually a warning.",
+            "order": 4
+          },
+          "hybris.checks.itemsXml.missingRelationDeployment": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A many-to-many relation without a deployment. Usually a warning.",
+            "order": 5
+          },
+          "hybris.checks.itemsXml.invalidTypecode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A typecode that isn't a number from 1 to 32767. Usually an error.",
+            "order": 6
+          },
+          "hybris.checks.itemsXml.reservedTypecode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A typecode below 10000, which SAP keeps for itself. Usually a warning.",
+            "order": 7
+          },
+          "hybris.checks.itemsXml.duplicateTypecode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Two deployments with the same typecode. Usually an error.",
+            "order": 8
+          },
+          "hybris.checks.itemsXml.duplicateTable": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Two deployments with the same table. Usually an error.",
+            "order": 9
+          },
+          "hybris.checks.itemsXml.duplicateAttribute": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute declared twice for a type. Usually an error.",
+            "order": 10
+          },
+          "hybris.checks.itemsXml.missingRedeclare": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An inherited attribute changed without redeclare=\"true\". Usually an error.",
+            "order": 11
+          },
+          "hybris.checks.itemsXml.needlessRedeclare": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "redeclare=\"true\" on an attribute that isn't inherited. Usually a warning.",
+            "order": 12
+          },
+          "hybris.checks.itemsXml.duplicateEnumValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An enum value declared twice. Usually a warning.",
+            "order": 13
+          },
+          "hybris.checks.itemsXml.mandatoryWithoutDefault": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A mandatory attribute added to an existing type without a default. Usually a warning.",
+            "order": 14
+          },
+          "hybris.checks.itemsXml.typeNameCase": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type code that doesn't start with a capital letter. Usually a warning.",
+            "order": 15
+          },
+          "hybris.checks.itemsXml.attributeNameCase": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute qualifier that doesn't start with a small letter. Usually a warning.",
+            "order": 16
+          },
+          "hybris.checks.itemsXml.deprecatedPersistence": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Persistence type `jalo` or `cmp`, which SAP deprecates. Usually a warning.",
+            "order": 17
+          },
+          "hybris.checks.itemsXml.dynamicWithoutHandler": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A dynamic attribute without an attributeHandler (left to the Jalo class). Usually a warning.",
+            "order": 18
+          },
+          "hybris.checks.itemsXml.orderedRelation": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An ordered relation end, which costs a column update on every change. Usually a information.",
+            "order": 19
+          },
+          "hybris.checks.itemsXml.listRelation": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A relation end of collection type list, which keeps an order. Usually a information.",
+            "order": 20
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: beans.xml checks",
+        "properties": {
+          "hybris.checks.beansXml.unknownClass": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A class in a property type that exists nowhere. Usually a warning.",
+            "order": 0
+          },
+          "hybris.checks.beansXml.duplicateBean": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A bean declared twice in one file with different templates or extends. Usually an error.",
+            "order": 1
+          },
+          "hybris.checks.beansXml.duplicateEnum": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An enum declared twice in one file. Usually an error.",
+            "order": 2
+          },
+          "hybris.checks.beansXml.duplicateProperty": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A property declared twice. Usually a warning.",
+            "order": 3
+          },
+          "hybris.checks.beansXml.duplicateEnumValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An enum value declared twice. Usually an error.",
+            "order": 4
+          },
+          "hybris.checks.beansXml.keywordProperty": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A property named with a Java keyword. Usually an error.",
+            "order": 5
+          },
+          "hybris.checks.beansXml.unescapedLessThan": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `<` in a type that should be `&lt;`. Usually an error.",
+            "order": 6
+          },
+          "hybris.checks.beansXml.unescapedGreaterThan": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `>` in a type, which `&gt;` makes clearer. Usually a hint.",
+            "order": 7
+          },
+          "hybris.checks.beansXml.unescapedClass": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A generic class in a class attribute. Usually a warning.",
+            "order": 8
+          },
+          "hybris.checks.beansXml.javaLangPrefix": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `java.lang.` prefix the generator doesn't need. Usually a hint.",
+            "order": 9
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: Backoffice config checks",
+        "properties": {
+          "hybris.checks.backoffice.unknownType": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type no loaded extension declares. Usually a warning.",
+            "order": 0
+          },
+          "hybris.checks.backoffice.unknownAttribute": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute the type and its supertypes don't have. Usually a warning.",
+            "order": 1
+          },
+          "hybris.checks.backoffice.unknownMergeBy": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A merge-by value SAP's config doesn't use. Usually a warning.",
+            "order": 2
+          },
+          "hybris.checks.backoffice.parentNotSupertype": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A parent that isn't a supertype of the context's type. Usually a warning.",
+            "order": 3
+          },
+          "hybris.checks.backoffice.unknownParentModule": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A parent module that isn't a loaded extension. Usually a warning.",
+            "order": 4
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: ImpEx checks",
+        "properties": {
+          "hybris.checks.impex.unknownType": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type no loaded extension declares. Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.impex.typeCase": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type written in another case than it's declared. Usually a hint.",
+            "order": 1
+          },
+          "hybris.checks.impex.unknownAttribute": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute the type and its supertypes (or subtypes, in a header) don't have. Usually an error.",
+            "order": 2
+          },
+          "hybris.checks.impex.attributeCase": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute written in another case than it's declared. Usually a hint.",
+            "order": 3
+          },
+          "hybris.checks.impex.unknownMacro": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A macro used before any definition. Usually a warning.",
+            "order": 4
+          },
+          "hybris.checks.impex.unusedMacro": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A macro defined and never used. Usually a hint.",
+            "order": 5
+          },
+          "hybris.checks.impex.unknownModifier": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A modifier ImpEx doesn't know. Usually a warning.",
+            "order": 6
+          },
+          "hybris.checks.impex.invalidModifierValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A modifier value of the wrong kind. Usually a warning.",
+            "order": 7
+          },
+          "hybris.checks.impex.langNotLocalized": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "`lang` on an attribute that isn't localized. Usually a warning.",
+            "order": 8
+          },
+          "hybris.checks.impex.unknownConfigProperty": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `$config-` key no properties file defines. Usually a information.",
+            "order": 9
+          },
+          "hybris.checks.impex.tooManyValues": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A row with more values than the header has columns. Usually a warning.",
+            "order": 10
+          },
+          "hybris.checks.impex.missingUnique": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "UPDATE or REMOVE without a unique column. Usually an error.",
+            "order": 11
+          },
+          "hybris.checks.impex.unknownEnumValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A value the enum of its column doesn't have. Usually an error.",
+            "order": 12
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: FlexibleSearch and Polyglot Query (files and Java strings) checks",
+        "properties": {
+          "hybris.checks.flexibleSearch.unknownType": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type no loaded extension declares. Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.flexibleSearch.typeCase": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type written in another case than it's declared. Usually a hint.",
+            "order": 1
+          },
+          "hybris.checks.flexibleSearch.unknownAlias": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An alias the query doesn't define. Usually an error.",
+            "order": 2
+          },
+          "hybris.checks.flexibleSearch.duplicateAlias": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An alias defined twice. Usually a warning.",
+            "order": 3
+          },
+          "hybris.checks.flexibleSearch.unknownAttribute": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute the type and its supertypes don't have. Usually an error.",
+            "order": 4
+          },
+          "hybris.checks.flexibleSearch.notLocalized": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "`[lang]` on an attribute that isn't localized. Usually a warning.",
+            "order": 5
+          },
+          "hybris.checks.flexibleSearch.unknownLanguage": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A language that isn't in lang.packs. Usually a warning.",
+            "order": 6
+          },
+          "hybris.checks.flexibleSearch.mixedSeparators": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Both `.` and `:` used between alias and attribute. Usually a hint.",
+            "order": 7
+          },
+          "hybris.checks.flexibleSearch.polyglotAlias": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An alias, which Polyglot Query doesn't support. Usually an error.",
+            "order": 8
+          },
+          "hybris.checks.flexibleSearch.polyglotUnsupported": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Something else Polyglot Query doesn't support. Usually a warning.",
+            "order": 9
+          },
+          "hybris.checks.flexibleSearch.wrongLanguage": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "FlexibleSearch syntax in a Polyglot query, or the other way round. Usually an error.",
+            "order": 10
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: Business process checks",
+        "properties": {
+          "hybris.checks.businessProcess.unknownNode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A node name that doesn't exist in the process (it fails with NoSuchNodeException there). Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.businessProcess.duplicateNode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "Two nodes with one id. Usually an error.",
+            "order": 1
+          },
+          "hybris.checks.businessProcess.unknownBean": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An action bean the core context doesn't have. Usually a warning.",
+            "order": 2
+          },
+          "hybris.checks.businessProcess.unreachableNode": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A node nothing leads to from the start node. Usually a hint.",
+            "order": 3
+          },
+          "hybris.checks.businessProcess.notLoaded": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A process file no ProcessDefinitionResource of the core context loads. Usually a information.",
+            "order": 4
+          }
         }
       }
-    },
+    ],
     "configurationDefaults": {
       "files.readonlyInclude": {
         "**/hybris/bin/platform/**": true,
@@ -192,6 +1989,21 @@
         "command": "hybris.java.goToDeclaration",
         "title": "Go to items.xml or beans.xml",
         "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.checks.open",
+        "title": "Configure Checks",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.checks.set",
+        "title": "Set a Check's Severity",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.checks.configure",
+        "title": "Change a Check's Severity",
+        "category": "SAP Commerce"
       }
     ],
     "views": {
@@ -245,6 +2057,18 @@
         {
           "command": "hybris.java.goToDeclaration",
           "when": "hybris.active && editorLangId == java"
+        },
+        {
+          "command": "hybris.checks.open",
+          "when": "hybris.active"
+        },
+        {
+          "command": "hybris.checks.set",
+          "when": "false"
+        },
+        {
+          "command": "hybris.checks.configure",
+          "when": "false"
         }
       ],
       "editor/context": [

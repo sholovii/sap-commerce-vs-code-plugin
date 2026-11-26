@@ -130,8 +130,8 @@ docs/        spike results and decisions
 | 10.1 | Model classes from your own code | 1 | 2.2 | done |
 | 10.2 | Java setup on demand, and kept up to date | 1–1.5 | 6.8, 9.1 | done |
 | **11** | **Settings for checks and formatting** | **2.5–3.5** | | |
-| 11.1 | Every check can be turned off or given another severity | 1.5–2 | – | planned |
-| 11.2 | ImpEx formatting options | 1–1.5 | 4.7 | planned |
+| 11.1 | Every check can be turned off or given another severity | 1.5–2 | – | done |
+| 11.2 | ImpEx formatting options | 1–1.5 | 4.7 | done |
 | **12** | **VS Code's own features, everywhere they fit** | **4.5–6.5** | | |
 | 12.1 | Audit: VS Code features by file kind | 0.5 | – | planned |
 | 12.2 | Outlines and breadcrumbs for more files | 1 | 12.1 | planned |
@@ -1045,6 +1045,12 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
 - Syntax errors of the parsers stay errors.
 - Done when every check has a setting with a description, a change shows in the Problems view
   at once, and the quick fixes write the right key.
+- Outcome: `core/src/checks.ts` (73 checks; a test reads each checker's code type and compares),
+  the settings generated into package.json by `client/src/checkSettings.test.ts`
+  (`UPDATE_CHECK_SETTINGS=1`), applied in `server/src/checkSettings.ts` where problems are
+  published. Each problem carries its setting's key in `data`, for the quick fixes. A setting's
+  `default` keeps the check's own severity, since some checks choose it by what they find.
+  **SAP Commerce: Configure Checks** opens the Settings editor at them.
 
 **11.2 ImpEx formatting options** (1–1.5 days). Needs: 4.7.
 - The options of the IntelliJ plugin (SAP Commerce Developers Toolset), as settings under
@@ -1055,6 +1061,11 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
 - Defaults keep today's output, so nobody's files reformat on update; the README shows the
   settings that match the IntelliJ plugin's defaults.
 - Done when each option has a test, and formatting twice changes nothing with any combination.
+- Outcome: options in `core/src/impex/format.ts` (`DEFAULT_IMPEX_FORMAT`,
+  `INTELLIJ_IMPEX_FORMAT`), checked over 20 combinations for stability and unchanged values.
+  The spacing inside header cells defaults to `keep`, so the defaults format as before; the one
+  change is a single space between mode and type, as the IntelliJ plugin has it. The plugin's
+  spacing after `,` inside values isn't offered: this formatter never changes values.
 
 ### Phase 12: VS Code's own features, everywhere they fit
 

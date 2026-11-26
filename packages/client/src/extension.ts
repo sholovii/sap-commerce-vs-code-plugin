@@ -92,6 +92,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       return done;
     }),
     vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
+    vscode.commands.registerCommand('hybris.checks.set', setCheck),
+    vscode.commands.registerCommand('hybris.checks.configure', configureCheck),
+    vscode.commands.registerCommand('hybris.checks.open', () => vscode.commands.executeCommand('workbench.action.openSettings', 'hybris.checks')),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -159,6 +162,8 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
   const initializationOptions: InitializationOptions = {
     layouts,
     workspaceFolders: (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
+    checks: vscode.workspace.getConfiguration('hybris').get('checks'),
+    impexFormat: vscode.workspace.getConfiguration('hybris.impex').get('format'),
   };
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
@@ -166,6 +171,8 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     documentSelector: [{ language: 'xml' }, { language: 'java' }, { language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }],
     initializationOptions,
     synchronize: {
+      // Changes of the check settings go to the server, which publishes the problems again.
+      configurationSection: ['hybris.checks', 'hybris.impex.format'],
       fileEvents: [
         vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex}'),
         // Generated classes, and classes component scans find.
@@ -190,6 +197,27 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     },
   };
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);
+}
+
+/** Writes a check's setting: in the workspace settings when a folder is open, else the user's. */
+async function setCheck(key: string, value: string): Promise<void> {
+  const target = vscode.workspace.workspaceFolders?.length ? vscode.ConfigurationTarget.Workspace : vscode.ConfigurationTarget.Global;
+  await vscode.workspace.getConfiguration().update(key, value, target);
+}
+
+/** Lets the user pick a check's severity. */
+async function configureCheck(key: string): Promise<void> {
+  const current = vscode.workspace.getConfiguration().get<string>(key) ?? 'default';
+  const choices: { label: string; value: string; description?: string }[] = [
+    { label: "The check's own severity", value: 'default' },
+    { label: 'Error', value: 'error' },
+    { label: 'Warning', value: 'warning' },
+    { label: 'Information', value: 'information' },
+    { label: 'Hint', value: 'hint' },
+    { label: 'Off', value: 'off' },
+  ].map((c) => (c.value === current ? { ...c, description: 'now' } : c));
+  const picked = await vscode.window.showQuickPick(choices, { title: key, placeHolder: 'Severity of this check' });
+  if (picked) await setCheck(key, picked.value);
 }
 
 /** From a Model class, enum or DTO under the cursor in Java, to where items.xml or beans.xml declares it. */

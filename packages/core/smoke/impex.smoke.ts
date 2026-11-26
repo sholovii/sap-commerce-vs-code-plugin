@@ -3,7 +3,7 @@
 import { readdirSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { formatImpex, parseImpex, readText } from '../src';
+import { DEFAULT_IMPEX_FORMAT, formatImpex, INTELLIJ_IMPEX_FORMAT, parseImpex, readText, type ImpexFormatOptions } from '../src';
 
 const project = path.resolve(process.env.HYBRIS_SMOKE_PROJECT ?? path.resolve(import.meta.dirname, '../../../fixtures/shop'));
 const SKIPPED = new Set(['node_modules', '.git', 'classes', 'testclasses', 'eclipsebin']);
@@ -67,12 +67,15 @@ describe(`ImpEx parser on ${project}`, () => {
     expect(crashes).toEqual([]);
   });
 
-  it('formats every file without changing values, and formatting again changes nothing', () => {
+  it.each([
+    ['defaults', DEFAULT_IMPEX_FORMAT],
+    ["the IntelliJ plugin's defaults", INTELLIJ_IMPEX_FORMAT],
+  ] as [string, ImpexFormatOptions][])('formats every file with %s without changing values, and formatting again changes nothing', (label, options) => {
     const apply = (text: string) => {
       const parts: string[] = [];
       let at = 0;
       const t0 = performance.now();
-      const edits = formatImpex(parseImpex(text));
+      const edits = formatImpex(parseImpex(text), undefined, options);
       formatMs += performance.now() - t0;
       for (const edit of edits) {
         parts.push(text.slice(at, edit.span.start), edit.newText);
@@ -83,7 +86,8 @@ describe(`ImpEx parser on ${project}`, () => {
     };
     let formatMs = 0;
     const content = (text: string) =>
-      parseImpex(text).blocks.map((b) => [b.header.mode, b.header.typeCode, ...b.header.columns.map((c) => c.text), ...b.rows.map((r) => r.fields.map((f) => f.value).join('|').replace(/\|+$/, ''))]);
+      // Header cells without whitespace: the options space them on purpose.
+      parseImpex(text).blocks.map((b) => [b.header.mode, b.header.typeCode, ...b.header.columns.map((c) => c.text.replace(/\s+/g, '')), ...b.rows.map((r) => r.fields.map((f) => f.value).join('|').replace(/\|+$/, ''))]);
     const changed: string[] = [];
     const unstable: string[] = [];
     let formatted = 0;
@@ -96,7 +100,7 @@ describe(`ImpEx parser on ${project}`, () => {
       if (apply(once) !== once) unstable.push(path.relative(project, file));
     }
     console.log(
-      `  formatter: ${formatted} files would change; ${Math.round(formatMs)} ms formatting (${Math.round(performance.now() - started)} ms with checks); ` +
+      `  formatter (${label}): ${formatted} files would change; ${Math.round(formatMs)} ms formatting (${Math.round(performance.now() - started)} ms with checks); ` +
         `values changed in ${changed.length}: ${changed.slice(0, 3).join(', ')}; unstable ${unstable.length}: ${unstable.slice(0, 3).join(', ')}`,
     );
     expect(changed.slice(0, 5)).toEqual([]);

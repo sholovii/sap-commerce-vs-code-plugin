@@ -39,3 +39,4 @@ export * from './processXml';
 export * from './componentScan';
 export * from './javaSpring';
 export * from './classFile';
+export * from './checks';
