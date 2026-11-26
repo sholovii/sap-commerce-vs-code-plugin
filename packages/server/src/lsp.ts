@@ -1,9 +1,24 @@
 // Small conversions between core types and LSP types.
-import type { Location as CoreLocation, Position, Problem, Range, SpringBean } from '@vscode-hybris/core';
+import { jarEntryOf, type Location as CoreLocation, type Position, type Problem, type Range, type SpringBean } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic, type Location } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 
-export const toUri = (file: string): string => URI.file(file).toString();
+import { JAR_SCHEME } from './protocol';
+
+/** A file's URI; a file inside a jar (`<jar>!/<entry>`) gets one the client serves from the jar. */
+export const toUri = (file: string): string => {
+  if (!jarEntryOf(file)) return URI.file(file).toString();
+  const slashed = file.replaceAll('\\', '/');
+  return URI.from({ scheme: JAR_SCHEME, path: slashed.startsWith('/') ? slashed : `/${slashed}` }).toString();
+};
+
+/** The `<jar>!/<entry>` path of a jar file's URI. */
+export const jarFileOf = (uri: string): string | undefined => {
+  const parsed = URI.parse(uri);
+  if (parsed.scheme !== JAR_SCHEME) return undefined;
+  // A Windows path comes as /C:/…
+  return /^\/[A-Za-z]:\//.test(parsed.path) ? parsed.path.slice(1) : parsed.path;
+};
 
 /** File path of a `file:` URI; undefined for other schemes. */
 export const toFile = (uri: string): string | undefined => {

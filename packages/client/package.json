@@ -2,7 +2,7 @@
   "name": "vscode-hybris",
   "displayName": "vscode-hybris",
   "description": "SAP Commerce (Hybris) navigation, language support and test running",
-  "version": "0.15.0",
+  "version": "0.16.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",

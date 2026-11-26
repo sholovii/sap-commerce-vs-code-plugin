@@ -106,6 +106,13 @@ are. After an update, a note names what's new, with the changelog a click away.
   is read from the class files: SAP's own components and configuration classes in its jars.
   The hover names the jar; **Go to Definition** opens the class through Language Support for
   Java when it runs, after **Set Up Java Navigation**.
+- Spring XML inside jars: a `classpath:` file that no extension's `resources` folder has is
+  read from the project's jars (the Backoffice imports its cockpit beans so), once they're read
+  in the background. Its beans open read-only from the jar, and the hover names the jar.
+- Backoffice modules: an extension with `<meta key="backoffice-module" value="true"/>` has its
+  `<ext>-backoffice-spring.xml` read in the Backoffice's web context (and a copy of it), as the
+  Backoffice loads it, so its references resolve to the Backoffice's and other modules' beans,
+  and it's checked. Java code in `backoffice/src` resolves its names there too.
 - `classpath*:` imports and imports with `*` in the path are followed (commercewebservices
   loads the web configs of OCC extensions so), and so are `<beans:import>`, `<beans:alias>` and
   `<beans:ref>` where Spring Security is the default namespace. Spring Security's
@@ -125,8 +132,8 @@ are. After an update, a note names what's new, with the changelog a click away.
     the file (an error; a warning for an alias, which Spring takes until it's used), or one that
     only some of them have (a warning); the quick fixes offer the closest names of that
     context. Names every context has without a definition (`messageSource`, `environment`, …)
-    count. A context that reads XML from jars (the Backoffice's cockpit beans) or through a
-    placeholder isn't checked for names: what it holds can't be seen;
+    count. A context that reads its XML through a placeholder isn't checked for names: what it
+    holds can't be seen;
   - an `<import>` of a file that is neither in an extension nor in a jar;
   - a bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or
     DTO the build generates; the quick fixes offer classes of the same simple name;
@@ -200,7 +207,8 @@ are. After an update, a note names what's new, with the changelog a click away.
 project's classpath, so go to definition, hover and find references in Java reach SAP's
 classes in jars, with their sources where SAP ships them, also from a `class` in Spring XML:
 
-- the source folders of your extensions (`src`, `testsrc`, `gensrc`, `web/src`, …), and SAP's
+- the source folders of your extensions (`src`, `testsrc`, `gensrc`, `web/src`,
+  `backoffice/src`, …), and SAP's
   web code that ant compiles into each storefront (`commonweb/src`, addons'
   `acceleratoraddon/web/src`), which SAP ships as sources only;
 - the jars of the platform and of the loaded extensions, one version per library (the first

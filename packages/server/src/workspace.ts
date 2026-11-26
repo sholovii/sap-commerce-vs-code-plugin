@@ -6,7 +6,9 @@ import {
   BeanIndex,
   classFolderListing,
   JarContents,
+  jarEntryOf,
   jarListing,
+  readJarEntryText,
   projectClassFolders,
   projectJars,
   beansFilesOf,
@@ -94,6 +96,8 @@ export class ProjectState {
   classMembers!: ClassMembersIndex;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
   private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
+  /** Spring files inside jars, by the jar's size and time, kept across loads. */
+  private readonly jarSpringFiles = new Map<string, { size: number; mtime: number; spring: SpringFile }>();
   /** Each jar's listing, by its size and time, kept across loads. */
   private readonly jarListings = new Map<string, { size: number; mtime: number; listing: JarListing }>();
 
@@ -309,6 +313,8 @@ export class ProjectState {
     // And the classes of the source folders, which the Spring checks look in too.
     if (!(await this.readSourceClassesInBackground())) return false;
     this.jarContents = new JarContents(listings);
+    // The Spring index again, with the XML files the contexts read from jars.
+    this.rebuildSpring();
     // The classes of the own beans that set properties, and their supertypes, for the property check.
     const own = new Set(model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
     const classes = new Set<string>();
@@ -400,9 +406,26 @@ export class ProjectState {
   private parseSpring(file: string, extension: string): SpringFile {
     let spring = this.springFiles.get(file);
     if (!spring) {
-      spring = this.parse(this.caches.spring, file, (text) => parseSpringXml(text, file, extension), () => emptySpringFile(file, extension));
+      spring = jarEntryOf(file) ? this.parseJarSpring(file, extension) : this.parse(this.caches.spring, file, (text) => parseSpringXml(text, file, extension), () => emptySpringFile(file, extension));
       this.springFiles.set(file, spring);
     }
+    return spring;
+  }
+
+  /** A Spring file inside a jar, parsed again only when the jar changes. */
+  private parseJarSpring(file: string, extension: string): SpringFile {
+    const jar = jarEntryOf(file)!.jar;
+    let stat;
+    try {
+      stat = statSync(jar);
+    } catch {
+      return emptySpringFile(file, extension);
+    }
+    const known = this.jarSpringFiles.get(file);
+    if (known && known.size === stat.size && known.mtime === stat.mtimeMs) return known.spring;
+    const text = readJarEntryText(file);
+    const spring = text === undefined ? emptySpringFile(file, extension) : parseSpringXml(text, file, extension);
+    this.jarSpringFiles.set(file, { size: stat.size, mtime: stat.mtimeMs, spring });
     return spring;
   }
 
@@ -427,7 +450,8 @@ export class ProjectState {
 
   private rebuildSpring(): void {
     const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
-    const resources = springResources(this.model, readImports);
+    // Once the jars are read, classpath locations no resources folder has are looked for in them.
+    const resources = springResources(this.model, readImports, this.jarContents);
     this.springResources = resources;
     const contexts = springContextsOf(this.model, readImports, resources);
     this.scanner.reset();

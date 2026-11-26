@@ -2,7 +2,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { discoverProject } from './discovery';
 import { findLayoutsInFolder } from './layout';
-import { buildSpringIndex, SpringIndex, type SpringContext } from './springIndex';
+import { buildSpringIndex, SpringIndex, springResources, type SpringContext } from './springIndex';
 import { parseSpringXml } from './springXml';
 
 describe('parseSpringXml', () => {
@@ -159,5 +159,32 @@ describe('SpringIndex uncertainty', () => {
     expect(unrelated.uncertain.map((r) => r.extension)).toEqual(['a']);
     const related = new SpringIndex(contexts, files, (x, y) => x === 'b' && y === 'a').resolve('core', 'service')!;
     expect(related.uncertain).toEqual([]);
+  });
+});
+
+describe('Spring XML inside jars', () => {
+  const project = discoverProject(findLayoutsInFolder(path.resolve(import.meta.dirname, '../../../fixtures/shop'))[0]!);
+  const jar = path.join(project.layout.hybrisDir, 'bin/modules/commerce-services/commercefacades/bin/commercefacadesserver.jar');
+  const files: [string, string][] = [
+    ['META-INF/commercefacades-jar-spring.xml', jar],
+    ['META-INF/commercefacades-jar-more-spring.xml', jar],
+    ['META-INF/other/cockpit-spring.xml', '/lib/cockpit.jar'],
+  ];
+  const jars = { xmlIn: (resource: string) => files.find(([entry]) => entry === resource.replace(/^\/+/, ''))?.[1], xmlFiles: () => files };
+  const resources = springResources(project, () => [], jars);
+
+  it('are found after the resources folders, for classpath locations', () => {
+    expect(resources.resolveAll('classpath:/META-INF/commercefacades-jar-spring.xml', undefined)).toEqual([{ file: `${jar}!/META-INF/commercefacades-jar-spring.xml`, extension: 'commercefacades' }]);
+    // A resources folder wins.
+    expect(resources.resolveAll('classpath:shopcore-spring.xml', undefined)[0]!.file).not.toContain('!/');
+    // Patterns match the jars' files too.
+    expect(resources.resolveAll('classpath*:/META-INF/*-jar-*spring.xml', undefined).map((r) => r.file.split('!/')[1])).toEqual(['META-INF/commercefacades-jar-spring.xml', 'META-INF/commercefacades-jar-more-spring.xml']);
+    expect(resources.resolveAll('classpath:/META-INF/missing-spring.xml', undefined)).toEqual([]);
+  });
+
+  it('import other files of their jar by a relative path', () => {
+    const inJar = `${jar}!/META-INF/commercefacades-jar-spring.xml`;
+    expect(resources.resolveImport('commercefacades-jar-more-spring.xml', inJar, 'commercefacades')).toEqual([{ file: `${jar}!/META-INF/commercefacades-jar-more-spring.xml`, extension: 'commercefacades' }]);
+    expect(resources.resolveImport('other/cockpit-spring.xml', inJar, 'commercefacades')).toEqual([]);
   });
 });

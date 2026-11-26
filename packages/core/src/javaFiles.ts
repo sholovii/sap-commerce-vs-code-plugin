@@ -17,6 +17,9 @@ const SOURCE_DIRS = [
   path.join('acceleratoraddon', 'web', 'src'),
   path.join('acceleratoraddon', 'web', 'testsrc'),
   path.join('commonweb', 'src'),
+  // A Backoffice extension's code, which the Backoffice loads.
+  path.join('backoffice', 'src'),
+  path.join('backoffice', 'testsrc'),
 ];
 
 export interface SourceRoot {

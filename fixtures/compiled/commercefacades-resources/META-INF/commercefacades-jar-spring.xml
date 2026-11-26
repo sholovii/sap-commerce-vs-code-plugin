@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. Inside commercefacadesserver.jar:
+     commercefacades-spring.xml imports it by its classpath path, as SAP's Backoffice imports its
+     cockpit beans. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<import resource="commercefacades-jar-more-spring.xml"/>
+
+	<bean id="sampleJarFormatter" class="de.hybris.platform.commercefacades.sample.SampleWarrantyHelper">
+		<property name="priority" value="1"/>
+	</bean>
+</beans>

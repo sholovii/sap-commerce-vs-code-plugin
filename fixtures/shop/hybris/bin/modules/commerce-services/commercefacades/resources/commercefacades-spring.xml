@@ -4,6 +4,9 @@
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
 
+	<!-- In commercefacadesserver.jar. -->
+	<import resource="classpath:/META-INF/commercefacades-jar-spring.xml"/>
+
 	<alias name="defaultProductConverter" alias="productConverter"/>
 	<bean id="defaultProductConverter" parent="abstractPopulatingConverter">
 		<property name="targetClass" value="de.hybris.platform.commercefacades.product.data.ProductData"/>

@@ -95,7 +95,7 @@ import {
 } from './features/processXml';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
-import { jdtClassName, toUri } from './lsp';
+import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
   COMPILED_BEAN_CLASS_METHOD,
   EXTENSIONS_METHOD,
@@ -765,6 +765,8 @@ function openText(file: string): string | undefined {
 function fileOf(uri: string): string | undefined {
   const parsed = URI.parse(uri);
   if (parsed.scheme === 'file') return normalizeDrive(parsed.fsPath);
+  const inJar = jarFileOf(uri);
+  if (inJar) return inJar;
   // A class Red Hat Java opens from a jar, when the project has its source: a Model class from
   // models.jar is its generated source, so items.xml is a lens away.
   const className = jdtClassName(uri);
@@ -862,7 +864,9 @@ async function readCompiledInBackground(project: ProjectState): Promise<void> {
   }
   const jarsStarted = Date.now();
   if (!(await project.readJarsInBackground())) return;
-  connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes)`);
+  connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes); Spring index rebuilt with the XML in jars`);
+  // Open process files check their beans against the index, which now has the jars' beans too.
+  validateOpenScripts();
   publishDiagnostics();
 }
 

@@ -5,7 +5,7 @@
 // folders of extensions that come compiled (classes without src), listed the same way.
 import { existsSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { readJarEntries } from './classFile';
+import { forEachJarFile, readJarEntries } from './classFile';
 import type { ProjectModel } from './discovery';
 
 export interface JarListing {
@@ -27,7 +27,29 @@ export function jarListing(jar: string): JarListing {
   return { classes, xml };
 }
 
-const JAR_FOLDERS = ['lib', 'bin', 'web/webroot/WEB-INF/lib'];
+// resources/backoffice holds SAP's Backoffice extensions' classes (<ext>_bof.jar).
+const JAR_FOLDERS = ['lib', 'bin', 'web/webroot/WEB-INF/lib', 'resources/backoffice'];
+
+/** A file inside a jar, as the indexes name it: `<jar>!/<entry>`. */
+export function jarEntryPath(jar: string, entry: string): string {
+  return `${jar}!/${entry.replace(/^\/+/, '')}`;
+}
+
+/** The jar and entry of such a path; undefined for a plain file. */
+export function jarEntryOf(file: string): { jar: string; entry: string } | undefined {
+  const m = /^(.+?\.jar)!\/(.+)$/i.exec(file);
+  return m ? { jar: m[1]!, entry: m[2]! } : undefined;
+}
+
+/** The text of a file inside a jar (UTF-8); undefined when it isn't there. */
+export function readJarEntryText(file: string): string | undefined {
+  const at = jarEntryOf(file);
+  if (!at) return undefined;
+  const entry = readJarEntries(at.jar).find((e) => e.name === at.entry);
+  let text: string | undefined;
+  if (entry) forEachJarFile(at.jar, [entry], (_name, data) => (text = data.toString('utf8')));
+  return text;
+}
 
 /** The classes under a class folder. */
 export function classFolderListing(dir: string): JarListing {
@@ -55,6 +77,7 @@ export function projectClassFolders(project: ProjectModel): string[] {
     for (const [classes, sources] of [
       ['classes', 'src'],
       ['web/webroot/WEB-INF/classes', 'web/src'],
+      ['backoffice/classes', 'backoffice/src'],
     ] as const) {
       const dir = path.join(extension.dir, ...classes.split('/'));
       if (existsSync(dir) && !existsSync(path.join(extension.dir, ...sources.split('/')))) folders.push(dir);
@@ -124,6 +147,11 @@ export class JarContents {
   /** The jar with an XML file at `resource` (a classpath path; a leading `/` is dropped). */
   xmlIn(resource: string): string | undefined {
     return this.xml.get(resource.replace(/^\/+/, ''));
+  }
+
+  /** Every XML file of the jars, with the first jar that has it. */
+  xmlFiles(): IterableIterator<[string, string]> {
+    return this.xml.entries();
   }
 
   /** Classes with this simple name, for a class that moved package. */

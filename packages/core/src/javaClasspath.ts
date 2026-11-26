@@ -42,12 +42,14 @@ export interface JavaClasspath {
   resourceFolders: string[];
 }
 
-const SOURCE_FOLDERS = ['src', 'testsrc', 'gensrc', 'web/src', 'web/testsrc', 'web/gensrc', 'acceleratoraddon/web/src', 'acceleratoraddon/web/testsrc'];
-const JAR_FOLDERS = ['bin', 'lib', 'web/webroot/WEB-INF/lib'];
+const SOURCE_FOLDERS = ['src', 'testsrc', 'gensrc', 'web/src', 'web/testsrc', 'web/gensrc', 'acceleratoraddon/web/src', 'acceleratoraddon/web/testsrc', 'backoffice/src', 'backoffice/testsrc'];
+// resources/backoffice: the classes of SAP's Backoffice extensions (<ext>_bof.jar).
+const JAR_FOLDERS = ['bin', 'lib', 'web/webroot/WEB-INF/lib', 'resources/backoffice'];
 const SAP_SOURCE_FOLDERS = ['commonweb/src', 'acceleratoraddon/web/src'];
 const CLASS_FOLDERS: { classes: string; sources: string }[] = [
   { classes: 'classes', sources: 'src' },
   { classes: 'web/webroot/WEB-INF/classes', sources: 'web/src' },
+  { classes: 'backoffice/classes', sources: 'backoffice/src' },
 ];
 
 const isOwn = (e: LoadedExtension) => e.area === 'custom' || e.area === 'other';
@@ -105,7 +107,8 @@ export function javaClasspath(project: ProjectModel): JavaClasspath {
       const dir = path.join(extension.dir, ...classes.split('/'));
       if (!existsSync(dir) || !hasEntries(dir)) continue;
       const src = path.join(extension.dir, ...sources.split('/'));
-      result.classFolders.push({ extension: classes === 'classes' ? extension.name : `${extension.name}-web`, dir, ...(existsSync(src) ? { sources: src } : {}) });
+      const packed = classes === 'classes' ? extension.name : classes.startsWith('backoffice/') ? `${extension.name}-backoffice` : `${extension.name}-web`;
+      result.classFolders.push({ extension: packed, dir, ...(existsSync(src) ? { sources: src } : {}) });
     }
   }
   return result;

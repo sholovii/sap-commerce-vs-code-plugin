@@ -19,4 +19,7 @@
 
 	<!-- sampleWarrantyHelper is a compiled class in commercefacadesserver.jar, with no source. -->
 	<alias name="sampleWarrantyHelper" alias="warrantyHelper"/>
+
+	<!-- sampleJarFormatter is declared in Spring XML inside commercefacadesserver.jar. -->
+	<alias name="sampleJarFormatter" alias="warrantyFormatter"/>
 </beans>

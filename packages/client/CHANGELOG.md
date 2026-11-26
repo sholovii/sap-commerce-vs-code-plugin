@@ -2,6 +2,12 @@
 
 One minor version per phase of the plan.
 
+## 0.16.0
+
+- Spring XML inside jars is read (the Backoffice's cockpit beans), and opens read-only.
+- Backoffice modules' Spring files are read in the Backoffice's web context, and checked.
+- Backoffice code (`backoffice/src`, SAP's `_bof.jar`) is in the indexes and the Java setup.
+
 ## 0.15.0
 
 - Checks for Spring XML: references to beans no context has, imports of files that aren't

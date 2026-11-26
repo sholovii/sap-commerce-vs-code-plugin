@@ -26,6 +26,8 @@ describe(`Spring checks on ${project}`, () => {
       const all = [...byFile].flatMap(([file, diagnostics]) => diagnostics.map((d) => ({ file, d })));
       const byCode = new Map<string, number>();
       for (const { d } of all) byCode.set(String(d.code), (byCode.get(String(d.code)) ?? 0) + 1);
+      const inJars = [...p.spring.files.values()].filter((f) => f.file.includes('!/'));
+      console.log(`  Spring files in jars: ${inJars.length}, with ${inJars.reduce((n, f) => n + f.beans.length, 0)} beans`);
       // Why contexts count as known in part (for the plan's measurement).
       const r = p.spring.resources!;
       for (const c of p.spring.contexts) {
@@ -34,7 +36,8 @@ describe(`Spring checks on ${project}`, () => {
           const sf = p.spring.files.get(f);
           for (const i of sf?.imports ?? []) if (!i.resource.includes('*') && r.resolveImport(i.resource, f, sf!.extension).length === 0) why.push(`${path.basename(f)} imports ${i.resource}${p.jarContents?.xmlIn(i.resource.replace(/^classpath\*?:/, '')) ? ' (jar)' : ''}`);
         }
-        if (why.length) console.log(`  ${c.id}: ${why.length} unresolved: ${why.slice(0, 4).join('; ')}`);
+        const hiding = why.filter((w) => w.includes('(jar)') || w.includes('${'));
+        if (hiding.length) console.log(`  ${c.id}: known in part: ${hiding.slice(0, 3).join('; ')}`);
       }
       console.log(
         `\nSpring checks on ${p.layout.hybrisDir}: jars read in ${jarsMs} ms (${p.jarContents?.classCount ?? 0} classes), checked in ${checkMs} ms (again ${againMs} ms); ` +

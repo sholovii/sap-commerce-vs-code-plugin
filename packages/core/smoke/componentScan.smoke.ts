@@ -60,6 +60,8 @@ describe(`Component scanning on ${project}`, () => {
         const web = contexts.find((c) => c.startsWith('web:'));
         if (web && !contexts.some((c) => c === 'core' || c === 'global')) return web;
         if (root.folder === 'src') return 'core';
+        // A Backoffice extension's code: the Backoffice's context, with the modules' beans.
+        if (root.folder?.startsWith('backoffice')) return spring.contexts.find((c) => c.backofficeModules)?.id ?? 'core';
         if (spring.context(`web:${root.extension}`)) return `web:${root.extension}`;
         const storefront = model.extensions.find((e) => e.webModule && root.extension && e.requires.includes(root.extension));
         return storefront && spring.context(`web:${storefront.name}`) ? `web:${storefront.name}` : 'core';

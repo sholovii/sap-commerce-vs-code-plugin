@@ -249,6 +249,12 @@ function contextOf(project: JavaProject, file: string): string {
     const reading = project.spring.contexts.find((c) => c.kind === 'web' && c.files.some((f) => isInside(extension.dir, f)));
     if (reading) return reading.id;
   }
+  // A Backoffice extension's code (widget controllers, actions) gets its fields from the
+  // Backoffice's context, which holds the modules' beans.
+  if (isInside(path.join(extension.dir, 'backoffice'), file)) {
+    const backoffice = project.spring.context('web:backoffice')?.backofficeModules ? 'web:backoffice' : project.spring.contexts.find((c) => c.backofficeModules)?.id;
+    if (backoffice) return backoffice;
+  }
   return 'core';
 }
 

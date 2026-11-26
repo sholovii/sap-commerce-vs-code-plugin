@@ -20,6 +20,7 @@
 // at all hides nothing (SAP's own extensions list some that don't exist, which the platform
 // skips). Names every application context has without a bean definition (`messageSource`, …)
 // count as known.
+import { jarEntryOf } from './jarContents';
 import type { SpringContext, SpringIndex } from './springIndex';
 import type { SpringBean, SpringFile } from './springXml';
 import type { Location } from './text';
@@ -116,7 +117,8 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
   };
 
   for (const file of index.files.values()) {
-    if (!context.isOwn(file.extension)) continue;
+    // Files in jars aren't yours to change, even in your own extensions' jars.
+    if (!context.isOwn(file.extension) || jarEntryOf(file.file)) continue;
 
     // Imports Spring can't follow either.
     if (context.xmlInJar) {

@@ -12,6 +12,7 @@
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { isInside } from './paths';
+import { jarEntryOf, jarEntryPath } from './jarContents';
 import type { LoadedExtension, ProjectModel } from './discovery';
 import { readProperties } from './properties';
 import { ComponentScanner } from './componentScan';
@@ -38,7 +39,12 @@ export interface SpringContext {
   configClasses?: string[];
   /** Locations web.xml or the properties list that name no file on disk (one in a jar, say). */
   unresolvedRoots?: string[];
+  /** A Backoffice web application's context: it has the Backoffice modules' Spring files too. */
+  backofficeModules?: boolean;
 }
+
+/** The Spring file a Backoffice web context imports to load the modules. */
+const BACKOFFICE_MODULE_AGGREGATOR = 'cockpit-module-aggregator-spring.xml';
 
 export interface Registration {
   name: string;
@@ -86,18 +92,29 @@ export interface SpringResources {
 }
 
 /** `readImports` returns the import resources of a Spring file (from the cache when possible). */
-export function springResources(project: ProjectModel, readImports: (file: string, extension: string) => string[]): SpringResources {
+/** XML files in the project's jars, for the classpath locations no resources folder has. */
+export interface JarXml {
+  /** The jar with the file at a classpath path. */
+  xmlIn(resource: string): string | undefined;
+  /** Every XML file of the jars, and the jar. */
+  xmlFiles(): Iterable<[string, string]>;
+}
+
+export function springResources(project: ProjectModel, readImports: (file: string, extension: string) => string[], jars?: JarXml): SpringResources {
   const resources = (e: LoadedExtension) => path.join(e.dir, 'resources');
+  const extensionOf = (file: string) =>
+    project.extensions.find((e) => isInside(e.dir, jarEntryOf(file)?.jar ?? file))?.name ?? project.extensions[0]?.name ?? '';
+  const inJar = (jar: string, entry: string): Resolved => ({ file: jarEntryPath(jar, entry), extension: extensionOf(jar) });
   const classpath = (relative: string, first: LoadedExtension | undefined) => {
     const clean = relative.replace(/^\/+/, '');
     for (const e of first ? [first, ...project.extensions] : project.extensions) {
       const file = path.join(resources(e), clean);
       if (existsSync(file)) return { file, extension: e.name };
     }
-    return undefined;
+    // After the resources folders, the jars (SAP's cockpit beans are there).
+    const jar = jars?.xmlIn(clean);
+    return jar ? inJar(jar, clean) : undefined;
   };
-  const extensionOf = (file: string) =>
-    project.extensions.find((e) => isInside(e.dir, file))?.name ?? project.extensions[0]?.name ?? '';
 
   // What each resources folder holds at its top, read once: most extensions can be skipped.
   const topLevel = new Map<string, Set<string>>();
@@ -143,6 +160,14 @@ export function springResources(project: ProjectModel, readImports: (file: strin
       }
       for (const file of candidates) if (isFile(file)) found.push({ file, extension: e.name });
     }
+    // Files in jars match too, after the resources folders.
+    if (jars) {
+      const patterns = segments.map(segmentPattern);
+      for (const [entry, jar] of jars.xmlFiles()) {
+        const parts = entry.split('/');
+        if (parts.length === patterns.length && parts.every((part, i) => patterns[i]!.test(part))) found.push(inJar(jar, entry));
+      }
+    }
     return found;
   };
 
@@ -174,8 +199,16 @@ export function springResources(project: ProjectModel, readImports: (file: strin
     return classpath(location, from);
   };
 
-  const resolveImport = (resource: string, file: string, extension: string): Resolved[] =>
-    resolveAll(resource, project.extensions.find((e) => e.name === extension), resource.trim().startsWith('classpath') ? undefined : path.dirname(file));
+  const resolveImport = (resource: string, file: string, extension: string): Resolved[] => {
+    const value = resource.trim();
+    // A relative import in a jar's file is another file of that jar.
+    const at = jarEntryOf(file);
+    if (at && !value.startsWith('classpath')) {
+      const entry = path.posix.normalize(path.posix.join(path.posix.dirname(at.entry), value.replace(/^\/+/, '')));
+      return jars?.xmlIn(entry) === at.jar ? [inJar(at.jar, entry)] : [];
+    }
+    return resolveAll(resource, project.extensions.find((e) => e.name === extension), value.startsWith('classpath') ? undefined : path.dirname(file));
+  };
 
   const expand = (roots: Resolved[]): string[] => {
     const ordered: string[] = [];
@@ -207,6 +240,8 @@ export function springContextsOf(
 ): SpringContext[] {
   const properties = projectProperties(project);
   const { resolveAll, expand } = resources;
+  const extensionOfFile = (file: string) => resources.extensionOf(file);
+  const resourcesFolder = (e: LoadedExtension) => path.join(e.dir, 'resources');
   // A location that resolves to no file: one in a jar, a placeholder, or a mistake.
   const resolving = (unresolved: string[]) => (value: string, from: LoadedExtension | undefined, baseDir?: string) => {
     const found = resolveAll(value, from, baseDir);
@@ -256,6 +291,27 @@ export function springContextsOf(
         unresolved,
       ),
     );
+  }
+  // Backoffice modules: an extension with <meta key="backoffice-module" value="true"/> has its
+  // resources/<ext>-backoffice-spring.xml loaded by the Backoffice in code (the cockpit module
+  // connector), into each Backoffice web application's context, after that context's own files:
+  // the web context of a module may name a module's bean. A Backoffice web context is one that
+  // imports the module aggregator.
+  const modules = project.extensions.flatMap((e) => {
+    if (e.meta['backoffice-module'] !== 'true') return [];
+    const file = path.join(resourcesFolder(e), `${e.name}-backoffice-spring.xml`);
+    return isFile(file) ? [{ file, extension: e.name }] : [];
+  });
+  if (modules.length) {
+    const moduleFiles = expand(modules);
+    for (const context of contexts) {
+      if (context.kind !== 'web') continue;
+      const loadsModules = context.files.some((file) => readImports(file, extensionOfFile(file)).some((i) => i.trim().endsWith(BACKOFFICE_MODULE_AGGREGATOR)));
+      if (!loadsModules) continue;
+      const seen = new Set(context.files);
+      context.files.push(...moduleFiles.filter((f) => !seen.has(f)));
+      context.backofficeModules = true;
+    }
   }
   return contexts;
 }

@@ -30,6 +30,9 @@ export interface InitializationOptions {
 }
 
 /** Custom request: every type and DTO bean, for the "Find type" picker. */
+/** The scheme of files inside jars (`hybris-jar:/path/x.jar!/META-INF/a-spring.xml`), which the client serves read-only. */
+export const JAR_SCHEME = 'hybris-jar';
+
 export const TYPES_METHOD = 'hybris/types';
 
 /** Custom request: links for the Java extension's hover at a position (a TextDocumentPositionParams). */

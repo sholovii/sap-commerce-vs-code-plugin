@@ -1,7 +1,7 @@
 # Implementation plan
 
-Status: phases 0–15 done; 7.2 is out of scope (no Windows machine to run it on). Last updated
-2026-11-26.
+Status: phases 0–16 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
+on). Last updated 2026-11-26.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -153,7 +153,11 @@ docs/        spike results and decisions
 | 15.2 | Unknown bean classes | 1–1.5 | 15.1 | done |
 | 15.3 | The same bean id twice | 0.5 | 15.1 | done |
 | 15.4 | Property names without a setter (optional) | 1.5–2 | 15.2 | done |
-| | **Total** | **about 147–195** | | |
+| **16** | **Spring beans the index doesn't see yet** | **4–5** | | |
+| 16.1 | Spring XML inside jars | 1.5–2 | 15.1 | done |
+| 16.2 | Backoffice module contexts | 1 | 16.1 | done |
+| 16.3 | Java-declared beans the index skips | 1.5–2 | 8.4 | skipped |
+| | **Total** | **about 151–200** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -1404,4 +1408,75 @@ duplicate ids on three projects. Reading every jar's class list takes 0.45–0.9
   0.6–4.4 s in the background after loading; checking 26–179 ms, and 16–74 ms again after a
   change. The fixture's Spring files have no problems; the extension tests make them in the
   editor (unsaved) and check each kind, with its quick fixes.
+
+### Phase 16: Spring beans the index doesn't see yet
+
+What the index can't see, it can't navigate to or check. Two gaps are left after phase 15: the
+Spring XML in jars, which the Backoffice and its modules are built on, and some of the ways Java
+declares beans (the README's known limitations). Measured on the 12 real projects before and
+after: beans in the index, references that resolve, and `@Resource` names that don't.
+
+**16.1 Spring XML inside jars** (1.5–2 days). Needs: 15.1.
+- A `classpath:` location (a context's root or an `<import>`) that no extension's `resources`
+  folder has, but a jar does (the jar index of 15.1 knows), is read from the jar: the
+  Backoffice web context imports `META-INF/backoffice-core-spring.xml` and others from SAP's
+  cockpit jars, and those import more. `classpath*:` patterns match jars' files too.
+- The jars are read in the background, so the Spring index is built again once they are, as it
+  is after the compiled classes (9.5). Parsed jar files are kept by the jar's size and time.
+- Navigation into them: a bean in a jar opens as a read-only document (`hybris-jar:` URIs, the
+  jar's path and the entry), which the client serves from the jar; hover names the jar.
+- The checks of 15.1 then see these contexts whole: they no longer skip them.
+- Done when the Backoffice web context has the cockpit beans, a reference to one goes to it,
+  and the real projects show no new unknown names (each looked at).
+- Outcome: `springResources` takes the jar index: a `classpath:` file no resources folder has
+  is read from its jar (`<jar>!/<entry>`), `classpath*:` patterns match the jars' files after
+  the resources folders, and a relative import in a jar's file is another file of that jar.
+  The project state parses them from the jar (kept by the jar's size and time) and builds the
+  index again once the jars are read; the checks skip files in jars. `toUri` gives them
+  `hybris-jar:` URIs, which the client serves read-only (`client/jarDocuments.ts`) and the
+  server maps back, so hover and definitions work inside them too. On the 12 projects: 9–16
+  files from jars with 450–510 beans each, and no context is known in part any more. New
+  reports, each looked at: 5 more `genericGraph` warnings in another project's copy of SAP's
+  platformwebservices (its context had read XML from a jar), and one name of a Backoffice
+  module (16.2). The fixture's commercefacades jar has two Spring files (one imports the other
+  by a relative path), imported by commercefacades-spring.xml; an alias of shopfacades names
+  their bean.
+
+**16.2 Backoffice module contexts** (1 day). Needs: 16.1.
+- Extensions with `<meta key="backoffice-module" value="true"/>` have their
+  `resources/<ext>-backoffice-spring.xml` loaded by the Backoffice, in code (the cockpit module
+  connector), not by an import. They become one context, Backoffice modules, under the
+  Backoffice web context, in load order: modules refer to each other's beans (yours to
+  `pcmbackoffice`'s), so one context for all of them. Today these files belong to no context:
+  their names resolve in the core context only, and they aren't checked.
+- Done when an own module's references resolve in that context, they're checked, and what's
+  left unknown on the real projects is looked at (widget jars may bring beans of their own).
+- Outcome: `springContextsOf` adds the modules' files to every web context that imports
+  `cockpit-module-aggregator-spring.xml` (SAP's Backoffice, and a project's copy of it), after
+  its own files, in load order: a project's Backoffice copy names a module's bean in its own web
+  context, so the modules are in the web application's context, not in one of their own.
+  Checking the module files showed a gap: a Backoffice extension's code is in `backoffice/src`
+  (compiled into `backoffice/classes`), and SAP's in `resources/backoffice/<ext>_bof.jar`, which
+  neither the source index, the jar index nor the Java setup read (from 7 to 127 unknown classes
+  a project, all gone once read; the Java setup lists them too now). Java code in
+  `backoffice/src` resolves its `@Resource` names in the Backoffice context: unresolved names
+  from 8 to 0 and from 3 to 1 on the two projects with Backoffice code. Left: one module names a
+  bean of an extension the project doesn't load.
+
+**16.3 Java-declared beans the index skips** (1.5–2 days). Needs: 8.4.
+- Your own stereotype annotations: an annotation type annotated with `@Component` (or another
+  stereotype) makes the classes it annotates components, in sources and class files.
+- The filters of `@ComponentScan` in Java configuration (include and exclude, as in XML).
+- Nested classes with a stereotype, named as Spring names them (`outer.Inner`).
+- `**` in a `classpath*:` import, in resources folders and jars.
+- A bean name given by a constant (`@Component(Names.X)`, `@Service(X)`), from the class's own
+  constants or an imported class's.
+- Done when each is in the index, and the `@Resource` names that don't resolve on the real
+  projects (1–15 on four of them after 8.4) are looked at again.
+- Outcome: skipped, after counting first. In the own code of 10 projects (about 1,600 classes
+  with a stereotype) there is no own stereotype annotation, no `@ComponentScan` filter and no
+  `**` import; SAP's modules have one bean name given by a constant. The `@Resource` names left
+  unresolved have other causes: Backoffice code, which now resolves in the Backoffice context
+  (16.2), and web contexts that really lack the bean (a web services copy without its
+  validators). The five stay in the README's known limitations.
 

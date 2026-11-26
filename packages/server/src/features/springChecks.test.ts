@@ -18,6 +18,11 @@ describe('Spring checks of a project', () => {
     // The compiled facades jar's classes are known.
     expect(project.jarContents!.hasClass('de.hybris.platform.commercefacades.sample.SampleWarrantyHelper')).toBe(true);
     expect(springDiagnosticsByFile(project)).toEqual(new Map());
+    // The Spring XML commercefacades imports from its jar is in the index: an alias of the fixture names a bean there.
+    const resolved = project.spring.resolve('core', 'warrantyFormatter');
+    expect(resolved?.bean?.file).toMatch(/commercefacadesserver\.jar!\/META-INF\/commercefacades-jar-spring\.xml$/);
+    // With the relative import inside the jar.
+    expect(project.spring.resolve('core', 'jarFormatter')?.bean?.id).toBe('sampleJarFormatter');
     // The source classes follow Java files as they come and go.
     const mapper = path.join(fixture, 'hybris/bin/custom/shop/shopocc/web/src/com/example/shop/occ/mapping/WarrantyMapper.java');
     expect(project.sourceClassIndex().names.has('com.example.shop.occ.mapping.WarrantyMapper')).toBe(true);

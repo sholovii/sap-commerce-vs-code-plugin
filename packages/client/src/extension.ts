@@ -31,6 +31,7 @@ import { setUpJavaNavigation, watchJavaNavigation, type JavaNavigationStatus, ty
 import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
+import { registerJarDocuments } from './jarDocuments';
 import { registerXmlLanguages } from './xmlLanguages';
 import { connectSchemas } from './xmlSchemas';
 
@@ -63,6 +64,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   void vscode.commands.executeCommand('setContext', 'hybris.active', layouts.length > 0);
   const schemaAssociations = connectSchemas(layouts, context);
   if (layouts.length > 0) registerXmlLanguages(context);
+  registerJarDocuments(context);
   if (layouts.length > 0) registerWelcome(context);
   const java: JavaNavigationStatus | undefined = layouts.length > 0 ? watchJavaNavigation(layouts, context) : undefined;
 
