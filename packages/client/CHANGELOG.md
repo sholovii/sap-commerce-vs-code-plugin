@@ -2,6 +2,11 @@
 
 One minor version per phase of the plan.
 
+## 0.16.1
+
+- Go to Definition and hover work in Git's read-only views of a Java file (a staged file, `HEAD`,
+  a diff), answered from your working copy.
+
 ## 0.16.0
 
 - Spring XML inside jars is read (the Backoffice's cockpit beans), and opens read-only.

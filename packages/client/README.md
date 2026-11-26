@@ -268,6 +268,11 @@ view does too, any time. The classpath is checked again when the loaded extensio
 changes (an upgrade), and on **Refresh Extensions**; when it's out of date, the update is
 offered once per change.
 
+In Git's read-only views of a Java file (a staged file opened from Source Control, `HEAD`, the
+left side of a diff), Go to Definition and hover are answered from your working copy of the same
+file: the same line where it's unchanged, else the nearest identical line. Red Hat Java doesn't
+navigate in those views itself.
+
 Until it's set up, Red Hat Java opens the project's Java files as "non-project files" and can't
 follow their classes: the first Java file you open offers the setup, once per workspace, when
 Red Hat Java is installed and the platform is on disk.

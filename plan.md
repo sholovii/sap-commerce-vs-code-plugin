@@ -157,6 +157,8 @@ docs/        spike results and decisions
 | 16.1 | Spring XML inside jars | 1.5–2 | 15.1 | done |
 | 16.2 | Backoffice module contexts | 1 | 16.1 | done |
 | 16.3 | Java-declared beans the index skips | 1.5–2 | 8.4 | skipped |
+| **17** | **Fixes from daily use (2)** | | | |
+| 17.1 | Navigation in Git's read-only views of Java files | 0.5 | 6.8 | done |
 | | **Total** | **about 151–200** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -1479,4 +1481,17 @@ after: beans in the index, references that resolve, and `@Resource` names that d
   unresolved have other causes: Backoffice code, which now resolves in the Backoffice context
   (16.2), and web contexts that really lack the bean (a web services copy without its
   validators). The five stay in the README's known limitations.
+
+### Phase 17: Fixes from daily use (2)
+
+**17.1 Navigation in Git's read-only views of Java files** (0.5 days). Needs: 6.8.
+- Found in daily use: a staged Java file opened from Source Control shows Git's view of the
+  index (`git:` URI, read-only, "(Index)" in its tab), where Red Hat Java doesn't navigate:
+  Cmd+click on `@Controller` did nothing, while the working copy navigates fine.
+- Outcome: `client/workingCopy.ts`: in a read-only view of a Java file (any scheme but `file:`
+  whose path is a workspace file), Go to Definition and hover ask the working copy's providers
+  (Red Hat Java's and this extension's) at the matching place: the same line where it's
+  unchanged, else the nearest identical line (indentation aside); nothing is forwarded where no
+  line matches. Tested with a view of another scheme on the fixture, and with Git's index view
+  of a controller on a real project with Red Hat Java.
 

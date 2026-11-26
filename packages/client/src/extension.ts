@@ -32,6 +32,7 @@ import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
+import { definitionFromWorkingCopy, hoverFromWorkingCopy, workingFileOf } from './workingCopy';
 import { registerXmlLanguages } from './xmlLanguages';
 import { connectSchemas } from './xmlSchemas';
 
@@ -202,6 +203,9 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       // A class with no source in the project may be in a jar: ask the Java extension, if it
       // runs. Also for a bean name whose bean is such a class.
       provideDefinition: async (document, position, token, next) => {
+        // A read-only view (Git's index or HEAD): the working copy's definition, Red Hat Java's too.
+        const fromWorkingCopy = await definitionFromWorkingCopy(document, position);
+        if (fromWorkingCopy) return fromWorkingCopy;
         if (redHatJavaAnswers(document, position)) return null;
         const result = await next(document, position, token);
         if (Array.isArray(result) ? result.length : result) return result;
@@ -212,7 +216,10 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
         return (className && (await findClassWithJava(className))) || result;
       },
       // Where Red Hat Java has its own hover, it carries our links (registerJavaHoverLinks).
-      provideHover: (document, position, token, next) => (redHatJavaAnswers(document, position) ? null : next(document, position, token)),
+      provideHover: async (document, position, token, next) => {
+        if (workingFileOf(document)) return (await hoverFromWorkingCopy(document, position)) ?? next(document, position, token);
+        return redHatJavaAnswers(document, position) ? null : next(document, position, token);
+      },
     },
   };
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);

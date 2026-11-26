@@ -24,6 +24,8 @@ const modelProbe = process.env.HYBRIS_SMOKE_JAVA_MODEL ? (JSON.parse(process.env
 const libraryProbes = process.env.HYBRIS_SMOKE_JAVA_LIBRARIES ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_LIBRARIES) as { file: string; className: string; after?: boolean }[]) : undefined;
 /** HYBRIS_SMOKE_JAVA_DOWNLOAD_SOURCES=1: between the two rounds of library probes, Download Library Sources (from Maven Central). */
 const downloadSources = Boolean(process.env.HYBRIS_SMOKE_JAVA_DOWNLOAD_SOURCES);
+/** HYBRIS_SMOKE_JAVA_GIT_VIEW: a Java file and names in it, Cmd+clicked in Git's view of the index (as Source Control opens a staged file). */
+const gitViewProbe = process.env.HYBRIS_SMOKE_JAVA_GIT_VIEW ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_GIT_VIEW) as { file: string; symbols: string[] }) : undefined;
 /** HYBRIS_SMOKE_JAVA_UNIT_TEST: a unit test class of a custom extension, to run on Red Hat Java's classpath. */
 const unitTest = process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST) as { file: string; className: string }) : undefined;
 
@@ -193,6 +195,22 @@ function serverMemoryMb(): number | undefined {
       await new Promise((r) => setTimeout(r, downloadSources ? 40_000 : 20_000));
       const second = await Promise.all(libraryProbes.map(open));
       libraryProbes.forEach((p, i) => console.log(`    library ${p.className}: first ${first[i]}\n      again ${second[i]}`));
+    }
+    // Git's read-only view of the index: forwarded to the working copy.
+    if (gitViewProbe) {
+      const file = vscode.Uri.file(gitViewProbe.file);
+      const view = await vscode.workspace.openTextDocument(file.with({ scheme: 'git', query: JSON.stringify({ path: file.fsPath, ref: '~' }) }));
+      for (const symbol of gitViewProbe.symbols) {
+        const text = view.getText();
+        const word = new RegExp(`\\b${symbol}\\b`, 'g');
+        word.lastIndex = text.indexOf('\n', text.lastIndexOf('\nimport '));
+        const position = view.positionAt((word.exec(text)?.index ?? 0) + 1);
+        const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', view.uri, position);
+        const location = found?.[0];
+        const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
+        results.push(`git view ${symbol} → ${uri ? uri.scheme : 'not resolved'}`);
+        console.log(`    git view (${view.uri.scheme}) ${symbol} → ${uri ? decodeURIComponent(uri.toString()).slice(0, 120) : 'not resolved'}`);
+      }
     }
     console.log(`    memory after resolving: ${serverMemoryMb() ?? '?'} MB`);
     assert.ok(results.every((r) => !r.endsWith('not resolved') && !r.includes('lacks')), results.join('\n'));
