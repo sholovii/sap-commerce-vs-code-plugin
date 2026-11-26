@@ -26,6 +26,7 @@ import { ExtensionsTree } from './extensionsTree';
 import { attachDebugger } from './attachDebugger';
 import { findType } from './findType';
 import { classNameAt, findClassWithJava, redHatJavaAnswers, registerJavaHoverLinks } from './javaExtension';
+import { downloadLibrarySources, type LibrarySourcesOptions } from './librarySources';
 import { setUpJavaNavigation, watchJavaNavigation, type JavaNavigationStatus, type JavaSetupOptions } from './javaSetup';
 import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
@@ -97,6 +98,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       await java?.update();
       return done;
     }),
+    vscode.commands.registerCommand('hybris.java.downloadSources', (options?: LibrarySourcesOptions) => downloadLibrarySources(layouts, context, options)),
     vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
     vscode.tasks.registerTaskProvider(ANT_TASK_TYPE, new AntTaskProvider(layouts)),
     vscode.commands.registerCommand('hybris.checks.set', setCheck),

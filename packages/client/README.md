@@ -184,7 +184,12 @@ classes in jars, with their sources where SAP ships them, also from a `class` in
   in load order, as in SAP's own class loader), and `models.jar` with the generated Model
   sources;
 - the compiled classes of SAP's module extensions, packed into jars in this extension's
-  storage (Red Hat Java takes only jars). The project isn't changed.
+  storage (Red Hat Java takes only jars). The project isn't changed;
+- jars that bundle another library's classes (a vendor's `-all.jar` with Jackson in it, SAP's
+  `ybootstrap.jar` with Jaxen) as copies in the same storage without those classes. Red Hat
+  Java doesn't keep the order of the classpath, so the bundle's copy could win, decompiled, over
+  the library's own jar and its sources. A jar counts as a bundle when it has nearly all of
+  another jar's classes and at least 10 of its own; two copies of one API are left as they are.
 
 It asks first, then writes these workspace settings: `java.project.sourcePaths`,
 `java.project.referencedLibraries`, `java.import.exclusions` (adds `**/hybris/**`, so SAP's
@@ -227,6 +232,25 @@ On a project with 184 extensions: the settings take 1–3 s (packing 99 module j
 time), definitions into SAP's jars resolve within about a minute of a clean import, and the
 Java server uses 1.5–3 GB of memory.
 
+Red Hat Java shows a library's sources when it finds them: it downloads them from Maven Central
+(into `~/.m2`) for jars that name their Maven artifact in a `pom.properties`. Jars built
+without Maven, Spring's, Tomcat's and Groovy's among them, don't name it, and the search Red Hat
+Java falls back on (search.maven.org) doesn't answer, so they open decompiled. **SAP Commerce:
+Download Library Sources** finds those. After you agree (it's offered once, after the setup),
+it looks each one up in `hybris.java.sourcesRepository` (Maven Central, or a mirror of it),
+downloads the sources jars there into this extension's storage, which your workspaces share,
+and adds them to `java.project.referencedLibraries`, where the setup keeps them. A library is
+found from its file name and packages, and taken only when the repository's checksum is the
+jar's own, so a patched build doesn't get another build's sources. Names go to the repository
+only for the libraries SAP ships; those of your own extensions are looked up by checksum alone,
+on Maven Central's search, a few per run (it allows about 100 lookups an hour). SAP's own jars
+have no public sources and aren't looked up. Each jar is asked about once, and Red Hat Java
+attaches the sources without a restart; a class it showed decompiled before may need
+**Developer: Reload Window**. On a 2211 project with 586 jars, 204 needed a lookup: 124 got
+sources the first time (about 90 MB, in a minute), 12 have none on Maven Central, and the rest
+waited for the search, of which about 45 (Spring Integration's and ZK's builds for SAP) aren't
+published there at all.
+
 ### Tests and debugging
 
 - **Test Explorer**: the test classes of your own extensions (`@UnitTest`,
@@ -250,6 +274,7 @@ Java server uses 1.5–3 GB of memory.
 | `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. |
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
+| `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
 
 ### Checks
 
@@ -332,6 +357,7 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Attach Debugger to Server | Attach to a server started in debug mode |
 | SAP Commerce: Open Row as FlexibleSearch Query | In an ImpEx file: the query for the row under the cursor |
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
+| SAP Commerce: Download Library Sources | Sources for the libraries Red Hat Java opens decompiled, from Maven Central or a mirror |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
 | SAP Commerce: Configure Checks | Open the settings of the checks |
 | SAP Commerce: Get Started | Open the walkthrough |

@@ -96,6 +96,7 @@ describe('javaSettings', () => {
     classFolders: [{ extension: 'commerceservices', dir: '/ws/hybris/bin/modules/cs/classes', sources: '/ws/hybris/bin/modules/cs/src' }],
     sources: { '/ws/hybris/bin/platform/bootstrap/bin/models.jar': '/ws/hybris/bin/platform/bootstrap/gensrc' },
     resourceFolders: ['/ws/hybris/bin/custom/a/resources'],
+    ownJars: [],
   };
 
   it('writes paths inside the workspace relative, others absolute, and keeps exclusions', () => {
@@ -131,7 +132,7 @@ describe('javaSettings', () => {
 });
 
 describe('javaTestSettings', () => {
-  const classpath = { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, resourceFolders: ['/ws/hybris/bin/custom/a/resources'] };
+  const classpath = { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, ownJars: [], resourceFolders: ['/ws/hybris/bin/custom/a/resources'] };
   const ours = {
     name: UNIT_TEST_CONFIG,
     workingDirectory: '/ws/hybris/bin/platform',
@@ -178,7 +179,7 @@ describe('the JDK', () => {
 
 describe('java.project.resourceFilters', () => {
   // Red Hat Java matches the whole name of each file and folder against the joined patterns.
-  const filters = javaSettings({ workspaceFolder: '/ws', classpath: { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, resourceFolders: [] }, packed: [] })
+  const filters = javaSettings({ workspaceFolder: '/ws', classpath: { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, ownJars: [], resourceFolders: [] }, packed: [] })
     .settings['java.project.resourceFilters'] as string[];
   const filtered = (name: string) => new RegExp(`^(?:${filters.join('|')})$`).test(name);
 
@@ -190,7 +191,7 @@ describe('java.project.resourceFilters', () => {
   it('keeps the user\'s filters', () => {
     const settings = javaSettings({
       workspaceFolder: '/ws',
-      classpath: { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, resourceFolders: [] },
+      classpath: { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, ownJars: [], resourceFolders: [] },
       packed: [],
       resourceFilters: ['node_modules', 'js-storefront'],
     }).settings;

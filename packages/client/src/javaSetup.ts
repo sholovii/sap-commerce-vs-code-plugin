@@ -7,11 +7,13 @@
 // opens, and an update when the classpath changes. The settings hold paths of this machine: when
 // they'd land in a .vscode/settings.json that git doesn't ignore, it offers to exclude the file
 // in this clone.
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import {
+  bundledJars,
   classpathFingerprint,
+  copyJarWithout,
   discoverProject,
   jarIsCurrent,
   jdkVersion,
@@ -23,9 +25,11 @@ import {
   writeJar,
   type HybrisLayout,
   type JavaClasspath,
+  type BundledJar,
   type PackedClassFolder,
 } from '@vscode-hybris/core';
 import { javaNavigationState, shouldOfferJavaSetup, type JavaNavigationState } from './javaSetupOffer';
+import { BUNDLE_COPIES_KEY, downloadedLibrarySources, offerLibrarySources } from './librarySources';
 import { excludeSettings, settingsInGit } from './settingsInGit';
 
 const RED_HAT_JAVA = 'redhat.java';
@@ -49,9 +53,24 @@ function planFor(layout: HybrisLayout, context: vscode.ExtensionContext): Plan |
   return { layout, folder, classpath, jarDir };
 }
 
-/** Packs the class folders whose jar is missing or older than its classes. */
-function pack(plan: Plan): { packed: PackedClassFolder[]; written: number } {
+/**
+ * Packs the class folders whose jar is missing or older than its classes, and writes the copies
+ * of bundles without the classes other jars have (again each time: what they leave out depends
+ * on the whole classpath).
+ */
+function pack(plan: Plan, bundles: readonly BundledJar[]): { packed: PackedClassFolder[]; written: number; replaced: Record<string, string> } {
   mkdirSync(plan.jarDir, { recursive: true });
+  const replaced: Record<string, string> = {};
+  for (const bundle of bundles) {
+    const copy = path.join(plan.jarDir, 'bundles', path.basename(bundle.jar));
+    const leaveOut = new Set(bundle.repeated);
+    try {
+      copyJarWithout(bundle.jar, copy, (name) => leaveOut.has(name));
+      replaced[bundle.jar] = copy;
+    } catch {
+      // Not copied: the bundle stays as it is.
+    }
+  }
   let written = 0;
   const packed = plan.classpath.classFolders.map((c) => {
     const jar = path.join(plan.jarDir, `${c.extension}.jar`);
@@ -61,7 +80,16 @@ function pack(plan: Plan): { packed: PackedClassFolder[]; written: number } {
     }
     return { jar, ...(c.sources ? { sources: c.sources } : {}) };
   });
-  return { packed, written };
+  return { packed, written, replaced };
+}
+
+/** Whether every bundle's copy is there and newer than the bundle. */
+function copiesCurrent(copies: readonly [string, string][]): boolean {
+  try {
+    return copies.every(([jar, copy]) => statSync(copy).mtimeMs >= statSync(jar).mtimeMs);
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -104,6 +132,10 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
     return false;
   }
   const { classpath } = plan;
+  const bundles = bundledJars(classpath.jars);
+  const bundleLine = bundles.length
+    ? `• ${bundles.length} ${bundles.length === 1 ? 'jar' : 'jars'} that bundle other libraries' classes (${bundles.map((b) => path.basename(b.jar)).join(', ')}), listed as copies without them, so those classes open from the libraries' own jars\n`
+    : '';
   const noPlatform = layout.platformDir ? '' : ' The platform isn\'t on disk, so SAP\'s classes won\'t resolve until it is.';
   const config = vscode.workspace.getConfiguration('java', plan.folder.uri);
   const testRunner = !!vscode.extensions.getExtension(TEST_RUNNER);
@@ -135,6 +167,7 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
         `This writes Java settings to the workspace settings:\n\n` +
         `• ${classpath.sourceFolders.length} source folders of your extensions, and ${classpath.sapSourceFolders.length} of SAP's web code that storefronts compile\n` +
         `• ${classpath.jars.length + classpath.classFolders.length} SAP libraries, ${classpath.classFolders.length} of them packed from module class folders into jars in this extension's storage\n` +
+        bundleLine +
         `• import of SAP's Eclipse projects, Gradle and Maven turned off for the hybris folder\n` +
         `• SAP's media store (hybris/data/media) and log files left out of what Red Hat Java keeps track of\n` +
         `• at least 4 GB of memory for the Java language server\n` +
@@ -148,7 +181,7 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
   );
   if (answer !== write && answer !== keep) return false;
 
-  const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Packing SAP module classes into jars…' }, async () => pack(plan));
+  const result = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Packing SAP module classes into jars…' }, async () => pack(plan, bundles));
   const { settings, skippedSourceFolders } = javaSettings({
     workspaceFolder: plan.folder.uri.fsPath,
     classpath,
@@ -156,6 +189,9 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
     exclusions: config.get<string[]>('import.exclusions'),
     vmArgs: config.get<string>('jdt.ls.vmargs') ?? undefined,
     resourceFilters: config.get<string[]>('project.resourceFilters'),
+    // Sources downloaded before (Download Library Sources) stay attached.
+    librarySources: downloadedLibrarySources(context, classpath.jars),
+    replacedJars: result.replaced,
   });
   if (jdk) settings['java.configuration.runtimes'] = javaRuntimes(jdk.home, jdk.version, userValue('configuration.runtimes'));
   if (testRunner) {
@@ -174,12 +210,14 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
     await vscode.workspace.getConfiguration(undefined, plan.folder.uri).update(key, value, vscode.ConfigurationTarget.Workspace);
   }
   await context.workspaceState.update(FINGERPRINT_KEY, classpathFingerprint(classpath));
+  await context.workspaceState.update(BUNDLE_COPIES_KEY, Object.entries(result.replaced));
   const excluded = answer === keep && inGit === 'untracked' ? excludeSettings(plan.folder.uri.fsPath) : undefined;
 
   const skipped =
     (excluded ? ' .vscode/settings.json is kept out of git in this clone (.git/info/exclude).' : '') +
     (skippedSourceFolders.length ? ` ${skippedSourceFolders.length} source folders outside the workspace folder were left out.` : '') +
     (!jdk && required ? ` No JDK ${required} found: Red Hat Java compiles with the Java it runs on, and unit tests that mock classes may fail.` : '');
+  if (options.confirm !== false) void offerLibrarySources(layouts, context, classpath.jars);
   if (options.restart === false) return true;
   const restart = await vscode.window.showInformationMessage(
     `Java settings written (${result.written} jars packed).${skipped} Restart Red Hat Java now so it imports the classpath?`,
@@ -261,7 +299,9 @@ export class JavaNavigationStatus implements vscode.Disposable {
       const plan = planFor(layout, this.context);
       if (!plan) return this.state;
       currentFingerprint = classpathFingerprint(plan.classpath);
-      jarsCurrent = plan.classpath.classFolders.every((c) => jarIsCurrent(c.dir, path.join(plan.jarDir, `${c.extension}.jar`)));
+      jarsCurrent =
+        plan.classpath.classFolders.every((c) => jarIsCurrent(c.dir, path.join(plan.jarDir, `${c.extension}.jar`))) &&
+        copiesCurrent(this.context.workspaceState.get<[string, string][]>(BUNDLE_COPIES_KEY) ?? []);
     }
     const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(layout.hybrisDir));
     const sourcePaths = folder && vscode.workspace.getConfiguration('java', folder.uri).inspect('project.sourcePaths');

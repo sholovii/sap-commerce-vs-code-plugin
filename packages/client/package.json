@@ -2,7 +2,7 @@
   "name": "vscode-hybris",
   "displayName": "vscode-hybris",
   "description": "SAP Commerce (Hybris) navigation, language support and test running",
-  "version": "0.13.0",
+  "version": "0.14.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -26,7 +26,8 @@
       "restrictedConfigurations": [
         "hybris.tests.javaHome",
         "hybris.tests.environment",
-        "hybris.tests.antArguments"
+        "hybris.tests.antArguments",
+        "hybris.java.sourcesRepository"
       ]
     },
     "virtualWorkspaces": false
@@ -199,6 +200,12 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+          },
+          "hybris.java.sourcesRepository": {
+            "type": "string",
+            "default": "https://repo1.maven.org/maven2",
+            "scope": "machine-overridable",
+            "markdownDescription": "Maven repository that **Download Library Sources** looks libraries up in and downloads their sources jars from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). The libraries of your own extensions are looked up by checksum on Maven Central's search, which is asked only when this is Maven Central."
           },
           "hybris.checks.scope": {
             "type": "string",
@@ -2075,6 +2082,11 @@
         "icon": "$(coffee)"
       },
       {
+        "command": "hybris.java.downloadSources",
+        "title": "Download Library Sources",
+        "category": "SAP Commerce"
+      },
+      {
         "command": "hybris.java.goToDeclaration",
         "title": "Go to items.xml or beans.xml",
         "category": "SAP Commerce"
@@ -2146,6 +2158,10 @@
         },
         {
           "command": "hybris.java.setUp",
+          "when": "hybris.active"
+        },
+        {
+          "command": "hybris.java.downloadSources",
           "when": "hybris.active"
         },
         {

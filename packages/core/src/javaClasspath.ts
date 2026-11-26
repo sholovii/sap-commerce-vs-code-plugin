@@ -36,6 +36,8 @@ export interface JavaClasspath {
   classFolders: JavaClassFolder[];
   /** Jar → sources to attach (a folder or an archive). */
   sources: Record<string, string>;
+  /** The jars of the project's own extensions (in `jars` too). */
+  ownJars: string[];
   /** The `resources` folders of the project's own extensions, for running tests. */
   resourceFolders: string[];
 }
@@ -51,14 +53,15 @@ const CLASS_FOLDERS: { classes: string; sources: string }[] = [
 const isOwn = (e: LoadedExtension) => e.area === 'custom' || e.area === 'other';
 
 export function javaClasspath(project: ProjectModel): JavaClasspath {
-  const result: JavaClasspath = { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, resourceFolders: [] };
+  const result: JavaClasspath = { sourceFolders: [], sapSourceFolders: [], jars: [], classFolders: [], sources: {}, ownJars: [], resourceFolders: [] };
   const seenLibraries = new Set<string>();
-  const addJars = (dir: string) => {
+  const addJars = (dir: string, own = false) => {
     for (const name of jarsIn(dir)) {
       // The same library often sits in several extensions, in other versions too.
       if (seenLibraries.has(libraryName(name))) continue;
       seenLibraries.add(libraryName(name));
       result.jars.push(path.join(dir, name));
+      if (own) result.ownJars.push(path.join(dir, name));
     }
   };
 
@@ -88,7 +91,7 @@ export function javaClasspath(project: ProjectModel): JavaClasspath {
       const resources = path.join(extension.dir, 'resources');
       if (existsSync(resources)) result.resourceFolders.push(resources);
       // Their own jars still count: libraries in lib and WEB-INF/lib.
-      for (const folder of JAR_FOLDERS.filter((f) => f !== 'bin')) addJars(path.join(extension.dir, ...folder.split('/')));
+      for (const folder of JAR_FOLDERS.filter((f) => f !== 'bin')) addJars(path.join(extension.dir, ...folder.split('/')), true);
       continue;
     }
     for (const folder of JAR_FOLDERS) addJars(path.join(extension.dir, ...folder.split('/')));
@@ -153,6 +156,10 @@ export interface JavaSettingsInput {
   vmArgs?: string | undefined;
   /** The current java.project.resourceFilters. */
   resourceFilters?: readonly string[] | undefined;
+  /** Jar → the sources jar downloaded for it (librarySources.ts). */
+  librarySources?: Readonly<Record<string, string>>;
+  /** Jar → the copy listed instead: bundles without the classes other jars have (classpathBundles.ts). */
+  replacedJars?: Readonly<Record<string, string>>;
 }
 
 export interface JavaSettings {
@@ -185,16 +192,21 @@ export const JAVA_RESOURCE_FILTERS = ['sys_\\w+', '.+\\.log(\\.\\d+)?'];
  */
 export function javaSettings(input: JavaSettingsInput): JavaSettings {
   const root = input.workspaceFolder;
-  const inside = (p: string) => {
-    const relative = path.relative(root, p);
-    return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : undefined;
-  };
-  const place = (p: string) => inside(p) ?? p.split(path.sep).join('/');
+  const inside = (p: string) => insideFolder(root, p);
+  const place = (p: string) => settingsPath(root, p);
   const sourceFolders = [...input.classpath.sourceFolders, ...input.classpath.sapSourceFolders];
   const skippedSourceFolders = sourceFolders.filter((f) => !inside(f));
+  const replaced = input.replacedJars ?? {};
+  const listed = (jar: string) => place(replaced[jar] ?? jar);
   const sources: Record<string, string> = {};
-  for (const [jar, src] of Object.entries(input.classpath.sources)) sources[place(jar)] = place(src);
+  for (const [jar, src] of Object.entries(input.classpath.sources)) sources[listed(jar)] = place(src);
   for (const p of input.packed) if (p.sources) sources[place(p.jar)] = place(p.sources);
+  for (const [jar, src] of Object.entries(input.librarySources ?? {})) sources[listed(jar)] = place(src);
+  // A copy doesn't have the original's `-sources.jar` beside it, which Red Hat Java would find.
+  for (const jar of Object.keys(replaced)) {
+    const beside = jar.replace(/\.jar$/, '-sources.jar');
+    if (!sources[listed(jar)] && existsSync(beside)) sources[listed(jar)] = place(beside);
+  }
   const exclusions = [...new Set([...(input.exclusions?.length ? input.exclusions : DEFAULT_EXCLUSIONS), JAVA_IMPORT_EXCLUSION])];
   const settings: Record<string, unknown> = {
     'java.import.exclusions': exclusions,
@@ -203,11 +215,21 @@ export function javaSettings(input: JavaSettingsInput): JavaSettings {
     'java.server.launchMode': 'Standard',
     'java.project.resourceFilters': [...new Set([...(input.resourceFilters?.length ? input.resourceFilters : DEFAULT_RESOURCE_FILTERS), ...JAVA_RESOURCE_FILTERS])],
     'java.project.sourcePaths': sourceFolders.flatMap((f) => inside(f) ?? []),
-    'java.project.referencedLibraries': { include: [...input.classpath.jars.map(place), ...input.packed.map((p) => place(p.jar))], sources },
+    'java.project.referencedLibraries': { include: [...input.classpath.jars.map(listed), ...input.packed.map((p) => place(p.jar))], sources },
   };
   const vmArgs = withHeap(input.vmArgs);
   if (vmArgs !== undefined) settings['java.jdt.ls.vmargs'] = vmArgs;
   return { settings, skippedSourceFolders };
+}
+
+function insideFolder(root: string, p: string): string | undefined {
+  const relative = path.relative(root, p);
+  return relative && !relative.startsWith('..') && !path.isAbsolute(relative) ? relative.split(path.sep).join('/') : undefined;
+}
+
+/** A path as the settings hold it: relative to the workspace folder when inside it, else absolute; with `/`. */
+export function settingsPath(workspaceFolder: string, p: string): string {
+  return insideFolder(workspaceFolder, p) ?? p.split(path.sep).join('/');
 }
 
 /** The VM arguments with at least JAVA_HEAP of heap; undefined if they have that already. */

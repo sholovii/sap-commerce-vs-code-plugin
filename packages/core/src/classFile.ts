@@ -26,6 +26,11 @@ export interface JarEntry {
   compressedSize: number;
   /** Offset of the entry's local header. */
   offset: number;
+  /** The uncompressed size, CRC-32, and DOS time and date: what a copy of the entry needs. */
+  size: number;
+  crc: number;
+  time: number;
+  date: number;
 }
 
 /** The entries of a jar, from its central directory. Empty when it isn't a readable zip. */
@@ -69,14 +74,18 @@ export function readJarEntries(jar: string): JarEntry[] {
     for (let at = 0, i = 0; i < count && at + 46 <= directory.length; i++) {
       if (directory.readUInt32LE(at) !== 0x02014b50) break;
       const method = directory.readUInt16LE(at + 10);
+      const time = directory.readUInt16LE(at + 12);
+      const date = directory.readUInt16LE(at + 14);
+      const crc = directory.readUInt32LE(at + 16);
       let compressedSize = directory.readUInt32LE(at + 20);
       const uncompressedSize = directory.readUInt32LE(at + 24);
+      let size = uncompressedSize;
       const nameLength = directory.readUInt16LE(at + 28);
       const extraLength = directory.readUInt16LE(at + 30);
       const commentLength = directory.readUInt16LE(at + 32);
       let offset = directory.readUInt32LE(at + 42);
       const name = directory.toString('utf8', at + 46, at + 46 + nameLength);
-      if (compressedSize === 0xffffffff || offset === 0xffffffff) {
+      if (compressedSize === 0xffffffff || offset === 0xffffffff || uncompressedSize === 0xffffffff) {
         // Zip64 extra field: the values that didn't fit, in this order.
         const extra = directory.subarray(at + 46 + nameLength, at + 46 + nameLength + extraLength);
         for (let e = 0; e + 4 <= extra.length; ) {
@@ -84,7 +93,10 @@ export function readJarEntries(jar: string): JarEntry[] {
           const length = extra.readUInt16LE(e + 2);
           if (id === 0x0001) {
             let field = e + 4;
-            if (uncompressedSize === 0xffffffff) field += 8;
+            if (uncompressedSize === 0xffffffff) {
+              size = Number(extra.readBigUInt64LE(field));
+              field += 8;
+            }
             if (compressedSize === 0xffffffff) {
               compressedSize = Number(extra.readBigUInt64LE(field));
               field += 8;
@@ -94,7 +106,7 @@ export function readJarEntries(jar: string): JarEntry[] {
           e += 4 + length;
         }
       }
-      entries.push({ name, method, compressedSize, offset });
+      entries.push({ name, method, compressedSize, offset, size, crc, time, date });
       at += 46 + nameLength + extraLength + commentLength;
     }
     return entries;

@@ -20,6 +20,10 @@ const xmlProbe = process.env.HYBRIS_SMOKE_JAVA_XML ? (JSON.parse(process.env.HYB
 const beanProbe = process.env.HYBRIS_SMOKE_JAVA_BEAN ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_BEAN) as { file: string; name: string; className: string }) : undefined;
 /** HYBRIS_SMOKE_JAVA_MODEL: a custom Java file and a Model class used in it. */
 const modelProbe = process.env.HYBRIS_SMOKE_JAVA_MODEL ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_MODEL) as { file: string; className: string }) : undefined;
+/** HYBRIS_SMOKE_JAVA_LIBRARIES: library classes used in custom files, to see whether they open with sources or decompiled. */
+const libraryProbes = process.env.HYBRIS_SMOKE_JAVA_LIBRARIES ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_LIBRARIES) as { file: string; className: string; after?: boolean }[]) : undefined;
+/** HYBRIS_SMOKE_JAVA_DOWNLOAD_SOURCES=1: between the two rounds of library probes, Download Library Sources (from Maven Central). */
+const downloadSources = Boolean(process.env.HYBRIS_SMOKE_JAVA_DOWNLOAD_SOURCES);
 /** HYBRIS_SMOKE_JAVA_UNIT_TEST: a unit test class of a custom extension, to run on Red Hat Java's classpath. */
 const unitTest = process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST) as { file: string; className: string }) : undefined;
 
@@ -163,6 +167,32 @@ function serverMemoryMb(): number | undefined {
       results.push(`Model class: ${uris.length} result(s)${uris.length === 1 ? '' : ' not resolved'}`);
       results.push(`Model class lens ${lenses.some((l) => l.startsWith('items.xml')) ? 'has' : 'lacks'} items.xml`);
       console.log(`    ${modelProbe.className} → ${uris.map((u) => decodeURIComponent(u.toString()).slice(0, 120)).join(' | ')}; lenses there: ${lenses.join(', ')}`);
+    }
+    // 2.8: library classes: their sources, or a decompiled stub? Asked twice, the second time after
+    // Red Hat Java had time to download sources in the background.
+    if (libraryProbes) {
+      const classify = (text: string) => (/decompil|disassembl|stub sources|source code is unavailable/i.test(text.slice(0, 800)) ? 'decompiled' : 'source');
+      const open = async (probe: { file: string; className: string }) => {
+        const document = await vscode.workspace.openTextDocument(probe.file);
+        const offset = document.getText().indexOf(`.${probe.className};`) + 2;
+        const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', document.uri, document.positionAt(offset));
+        const location = found?.[0];
+        const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
+        if (!uri) return 'not resolved';
+        const text = (await vscode.workspace.openTextDocument(uri)).getText();
+        return `${classify(text)} (${decodeURIComponent(uri.toString()).replace(/\?.*$/, '').slice(0, 90)}; ${text.split('\n').slice(0, 2).join(' | ').slice(0, 120)})`;
+      };
+      // Probes marked `after` only in the second round: VS Code may keep a document it showed, decompiled.
+      const first = await Promise.all(libraryProbes.map((p) => (p.after ? Promise.resolve('-') : open(p))));
+      await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+      if (downloadSources) {
+        const started = Date.now();
+        const result = await vscode.commands.executeCommand<{ candidates: number; downloaded: number; missing: number; unknown: number; pending: number; sources: Record<string, string> } | undefined>('hybris.java.downloadSources', { confirm: false });
+        console.log(`    Download Library Sources in ${Date.now() - started} ms: ${result ? `${Object.keys(result.sources).length} attached of ${result.candidates}, ${result.downloaded} downloaded, ${result.missing} without sources, ${result.unknown} unknown, ${result.pending} pending` : 'nothing'}`);
+      }
+      await new Promise((r) => setTimeout(r, downloadSources ? 40_000 : 20_000));
+      const second = await Promise.all(libraryProbes.map(open));
+      libraryProbes.forEach((p, i) => console.log(`    library ${p.className}: first ${first[i]}\n      again ${second[i]}`));
     }
     console.log(`    memory after resolving: ${serverMemoryMb() ?? '?'} MB`);
     assert.ok(results.every((r) => !r.endsWith('not resolved') && !r.includes('lacks')), results.join('\n'));

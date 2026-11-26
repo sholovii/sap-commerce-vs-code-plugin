@@ -9,3 +9,7 @@ then writes workspace settings; when they'd land in a `.vscode/settings.json` th
 ignore, it offers to keep the file out of git.
 
 The **SAP Java** item in the status bar shows whether it's set up or out of date.
+
+Libraries that don't name their Maven artifact, Spring's among them, open decompiled:
+**Download Library Sources** fetches their sources from Maven Central (or a mirror), after you
+agree.

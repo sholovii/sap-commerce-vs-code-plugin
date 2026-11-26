@@ -2,6 +2,14 @@
 
 One minor version per phase of the plan.
 
+## 0.14.0
+
+- **SAP Commerce: Download Library Sources**: sources for the libraries Red Hat Java opens
+  decompiled, Spring's among them, from Maven Central or a mirror of it. Offered once after the
+  Java setup, which keeps them attached.
+- Jars that bundle another library's classes (Jackson in a vendor's `-all.jar`) no longer hide
+  that library: the Java setup lists copies of them without those classes.
+
 ## 0.13.0
 
 - File icons for items.xml, beans.xml, business processes, ImpEx, FlexibleSearch and Polyglot

@@ -144,8 +144,9 @@ docs/        spike results and decisions
 | 13.2 | Welcome walkthrough | 1 | 10.2 | done |
 | 13.3 | Changelog and what's new | 0.5 | – | done |
 | **14** | **Sources of libraries** (separate) | **0.5–2.5** | | |
-| 14.1 | Why libraries open decompiled | 0.5 | 6.8 | planned |
-| 14.2 | Download library sources | 0–2 | 14.1 | planned |
+| 14.1 | Why libraries open decompiled | 0.5 | 6.8 | done |
+| 14.2 | Download library sources | 0–2 | 14.1 | done |
+| 14.3 | Bundles that hide a library | 0.5 | 14.1 | done |
 | | **Total** | **about 144–191** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -1211,10 +1212,74 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   classes; whether the `sources` map the setup writes (for models.jar) gets in its way; what
   happens behind a proxy. SAP's own jars have no public sources and stay decompiled.
 - Done when it's known for which jars sources come, and why the others don't.
+- Outcome, on the reference project after the setup (586 jars on the classpath):
+  - With sources: 76 the setup maps (models.jar to gensrc, SAP's packed class folders to their
+    `src`), and the 234 jars that carry one `META-INF/maven/.../pom.properties`: Red Hat Java
+    downloads their `-sources.jar` from Maven Central into `~/.m2` when a class is opened
+    (commons-collections4 came that way). The `sources` map doesn't get in its way.
+  - Decompiled: the 196 jars without `pom.properties` (Spring, Spring Security, Tomcat, Groovy,
+    JUnit 5, Mockito, ZK, ASM, …). Red Hat Java's fallback asks search.maven.org for the jar's
+    SHA-1, and that service doesn't answer (timed out after 30 s; its log shows the timeout),
+    while repo1.maven.org serves Spring's `-sources.jar` in 0.3 s. The same query on
+    central.sonatype.com answers in 0.4 s, but blocks a client for an hour after about 100
+    queries (404 with `Retry-After: 3587`), so it can't identify hundreds of jars.
+  - Decompiled for good: 70 SAP jars without `src` (no public sources), and versions that aren't
+    on Maven Central (Spring Integration 6.4.12, ZK's SAP patch builds: commercial builds).
+  - Another library's jar: Red Hat Java doesn't keep the order of the listed jars, so a bundle
+    that repeats another library's classes can win. `ObjectMapper` opens from a custom
+    extension's vendor `-all.jar` (650 Jackson classes in it), decompiled, not from
+    jackson-databind. That's the only such bundle on this project (jaxb-impl and jaxb-runtime
+    overlap too, both Glassfish's).
+  - Behind a proxy: Red Hat Java's own downloads go through Maven (`~/.m2/settings.xml` mirrors
+    and proxies); not tried.
 
 **14.2 Download library sources** (0–2 days). Needs: 14.1.
 - Only if 14.1 finds gaps: the setup reads each third-party jar's Maven coordinates, and after
   the user agrees downloads its `-sources.jar` from a repository (Maven Central by default, a
   company mirror by setting) into this extension's storage, then lists them in the `sources`
   map. Optionally, a folder of SAP sources the user has, for SAP's jars.
+- Design after 14.1: only the jars Red Hat Java can't identify (no single `pom.properties`), and
+  never SAP's own (classes under `de/hybris`, `com/sap`, `com/hybris`). A jar is identified
+  without a search service: name and version from its file name (or its manifest), group from
+  its class packages, the artifact id itself, or an identified jar beside it; each guess is
+  checked against the repository's `<artifact>-<version>.jar.sha1`, so only the exact build
+  counts. Guesses send names, so they're made only for jars SAP ships; the project's own jars
+  are looked up by SHA-1 only, a few per run, on central.sonatype.com when the repository is
+  Maven Central. Results (also misses) are kept per SHA-1, so each jar is asked about once.
+  Sources jars are checked against their `.sha1` and kept in the extension's global storage,
+  shared by workspaces.
 - Done when Spring and commons classes open with sources on the reference project.
+- Outcome: `core/librarySources.ts` (facts, guesses, lookup, cache, downloads) and
+  **SAP Commerce: Download Library Sources** (`client/librarySources.ts`), offered once after
+  the setup, which keeps the downloaded sources in the map. `hybris.java.sourcesRepository` names
+  a mirror (then the search isn't asked). Groups also come from the manifest
+  (`Bundle-SymbolicName`, `Implementation-Vendor-Id`), which finds Reactor, RxJava, Caffeine and
+  Woodstox. On the reference project, 204 jars needed a lookup: the first run downloaded 115
+  sources jars (87 MB) in 59 s; with the manifest hints 124 have sources, 12 have none on Maven
+  Central, 68 wait for the search (it had blocked this machine since the 14.1 prototype, so
+  that part ran in the unit tests only). Red Hat Java attaches the sources without a restart:
+  after a clean import, Spring's `Assert` opened decompiled; after the download, `StringUtils`,
+  `RequestMapping` and Tomcat's `HttpServletRequest` opened with sources. A class VS Code
+  already showed keeps its decompiled text until the window reloads, which the message says.
+  Not done: SAP's sources; bundles that hide a library are 14.3.
+
+**14.3 Bundles that hide a library** (0.5 days). Needs: 14.1. Asked for after 14.2.
+- A jar that repeats another library's classes (Jackson in a vendor's `-all.jar`) can win over
+  the library's own jar, since Red Hat Java doesn't keep the classpath's order. The setup lists
+  a copy of such a bundle without the classes other jars have, in this extension's storage.
+- A bundle: a jar with at least 90% of another jar's classes and 10 of its own. Its copy leaves
+  out every class a jar that isn't a bundle has (a vendor may carry part of a library), keeps
+  classes only bundles have (two bundles never lose a library between them), and drops
+  signatures. Two copies of one API (Tomcat's annotations-api, jakarta.annotation-api) are left
+  alone.
+- Done when `ObjectMapper` opens from jackson-databind on the reference project, and its unit
+  test still runs.
+- Outcome: `core/classpathBundles.ts` finds them (586 jars in 0.25 s), `copyJarWithout`
+  (jarWriter.ts) copies a jar's entries with their compressed data; the setup lists the copies
+  (`classpath/<install>/bundles/`), names them in its dialog, and the status bar calls the
+  setup out of date when a bundle is newer than its copy. Downloaded sources and a
+  `-sources.jar` beside the bundle go to the copy. On the reference project: the vendor's
+  `-all.jar` (985 Jackson classes left out), SAP's ybootstrap.jar (Jaxen, and what it shares
+  with ytomcat.jar) and jaxb-core (txw2). `ObjectMapper` now opens from jackson-databind with
+  its sources (Red Hat Java downloads them), Spring's classes keep theirs, and the unit test runs
+  on that classpath.
