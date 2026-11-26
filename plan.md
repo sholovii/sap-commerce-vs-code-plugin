@@ -126,7 +126,27 @@ docs/        spike results and decisions
 | 9.3 | Find references on a bean lists process actions | 0.5–1 | 8.1 | done |
 | 9.4 | Process names in Java go to the process file | 0.5–1 | 8.1 | done |
 | 9.5 | Read SAP's jars in the background on first start | 0.5 | 8.4 | done |
-| | **Total** | **about 131–173** | | |
+| **10** | **Fixes from daily use** | **2–2.5** | | |
+| 10.1 | Model classes from your own code | 1 | 2.2 | done |
+| 10.2 | Java setup on demand, and kept up to date | 1–1.5 | 6.8, 9.1 | done |
+| **11** | **Settings for checks and formatting** | **2.5–3.5** | | |
+| 11.1 | Every check can be turned off or given another severity | 1.5–2 | – | planned |
+| 11.2 | ImpEx formatting options | 1–1.5 | 4.7 | planned |
+| **12** | **VS Code's own features, everywhere they fit** | **4.5–6.5** | | |
+| 12.1 | Audit: VS Code features by file kind | 0.5 | – | planned |
+| 12.2 | Outlines and breadcrumbs for more files | 1 | 12.1 | planned |
+| 12.3 | Folding, highlights and links | 1 | 12.1 | planned |
+| 12.4 | Quick fixes and rename | 1.5–2 | 11.1 | planned |
+| 12.5 | Problems of the whole project | 0.5–1 | 11.1 | planned |
+| 12.6 | Ant targets as VS Code tasks | 0.5–1 | – | planned |
+| **13** | **Looks and getting started** | **3–3.5** | | |
+| 13.1 | File icons | 1.5–2 | – | planned |
+| 13.2 | Welcome walkthrough | 1 | 10.2 | planned |
+| 13.3 | Changelog and what's new | 0.5 | – | planned |
+| **14** | **Sources of libraries** (separate) | **0.5–2.5** | | |
+| 14.1 | Why libraries open decompiled | 0.5 | 6.8 | planned |
+| 14.2 | Download library sources | 0–2 | 14.1 | planned |
+| | **Total** | **about 144–191** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -970,3 +990,166 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   average 16–60, so slower than 7.1's numbers): first start 1.1–1.9 s, then the 90 jars and
   class folders in 1.1–1.2 s afterwards, where before that time was part of the first start;
   the next start 0.4 s, with every jar from the cache.
+
+### Phase 10: Fixes from daily use
+
+**10.1 Model classes from your own code** (1 day). Needs: 2.2.
+- Inside a generated Model class, navigation to items.xml works: the lens, the class name, the
+  getters and constants. In your own code it doesn't: `AbstractOrderModel` in a custom class
+  goes nowhere from this extension, and the "Open in items.xml" link is only added to Red Hat
+  Java's hover, which a non-project file doesn't get.
+- In any Java file, a Model class or generated enum used by name: Go to Definition reaches its
+  generated source without Red Hat Java; the hover shows the item type (as in items.xml) with
+  links to items.xml and the Model class when Red Hat Java gives no hover of its own. With Red
+  Hat Java set up, no doubled results: the client drops ours when Java answers.
+- **SAP Commerce: Go to items.xml** in the editor's context menu, for the Model class or enum
+  under the cursor, in either case.
+- Done when, without Java set up, Cmd+click on a Model class in custom code opens the class and
+  the hover links items.xml; with Java set up, results aren't doubled.
+- Outcome: `generatedAt` in `server/src/features/java.ts` (Model classes, enums, and DTOs too),
+  the client's `redHatJavaAnswers` rule (Red Hat Java running and set up, a name outside a
+  string, in a file of the project that isn't generated). Found on the way: with Java set up,
+  Red Hat Java opens a Model class from `models.jar` as a `jdt://` document, where none of this
+  extension's features ran, so the way back to items.xml was lost there too. A `jdt://contents`
+  document whose class has a source in the project now counts as that file.
+
+**10.2 Java setup on demand, and kept up to date** (1–1.5 days). Needs: 6.8, 9.1.
+- The command stays the way to run it any time, and is easier to find: a status bar item shows
+  the state (not set up, set up, out of date) and runs the setup or the update; a button in
+  the SAP Commerce Extensions view's title.
+- The check for an out-of-date classpath ran once, 5 s after start. It runs again when the
+  extension list changes (localextensions.xml or an extensioninfo.xml added, removed or
+  changed: a new extension), when `bin/platform/build.number` changes (an upgrade), and after
+  **Refresh** in the extensions view; it offers **Update** once per change, debounced.
+- The one-time offer of 9.1 stays one-time; after **Not Now**, the status bar item is the way in.
+- Done when adding an extension to localextensions.xml in a set-up workspace offers the update
+  within seconds, a changed build.number does too, and the status bar item tells each state.
+- Outcome: `JavaNavigationStatus` in `client/src/javaSetup.ts`, the states decided in
+  `javaSetupOffer.ts` (unit tests). Without Red Hat Java the item says so and the click
+  explains; the Java run checks that right after the setup the state is "set up" (the
+  fingerprint it works out matches the one written). An extension that brings no source
+  folders, jars or classes doesn't change the classpath, so it doesn't make it out of date.
+
+### Phase 11: Settings for checks and formatting
+
+**11.1 Every check can be turned off or given another severity** (1.5–2 days).
+- About 64 checks over seven kinds of files (configuration, items.xml, beans.xml, Backoffice
+  config, ImpEx, FlexibleSearch, business processes), with codes that repeat across kinds
+  (`unknown-type`). A registry in core lists each: kind, code, default severity, a description.
+- One setting per check, generated into package.json from the registry (a test keeps them in
+  step), so the Settings editor shows each with a dropdown: off, hint, information, warning,
+  error, or the default. Keys like `hybris.checks.impex.unknownType`.
+- The server reads them at start and when they change, and publishes the problems again
+  without a reload. A quick fix on a problem: **Turn off this check**, **Change its severity**,
+  writing the setting.
+- Syntax errors of the parsers stay errors.
+- Done when every check has a setting with a description, a change shows in the Problems view
+  at once, and the quick fixes write the right key.
+
+**11.2 ImpEx formatting options** (1–1.5 days). Needs: 4.7.
+- The options of the IntelliJ plugin (SAP Commerce Developers Toolset), as settings under
+  `hybris.impex.format`: table style (header columns aligned with the values, or values only);
+  space before and after `;` in value lines and in header lines; after `,` in header
+  parameters, modifiers and values; around `=` and `|`; inside `(` `)` and `[` `]`; and the
+  number of blank lines kept. Formatting off and on between two comment markers.
+- Defaults keep today's output, so nobody's files reformat on update; the README shows the
+  settings that match the IntelliJ plugin's defaults.
+- Done when each option has a test, and formatting twice changes nothing with any combination.
+
+### Phase 12: VS Code's own features, everywhere they fit
+
+**12.1 Audit: VS Code features by file kind** (0.5 days).
+- A table of VS Code's features (outline and breadcrumbs, sticky scroll, Go to Symbol in
+  file, folding, Problems, quick fixes, document links, highlights, rename, workspace symbols,
+  tasks, Test Explorer, debugging, the Settings editor, status bar, context menus) against each
+  kind of file. Today: outlines for items.xml and beans.xml only; no folding, links, highlights,
+  quick fixes or rename; problems of ImpEx, query and process files only while open.
+- Done when the table is in this plan, and 12.2–12.6 are adjusted to what it shows.
+
+**12.2 Outlines and breadcrumbs for more files** (1 day). Needs: 12.1.
+- Business processes (nodes by kind, actions with their bean), ImpEx (blocks by mode and type,
+  macros, user rights), Spring XML (beans by name and class, aliases, imports), Backoffice
+  config (contexts), localextensions.xml (extensions). Breadcrumbs and sticky scroll follow.
+  Where Red Hat XML's generic outline exists, ours takes over, as for items.xml.
+- Done when each kind has an outline, and Go to Symbol in file finds its names.
+
+**12.3 Folding, highlights and links** (1 day). Needs: 12.1.
+- Folding of ImpEx blocks, comment runs and user rights sections.
+- Highlights of the other places a name is written in the same file: ImpEx macros, process node
+  ids, Spring bean names.
+- Document links: Spring `import resource`, a `ProcessDefinitionResource`'s `resource`,
+  `classpath:` values, and Spring file names in project.properties.
+- Done when each has a test on the fixture.
+
+**12.4 Quick fixes and rename** (1.5–2 days). Needs: 11.1.
+- Quick fixes for the common problems: an unknown type, attribute, node or bean → the closest
+  known names; a `$START_USERRIGHTS` without its end → add `$END_USERRIGHTS`; with 11.1, turn
+  off or change a check.
+- Rename in a file: ImpEx macros, process node ids. Spring bean names across files only with a
+  preview, if the audit shows it's worth it.
+- Done when each fix and rename has a test.
+
+**12.5 Problems of the whole project** (0.5–1 days). Needs: 11.1.
+- ImpEx, query and process files show problems only while open. A setting
+  `hybris.checks.scope`: open files (today), or all files of your own extensions, checked in
+  the background so the Problems view lists them, and kept up to date as files change.
+- Done when the Problems view lists the problems of every custom ImpEx and process file on the
+  fixture and a real project, and checking stays off the startup path.
+
+**12.6 Ant targets as VS Code tasks** (0.5–1 days).
+- A task provider for the common ant targets (`all`, `build`, `clean`, `updatesystem`, a custom
+  target), run with `setantenv` and the `hybris.tests` environment as the test runner does,
+  with a problem matcher for javac errors. `initialize` only with a confirmation.
+- Done when the targets show under **Tasks: Run Task**, and a compile error lands in the
+  Problems view.
+
+### Phase 13: Looks and getting started
+
+**13.1 File icons** (1.5–2 days).
+- VS Code gives an extension icons only through its languages (since VS Code 1.64): a
+  language's icon shows when the file icon theme has none for that language, extension or
+  name. ImpEx, FlexibleSearch and Polyglot Query have their own languages already. The XML
+  files need their own: `*-items.xml`, `*-beans.xml` and business processes (by name only:
+  icons follow the language of a closed file's name, so process files are matched in their
+  usual folders, `**/process/*.xml` and `**/processes/*.xml`, and by content when opened).
+- Red Hat XML keeps validating them when they're registered with it (`xmlLanguageParticipants`,
+  since vscode-xml 0.23). To check first, in a short spike: its automatic closing tags work for
+  `xml` only, other XML extensions key on `xml`, and this extension's own selectors and
+  `xml.symbols.excluded`. Users can put a file back to plain XML with `files.associations`.
+- Icons drawn for light and dark: items.xml, beans.xml, business processes, ImpEx,
+  FlexibleSearch, Polyglot Query, and maybe Spring XML.
+- Done when the default icon theme shows them in the Explorer and tabs, Red Hat XML still
+  validates and completes, and nothing of this extension's XML support is lost.
+
+**13.2 Welcome walkthrough** (1 day). Needs: 10.2.
+- A VS Code walkthrough (Help: Welcome, and **SAP Commerce: Get Started**): what the extension
+  found in the workspace; installing Red Hat XML, Red Hat Java and Test Runner for Java; setting
+  up Java navigation; trying navigation in items.xml, Spring XML and ImpEx; the settings for
+  checks and formatting; where things are (Extensions view, Problems, Test Explorer). Opens by
+  itself once, the first time a SAP Commerce workspace is opened.
+- Done when every step's button works and steps tick off as they're done.
+
+**13.3 Changelog and what's new** (0.5 days).
+- `CHANGELOG.md` in the extension (the Extensions view shows it in its Changelog tab), from the
+  phases so far; versions from 0.1.0, one minor version per phase.
+- After an update, one notification: the new version and its headlines, with **What's New**
+  opening the changelog. A test checks that the version in package.json has an entry.
+- Done when updating from one VSIX to the next shows the notification once.
+
+### Phase 14: Sources of libraries (separate)
+
+**14.1 Why libraries open decompiled** (0.5 days). Needs: 6.8.
+- Red Hat Java is meant to download sources of jars in an unmanaged folder by itself, when a
+  class without sources is opened or hovered: it identifies the jar from its
+  `META-INF/maven/pom.properties` or by its SHA-1 on search.maven.org, and attaches the
+  sources. Check on the reference project, after the setup: Spring, commons and Jackson
+  classes; whether the `sources` map the setup writes (for models.jar) gets in its way; what
+  happens behind a proxy. SAP's own jars have no public sources and stay decompiled.
+- Done when it's known for which jars sources come, and why the others don't.
+
+**14.2 Download library sources** (0–2 days). Needs: 14.1.
+- Only if 14.1 finds gaps: the setup reads each third-party jar's Maven coordinates, and after
+  the user agrees downloads its `-sources.jar` from a repository (Maven Central by default, a
+  company mirror by setting) into this extension's storage, then lists them in the `sources`
+  map. Optionally, a folder of SAP sources the user has, for SAP's jars.
+- Done when Spring and commons classes open with sources on the reference project.

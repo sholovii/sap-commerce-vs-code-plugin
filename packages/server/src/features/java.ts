@@ -20,9 +20,12 @@ import {
   readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Command, type Hover, type Location } from 'vscode-languageserver';
+import { URI } from 'vscode-uri';
 import { beanLocation, contains, fileLink, toLocation, toUri } from '../lsp';
 import type { ProcessIndex, ProcessSummary } from '../processIndex';
+import { beanMarkdown } from './beansXml';
 import { showLocationsCommand } from './commands';
+import { typeMarkdown } from './itemsXml';
 import { resolutionMarkdown } from './springXml';
 
 export interface JavaProject {
@@ -59,6 +62,42 @@ type JavaRole =
   | { kind: 'enum'; type: TypeInfo }
   | { kind: 'dto'; className: string }
   | { kind: 'source' };
+
+/** A generated class a name in Java stands for: a Model class, a generated enum, a DTO bean. */
+type GeneratedTarget =
+  | { kind: 'type'; type: TypeInfo; location: Location; range: Range }
+  | { kind: 'dto'; className: string; location: Location; range: Range };
+
+/**
+ * The generated class under the cursor in any Java file, by its simple name: `ProductModel` is
+ * item type Product's Model class, `WarrantyType` a generated enum, `ProductData` a DTO bean.
+ * A name imported from elsewhere isn't one.
+ */
+function generatedAt(project: JavaProject, text: string, position: Position, outline: JavaOutline): GeneratedTarget | undefined {
+  const lines = new LineIndex(text);
+  const word = identifierAt(text, lines.offsetAt(position));
+  if (!word || !/^[A-Z]/.test(word.name)) return undefined;
+  const range = lines.range({ start: word.start, end: word.end });
+  const imported = outline.imports.find((i) => i.endsWith(`.${word.name}`));
+  const accepts = (file: string | undefined) => Boolean(file) && (!imported || project.java.qualifiedNameOf(file!) === imported);
+  const type = word.name.endsWith('Model') ? project.types.get(word.name.slice(0, -'Model'.length)) : project.types.get(word.name);
+  if (type && (type.kind === 'item' ? word.name.endsWith('Model') : type.kind === 'enum')) {
+    const location = modelClassLocation(project, type);
+    const [file] = type.kind === 'item' ? project.java.findGenerated(word.name) : project.java.findGenerated(word.name).filter((f) => f.includes(`${path.sep}enums${path.sep}`));
+    if (location && accepts(file)) return { kind: 'type', type, location, range };
+  }
+  for (const className of qualify(outline, word.name)) {
+    if (!project.beans.get(className)) continue;
+    const file = project.java.find(className);
+    if (!file) continue;
+    const classText = readText(file);
+    const match = new RegExp(`\\b(?:class|enum)\\s+(${word.name})\\b`).exec(classText);
+    const start = match ? match.index + match[0].length - word.name.length : 0;
+    const classLines = new LineIndex(classText);
+    return { kind: 'dto', className, location: toLocation({ file, range: classLines.range({ start, end: match ? start + word.name.length : 0 }) }), range };
+  }
+  return undefined;
+}
 
 export function javaRole(project: JavaProject, file: string, outline: JavaOutline): JavaRole {
   if (project.java.isGenerated(file)) {
@@ -118,14 +157,16 @@ export function javaDefinition(project: JavaProject, file: string, text: string,
     if (constant?.name === '_TYPECODE') return role.type.declarations.filter((d) => !d.generatedBy).map((d) => toLocation(d.location));
     const qualifier = constant?.value ?? accessorProperty(outline, position);
     const attribute = qualifier && role.kind === 'model' ? project.types.findAttribute(role.type.code, qualifier) : undefined;
-    return attribute ? [toLocation(attribute.attribute.location)] : [];
+    if (attribute) return [toLocation(attribute.attribute.location)];
   }
   if (role.kind === 'dto') {
     const property = accessorProperty(outline, position);
     const found = property ? project.beans.propertiesOf(role.className).find((p) => p.property.name.toLowerCase() === property.toLowerCase()) : undefined;
-    return found ? [toLocation(found.property.location)] : [];
+    if (found) return [toLocation(found.property.location)];
   }
-  return [];
+  // Another generated class used by name, in any Java file: its generated source.
+  const generated = generatedAt(project, text, position, outline);
+  return generated ? [generated.location] : [];
 }
 
 export function javaHover(project: JavaProject, file: string, text: string, position: Position): Hover | undefined {
@@ -142,11 +183,22 @@ export function javaHover(project: JavaProject, file: string, text: string, posi
   }
   const outline = parseJavaOutline(text);
   const beanName = outline.beanNames.find((b) => contains(b.valueRange, position));
-  if (!beanName) return undefined;
+  if (!beanName) return generatedHover(project, text, position, outline);
   return {
     contents: { kind: MarkupKind.Markdown, value: resolutionMarkdown(project.spring, contextOf(project, file), beanName.name) },
     range: beanName.valueRange,
   };
+}
+
+/** A generated class's item type or DTO bean, with a link to the class; for when Red Hat Java gives no hover. */
+function generatedHover(project: JavaProject, text: string, position: Position, outline: JavaOutline): Hover | undefined {
+  const generated = generatedAt(project, text, position, outline);
+  if (!generated) return undefined;
+  const summary = generated.kind === 'type' ? typeMarkdown(project.types, generated.type.code) : beanMarkdown(project.beans, generated.className);
+  if (!summary) return undefined;
+  const classFile = URI.parse(generated.location.uri).fsPath;
+  const link = `[${path.basename(classFile)}](${generated.location.uri}#L${generated.location.range.start.line + 1})`;
+  return { contents: { kind: MarkupKind.Markdown, value: `${summary}\n\nGenerated class: ${link}` }, range: generated.range };
 }
 
 /**

@@ -11,12 +11,15 @@ import { execFileSync, spawnSync } from 'node:child_process';
 import { readdirSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import * as vscode from 'vscode';
+import type { HybrisExtensionApi } from '../src/extension';
 
 const probes = process.env.HYBRIS_SMOKE_JAVA_PROBES ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_PROBES) as { file: string; symbols: string[] }[]) : undefined;
 /** HYBRIS_SMOKE_JAVA_XML: a Spring XML file and an SAP class in it that only a jar has. */
 const xmlProbe = process.env.HYBRIS_SMOKE_JAVA_XML ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_XML) as { file: string; className: string }) : undefined;
 /** HYBRIS_SMOKE_JAVA_BEAN: a Spring XML file and a bean name in it whose bean is a compiled class, without source. */
 const beanProbe = process.env.HYBRIS_SMOKE_JAVA_BEAN ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_BEAN) as { file: string; name: string; className: string }) : undefined;
+/** HYBRIS_SMOKE_JAVA_MODEL: a custom Java file and a Model class used in it. */
+const modelProbe = process.env.HYBRIS_SMOKE_JAVA_MODEL ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_MODEL) as { file: string; className: string }) : undefined;
 /** HYBRIS_SMOKE_JAVA_UNIT_TEST: a unit test class of a custom extension, to run on Red Hat Java's classpath. */
 const unitTest = process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST) as { file: string; className: string }) : undefined;
 
@@ -65,6 +68,9 @@ function serverMemoryMb(): number | undefined {
     console.log(`    runtimes ${JSON.stringify(java.get('configuration.runtimes'))}; test config ${JSON.stringify(java.get('test.config')).slice(0, 200)}…`);
     assert.ok((java.get<string[]>('project.sourcePaths')?.length ?? 0) > 0);
     assert.ok(java.get<string[]>('import.exclusions')?.includes('**/hybris/**'));
+    // The status bar item: the classpath it works out matches what the setup wrote.
+    const api = (await vscode.extensions.getExtension<HybrisExtensionApi>('local.vscode-hybris')!.activate())!;
+    assert.equal(await api.javaNavigationState(), 'set-up');
   });
 });
 
@@ -136,6 +142,27 @@ function serverMemoryMb(): number | undefined {
       const simple = beanProbe.className.slice(beanProbe.className.lastIndexOf('.') + 1);
       results.push(`compiled bean ${shown.includes(simple) ? `→ ${uri!.scheme}` : 'not resolved'}`);
       console.log(`    bean ${beanProbe.name} → ${shown.slice(0, 160) || 'not resolved'}`);
+    }
+    // 2.7: a Model class in custom code: one result (Red Hat Java's), and from the class it opens
+    // (models.jar, as a jdt: document) a lens back to items.xml.
+    if (modelProbe) {
+      const document = await vscode.workspace.openTextDocument(modelProbe.file);
+      await vscode.window.showTextDocument(document);
+      const offset = document.getText().indexOf(modelProbe.className, document.getText().indexOf('class '));
+      const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', document.uri, document.positionAt(offset + 2));
+      const uris = found.map((l) => ('targetUri' in l ? l.targetUri : l.uri));
+      let lenses: string[] = [];
+      if (uris[0]) {
+        const model = await vscode.workspace.openTextDocument(uris[0]);
+        await vscode.window.showTextDocument(model);
+        for (let i = 0; i < 20 && !lenses.length; i++) {
+          lenses = ((await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', model.uri, 100)) ?? []).map((l) => l.command?.title ?? '');
+          if (!lenses.some((l) => l.startsWith('items.xml'))) await new Promise((r) => setTimeout(r, 500));
+        }
+      }
+      results.push(`Model class: ${uris.length} result(s)${uris.length === 1 ? '' : ' not resolved'}`);
+      results.push(`Model class lens ${lenses.some((l) => l.startsWith('items.xml')) ? 'has' : 'lacks'} items.xml`);
+      console.log(`    ${modelProbe.className} → ${uris.map((u) => decodeURIComponent(u.toString()).slice(0, 120)).join(' | ')}; lenses there: ${lenses.join(', ')}`);
     }
     console.log(`    memory after resolving: ${serverMemoryMb() ?? '?'} MB`);
     assert.ok(results.every((r) => !r.endsWith('not resolved') && !r.includes('lacks')), results.join('\n'));

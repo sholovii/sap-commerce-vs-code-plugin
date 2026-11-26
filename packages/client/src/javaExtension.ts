@@ -9,6 +9,21 @@ interface RedHatJavaApi {
   registerHoverCommand?(provide: (params: { textDocument: { uri: string }; position: vscode.Position }, token: vscode.CancellationToken) => Promise<vscode.Command[]>): void;
 }
 
+/**
+ * Whether Red Hat Java answers for the name at the position, so this extension shouldn't too
+ * (or every class would show up twice): it runs, the workspace is set up for it, and the
+ * position is a name in one of the project's own Java files, not in a string (a bean or
+ * process name) nor in a generated class (whose names go to items.xml and beans.xml).
+ */
+export function redHatJavaAnswers(document: vscode.TextDocument, position: vscode.Position): boolean {
+  if (document.languageId !== 'java' || document.uri.scheme !== 'file' || /[\\/]bootstrap[\\/]gensrc[\\/]/.test(document.uri.fsPath)) return false;
+  if (!vscode.extensions.getExtension(RED_HAT_JAVA)?.isActive) return false;
+  const folder = vscode.workspace.getWorkspaceFolder(document.uri);
+  if (!vscode.workspace.getConfiguration('java', folder?.uri).get<string[]>('project.sourcePaths')?.length) return false;
+  const before = document.lineAt(position.line).text.slice(0, position.character);
+  return (before.match(/(?<!\\)"/g) ?? []).length % 2 === 0;
+}
+
 /** The fully qualified class name under the cursor in an XML attribute, if any. */
 export function classNameAt(document: vscode.TextDocument, position: vscode.Position): string | undefined {
   const range = document.getWordRangeAtPosition(position, /[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+/);

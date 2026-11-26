@@ -23,8 +23,9 @@ import {
 import { ExtensionsTree } from './extensionsTree';
 import { attachDebugger } from './attachDebugger';
 import { findType } from './findType';
-import { classNameAt, findClassWithJava, registerJavaHoverLinks } from './javaExtension';
-import { checkJavaNavigation, setUpJavaNavigation, type JavaSetupOptions } from './javaSetup';
+import { classNameAt, findClassWithJava, redHatJavaAnswers, registerJavaHoverLinks } from './javaExtension';
+import { setUpJavaNavigation, watchJavaNavigation, type JavaNavigationStatus, type JavaSetupOptions } from './javaSetup';
+import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
 import { connectSchemas } from './xmlSchemas';
 
@@ -45,6 +46,8 @@ export interface HybrisExtensionApi {
   readonly schemaAssociations: Promise<number>;
   /** The Test Explorer integration, for tests. */
   readonly tests: SapCommerceTests;
+  /** The state of Java navigation as the status bar shows it, worked out now; for tests. */
+  javaNavigationState(): Promise<JavaNavigationState | 'no-platform'>;
 }
 
 let client: LanguageClient | undefined;
@@ -54,7 +57,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const layouts = await findLayouts();
   void vscode.commands.executeCommand('setContext', 'hybris.active', layouts.length > 0);
   const schemaAssociations = connectSchemas(layouts, context);
-  if (layouts.length > 0) checkJavaNavigation(layouts, context);
+  const java: JavaNavigationStatus | undefined = layouts.length > 0 ? watchJavaNavigation(layouts, context) : undefined;
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
   statusBar.name = 'SAP Commerce';
@@ -73,14 +76,22 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
 
   context.subscriptions.push(
     vscode.window.createTreeView('hybris.extensions', { treeDataProvider: tree, showCollapseAll: true }),
-    vscode.commands.registerCommand('hybris.extensions.refresh', () => tree.refresh()),
+    vscode.commands.registerCommand('hybris.extensions.refresh', async () => {
+      await tree.refresh();
+      java?.check(true, 0);
+    }),
     vscode.commands.registerCommand('hybris.findType', () =>
       findType(() => languageClient.sendRequest<TypeListEntry[]>(TYPES_METHOD)),
     ),
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
     vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
-    vscode.commands.registerCommand('hybris.java.setUp', (options?: JavaSetupOptions) => setUpJavaNavigation(layouts, context, options)),
+    vscode.commands.registerCommand('hybris.java.setUp', async (options?: JavaSetupOptions) => {
+      const done = await setUpJavaNavigation(layouts, context, options);
+      await java?.update();
+      return done;
+    }),
+    vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
@@ -99,6 +110,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     context.subscriptions.push(
       languageClient.onNotification(PROJECTS_CHANGED_NOTIFICATION, async () => {
         await tree.refresh();
+        // Extensions came or went: the Java classpath may be out of date.
+        java?.check(true);
         statusBar.tooltip = describeProjects((await serverInfo()).projects);
       }),
     );
@@ -121,6 +134,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     startupMs,
     serverInfo,
     extensionTreeLabels: () => tree.rootLabels(),
+    javaNavigationState: async () => (await java?.update()) ?? 'no-platform',
     extensions: () => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD),
     schemaAssociations,
     tests,
@@ -162,6 +176,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       // A class with no source in the project may be in a jar: ask the Java extension, if it
       // runs. Also for a bean name whose bean is such a class.
       provideDefinition: async (document, position, token, next) => {
+        if (redHatJavaAnswers(document, position)) return null;
         const result = await next(document, position, token);
         if (Array.isArray(result) ? result.length : result) return result;
         const className =
@@ -170,9 +185,27 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
           undefined;
         return (className && (await findClassWithJava(className))) || result;
       },
+      // Where Red Hat Java has its own hover, it carries our links (registerJavaHoverLinks).
+      provideHover: (document, position, token, next) => (redHatJavaAnswers(document, position) ? null : next(document, position, token)),
     },
   };
   return new LanguageClient('hybris', SERVER_NAME, serverOptions, clientOptions);
+}
+
+/** From a Model class, enum or DTO under the cursor in Java, to where items.xml or beans.xml declares it. */
+async function goToDeclaration(languageClient: LanguageClient): Promise<void> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor) return;
+  const commands = await languageClient.sendRequest<vscode.Command[]>(JAVA_HOVER_LINKS_METHOD, {
+    textDocument: { uri: editor.document.uri.toString() },
+    position: editor.selection.active,
+  });
+  const command = commands?.find((c) => /items\.xml|beans\.xml/.test(c.title));
+  if (!command) {
+    void vscode.window.showInformationMessage('The name under the cursor is no Model class, generated enum or DTO bean.');
+    return;
+  }
+  await vscode.commands.executeCommand(command.command, ...(command.arguments ?? []));
 }
 
 /** Opens one location, or shows several in a peek view. Arguments come from the server as JSON. */

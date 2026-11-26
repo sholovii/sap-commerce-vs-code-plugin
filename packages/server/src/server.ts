@@ -83,7 +83,7 @@ import {
 } from './features/processXml';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
-import { toUri } from './lsp';
+import { jdtClassName, toUri } from './lsp';
 import {
   COMPILED_BEAN_CLASS_METHOD,
   EXTENSIONS_METHOD,
@@ -638,11 +638,16 @@ function openText(file: string): string | undefined {
 /**
  * The file on disk a document stands for. Besides `file:` URIs this covers diff and PR views
  * (git:, review:, pr: and similar schemes), whose path is the file's path, or its path relative
- * to a workspace folder.
+ * to a workspace folder; and classes Red Hat Java opens from jars (jdt:), when the project has
+ * their source.
  */
 function fileOf(uri: string): string | undefined {
   const parsed = URI.parse(uri);
   if (parsed.scheme === 'file') return normalizeDrive(parsed.fsPath);
+  // A class Red Hat Java opens from a jar, when the project has its source: a Model class from
+  // models.jar is its generated source, so items.xml is a lens away.
+  const className = jdtClassName(uri);
+  if (className) return workspace?.projects.map((p) => p.java.find(className)).find((f) => f !== undefined);
   const candidates = [parsed.fsPath, ...(options.workspaceFolders ?? []).map((folder) => path.join(folder, parsed.path))];
   return candidates.find((candidate) => workspace?.projectFor(candidate) && existsSync(candidate));
 }

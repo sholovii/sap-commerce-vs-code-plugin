@@ -176,6 +176,27 @@ describe('Java', () => {
     expect(relative(javaDefinition(project, productModel, constant.text, constant.position)[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-items.xml');
   });
 
+  it('goes from a Model class, an enum or a DTO used in any Java file to its generated class', () => {
+    const populator = custom('shopfacades/src/com/example/shop/facades/populators/WarrantyPopulator.java');
+    const at = (needle: string) => cursor(populator, needle, 3);
+    const model = at('ProductModel source');
+    expect(relative(javaDefinition(project, populator, model.text, model.position)[0]!.uri)).toBe('bin/platform/bootstrap/gensrc/de/hybris/platform/core/model/product/ProductModel.java');
+    const dto = at('ProductData target');
+    expect(relative(javaDefinition(project, populator, dto.text, dto.position)[0]!.uri)).toBe('bin/platform/bootstrap/gensrc/de/hybris/platform/commercefacades/product/data/ProductData.java');
+    // The hover, for when Red Hat Java has none: the item type, and the generated class.
+    const hover = hoverText(javaHover(project, populator, model.text, model.position));
+    expect(hover).toContain('**Product**: item type');
+    expect(hover).toContain('Generated class: [ProductModel.java]');
+    expect(hoverText(javaHover(project, populator, dto.text, dto.position))).toContain('Generated class: [ProductData.java]');
+  });
+
+  it('leaves a class of the same name imported from elsewhere alone', () => {
+    const file = custom('shopfacades/src/com/example/shop/facades/Other.java');
+    const text = 'package x;\n\nimport com.acme.ProductModel;\n\nclass Other { ProductModel p; }\n';
+    const position = new LineIndex(text).positionAt(text.lastIndexOf('ProductModel') + 2);
+    expect(javaDefinition(project, file, text, position)).toEqual([]);
+  });
+
   it('offers links for the Java extension hover on class names', () => {
     const populator = custom('shopfacades/src/com/example/shop/facades/populators/WarrantyPopulator.java');
     const model = cursor(populator, 'ProductModel source', 3);

@@ -25,7 +25,7 @@ import {
   type JavaClasspath,
   type PackedClassFolder,
 } from '@vscode-hybris/core';
-import { shouldOfferJavaSetup } from './javaSetupOffer';
+import { javaNavigationState, shouldOfferJavaSetup, type JavaNavigationState } from './javaSetupOffer';
 import { excludeSettings, settingsInGit } from './settingsInGit';
 
 const RED_HAT_JAVA = 'redhat.java';
@@ -189,28 +189,118 @@ export async function setUpJavaNavigation(layouts: readonly HybrisLayout[], cont
   return true;
 }
 
+const STATUS: Record<JavaNavigationState, { text: string; tooltip: string }> = {
+  'no-red-hat-java': {
+    text: '$(circle-slash) SAP Java',
+    tooltip: "Java navigation into SAP's classes works through Language Support for Java by Red Hat, which isn't installed. Click for more.",
+  },
+  'not-set-up': {
+    text: '$(warning) SAP Java',
+    tooltip: "Java navigation into SAP's classes isn't set up: Red Hat Java opens the project's Java files as non-project files. Click to set it up.",
+  },
+  'set-up-by-hand': {
+    text: '$(check) SAP Java',
+    tooltip: 'The workspace has Java settings this extension didn\'t write. Click to set up Java navigation for SAP Commerce.',
+  },
+  'set-up': {
+    text: '$(check) SAP Java',
+    tooltip: "Java navigation into SAP's classes is set up. Click to run the setup again.",
+  },
+  'out-of-date': {
+    text: '$(sync) SAP Java',
+    tooltip: 'The Java classpath for SAP Commerce is out of date: extensions, the platform or their classes changed. Click to update it.',
+  },
+};
+
 /**
- * After the settings were written once: tells the user when the classpath changed (other
- * extensions loaded) or packed jars are missing or older than their classes.
+ * The state of Java navigation in the status bar, worked out again whenever something it depends
+ * on may have changed: the extension list (localextensions.xml, an extension added or removed),
+ * the platform's version (build.number), the Java settings. When the classpath is out of date,
+ * offers the update once per change.
  */
-export function checkJavaNavigation(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext): void {
-  const fingerprint = context.workspaceState.get<string>(FINGERPRINT_KEY);
-  const layout = layouts.find((l) => l.platformDir) ?? layouts[0];
-  if (!layout) return;
-  if (!fingerprint) {
-    offerSetup(layouts, layout, context);
-    return;
+export class JavaNavigationStatus implements vscode.Disposable {
+  state: JavaNavigationState | undefined;
+  private readonly item = vscode.window.createStatusBarItem('hybris.java', vscode.StatusBarAlignment.Left, 9);
+  private readonly disposables: vscode.Disposable[] = [this.item];
+  private timer: ReturnType<typeof setTimeout> | undefined;
+  private offeredFor: string | undefined;
+
+  constructor(
+    private readonly layouts: readonly HybrisLayout[],
+    private readonly context: vscode.ExtensionContext,
+  ) {
+    this.item.name = 'SAP Commerce Java navigation';
+    this.item.command = 'hybris.java.setUp';
+    const versions = vscode.workspace.createFileSystemWatcher('**/bin/platform/build.number');
+    this.disposables.push(
+      versions,
+      versions.onDidChange(() => this.check(true)),
+      versions.onDidCreate(() => this.check(true)),
+      vscode.workspace.onDidChangeConfiguration((e) => (e.affectsConfiguration('java.project') ? this.check(false) : undefined)),
+      vscode.extensions.onDidChange(() => this.check(false)),
+    );
   }
-  // Off the activation path: discovery and the jar check take a moment on a large project.
-  setTimeout(() => {
-    const plan = planFor(layout, context);
-    if (!plan) return;
-    const stale = classpathFingerprint(plan.classpath) !== fingerprint || plan.classpath.classFolders.some((c) => !jarIsCurrent(c.dir, path.join(plan.jarDir, `${c.extension}.jar`)));
-    if (!stale) return;
-    void vscode.window
-      .showInformationMessage('The Java classpath for SAP Commerce is out of date: extensions or their classes changed.', 'Update')
-      .then((answer) => (answer ? setUpJavaNavigation(layouts, context) : undefined));
-  }, 5000);
+
+  /** Works the state out again after `delayMs` (discovery and the jar check take a moment); with `offerUpdate`, offers the update if it's out of date. */
+  check(offerUpdate: boolean, delayMs = 2000): void {
+    clearTimeout(this.timer);
+    this.timer = setTimeout(() => void this.update(offerUpdate), delayMs);
+  }
+
+  /** The state now, worked out at once. */
+  async update(offerUpdate = false): Promise<JavaNavigationState | undefined> {
+    const layout = this.layouts.find((l) => l.platformDir);
+    if (!layout) {
+      this.item.hide();
+      return undefined;
+    }
+    const fingerprint = this.context.workspaceState.get<string>(FINGERPRINT_KEY);
+    let currentFingerprint: string | undefined;
+    let jarsCurrent = true;
+    if (fingerprint) {
+      const plan = planFor(layout, this.context);
+      if (!plan) return this.state;
+      currentFingerprint = classpathFingerprint(plan.classpath);
+      jarsCurrent = plan.classpath.classFolders.every((c) => jarIsCurrent(c.dir, path.join(plan.jarDir, `${c.extension}.jar`)));
+    }
+    const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(layout.hybrisDir));
+    const sourcePaths = folder && vscode.workspace.getConfiguration('java', folder.uri).inspect('project.sourcePaths');
+    const state = javaNavigationState({
+      redHatJava: Boolean(vscode.extensions.getExtension(RED_HAT_JAVA)),
+      fingerprint,
+      currentFingerprint,
+      jarsCurrent,
+      sourcePathsSet: Boolean(sourcePaths?.workspaceValue ?? sourcePaths?.workspaceFolderValue),
+    });
+    this.state = state;
+    this.item.text = STATUS[state].text;
+    this.item.tooltip = STATUS[state].tooltip;
+    this.item.show();
+    if (state === 'out-of-date' && offerUpdate && currentFingerprint !== this.offeredFor) {
+      this.offeredFor = currentFingerprint;
+      const answer = await vscode.window.showInformationMessage('The Java classpath for SAP Commerce is out of date: extensions, the platform or their classes changed.', 'Update');
+      if (answer) await vscode.commands.executeCommand('hybris.java.setUp');
+    }
+    return state;
+  }
+
+  dispose(): void {
+    clearTimeout(this.timer);
+    for (const d of this.disposables) d.dispose();
+  }
+}
+
+/**
+ * Java navigation at activation: the status bar item, a check of the classpath off the startup
+ * path, and before any setup the one-time offer.
+ */
+export function watchJavaNavigation(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext): JavaNavigationStatus {
+  const status = new JavaNavigationStatus(layouts, context);
+  context.subscriptions.push(status);
+  const layout = layouts.find((l) => l.platformDir) ?? layouts[0];
+  if (layout && !context.workspaceState.get<string>(FINGERPRINT_KEY)) offerSetup(layouts, layout, context);
+  status.check(true, 5000);
+  return status;
 }
 
 /**

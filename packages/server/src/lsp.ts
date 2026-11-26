@@ -44,3 +44,18 @@ export function contains(range: Range, position: Position): boolean {
 function isBefore(a: Position, b: Position): boolean {
   return a.line < b.line || (a.line === b.line && a.character < b.character);
 }
+
+/**
+ * The class a `jdt://contents/<jar>/<package>/<Class>.java` document of Red Hat Java shows: a
+ * class from a jar, such as a Model class from models.jar with the generated sources attached.
+ */
+export function jdtClassName(uri: string): string | undefined {
+  const parsed = URI.parse(uri);
+  if (parsed.scheme !== 'jdt' || parsed.authority !== 'contents') return undefined;
+  const parts = parsed.path.split('/').filter(Boolean);
+  const name = parts.at(-1);
+  if (parts.length < 3 || !name || !/\.(java|class)$/.test(name)) return undefined;
+  const simple = name.replace(/\.(java|class)$/, '');
+  const packageName = parts.at(-2)!;
+  return packageName === '(default package)' ? simple : `${packageName}.${simple}`;
+}

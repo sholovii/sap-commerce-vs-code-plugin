@@ -185,6 +185,12 @@
       {
         "command": "hybris.java.setUp",
         "title": "Set Up Java Navigation",
+        "category": "SAP Commerce",
+        "icon": "$(coffee)"
+      },
+      {
+        "command": "hybris.java.goToDeclaration",
+        "title": "Go to items.xml or beans.xml",
         "category": "SAP Commerce"
       }
     ],
@@ -208,6 +214,11 @@
           "command": "hybris.extensions.refresh",
           "when": "view == hybris.extensions",
           "group": "navigation@2"
+        },
+        {
+          "command": "hybris.java.setUp",
+          "when": "view == hybris.extensions",
+          "group": "navigation@3"
         }
       ],
       "commandPalette": [
@@ -230,12 +241,21 @@
         {
           "command": "hybris.java.setUp",
           "when": "hybris.active"
+        },
+        {
+          "command": "hybris.java.goToDeclaration",
+          "when": "hybris.active && editorLangId == java"
         }
       ],
       "editor/context": [
         {
           "command": "hybris.impex.rowToFlexibleSearch",
           "when": "hybris.active && editorLangId == impex",
+          "group": "navigation@90"
+        },
+        {
+          "command": "hybris.java.goToDeclaration",
+          "when": "hybris.active && editorLangId == java",
           "group": "navigation@90"
         }
       ]

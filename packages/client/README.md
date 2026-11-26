@@ -50,6 +50,11 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   relation ends. Typecodes below 10000 are fine in SAP's own extensions that ship as source
   for `bin/custom`, such as the Cloud Hot Folder ones.
 - Model classes: links between types in `items.xml` and their generated classes, both ways.
+  In any Java file, a Model class, generated enum or DTO used by name goes to its generated
+  class, and its hover shows the item type or bean (with Red Hat Java set up, Red Hat Java
+  answers and its hover carries the links). **SAP Commerce: Go to items.xml or beans.xml** in
+  the editor's context menu opens the declaration of the class under the cursor. A Model class
+  Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
 - `beans.xml`: definition, references, hover and outline; links to the generated DTO; checks
   for duplicates, Java keywords, unescaped `<` and `>`, the `java.lang.` prefix and classes
   that exist nowhere.
@@ -171,7 +176,14 @@ and 2211, 21 for `2211-jdk21`), it makes it
 the default in `java.configuration.runtimes`: it looks at `hybris.tests.javaHome`, the runtimes
 Red Hat Java already has, and `JAVA_HOME`. Otherwise Red Hat Java compiles with the Java it runs
 on, which is newer than SAP's libraries support (Mockito can't mock classes there). Then it
-offers to restart Red Hat Java. When the loaded extensions or SAP's classes change, it offers to update the settings.
+offers to restart Red Hat Java.
+
+The status bar item **SAP Java** shows whether Java navigation is set up, out of date or not
+set up, and runs the setup or the update; the coffee button in the SAP Commerce Extensions
+view does too, any time. The classpath is checked again when the loaded extensions change
+(localextensions.xml, an extension added or removed), when the platform's `build.number`
+changes (an upgrade), and on **Refresh Extensions**; when it's out of date, the update is
+offered once per change.
 
 Until it's set up, Red Hat Java opens the project's Java files as "non-project files" and can't
 follow their classes: the first Java file you open offers the setup, once per workspace, when
