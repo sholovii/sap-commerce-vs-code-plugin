@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { toUri } from '../lsp';
 import { Workspace } from '../workspace';
-import { processCompletions, processDefinition, processDiagnostics, processHover, processReferences } from './processXml';
+import { javaDefinition, javaHover } from './java';
+import { processCompletions, processDefinition, processDiagnostics, processHover, processReferences, processUsagesOfBean } from './processXml';
 
 const fixture = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
 const project = new Workspace(findLayoutsInFolder(fixture), undefined, 'test', () => undefined).projects[0]!;
@@ -40,6 +41,24 @@ describe('business process files', () => {
     const uses = processReferences(here('id="error"', 5), false)!;
     expect(uses).toHaveLength(2);
     expect(processReferences(here('id="error"', 5), true)).toHaveLength(3);
+  });
+
+  it('are listed by find references on a bean, with the Spring references', () => {
+    expect(processUsagesOfBean(project, 'checkWarrantyAction').map((l) => `${path.basename(l.uri)}:${l.range.start.line}`)).toEqual([
+      `warranty-process.xml:${original.split('\n').findIndex((l) => l.includes('bean="checkWarrantyAction"'))}`,
+    ]);
+    // From the action's bean itself: the action is listed once, though the file is loaded and open here.
+    expect(processReferences(here('bean="checkWarrantyAction"', 7), false)!.map((l) => path.basename(l.uri))).toEqual(['warranty-process.xml']);
+  });
+
+  it('are found from their name in a Java string, with a hover', () => {
+    const java = path.join(fixture, 'hybris/bin/custom/shop/shopcore/src/com/example/shop/core/process/WarrantyProcessStarter.java');
+    const text = readFileSync(java, 'utf8');
+    const position = { line: text.split('\n').findIndex((l) => l.includes('"warranty-process"')), character: text.split('\n').find((l) => l.includes('"warranty-process"'))!.indexOf('warranty') + 2 };
+    const [location] = javaDefinition(project, java, text, position);
+    expect(path.basename(location!.uri)).toBe('warranty-process.xml');
+    expect(location!.range.start.line).toBe(original.split('\n').findIndex((l) => l.includes('name="warranty-process"')));
+    expect(hoverText(javaHover(project, java, text, position) ?? null)).toContain('**warranty-process**: business process, starts at `checkWarranty`');
   });
 
   it('explain nodes and beans in hovers', () => {

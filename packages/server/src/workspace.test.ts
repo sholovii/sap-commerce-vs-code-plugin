@@ -50,6 +50,20 @@ describe('Workspace', () => {
     expect(project!.spring.resolve('core', 'expireWarrantyAction')).toBeUndefined();
   });
 
+  it('reads uncached jars after loading, and from the cache on the next start', async () => {
+    const storage = path.join(root, 'storage');
+    const [project] = createWorkspace(storage).projects;
+    project!.load();
+    expect(project!.spring.resolve('core', 'sampleWarrantyHelper')).toBeUndefined();
+    expect(await project!.readCompiledInBackground()).toBe(2);
+    expect(project!.spring.resolve('core', 'sampleWarrantyHelper')?.bean?.compiled).toMatch(/commercefacadesserver\.jar$/);
+
+    const [next] = createWorkspace(storage).projects;
+    next!.load();
+    expect(next!.spring.resolve('core', 'sampleWarrantyHelper')).toBeDefined();
+    expect(await next!.readCompiledInBackground()).toBe(0);
+  });
+
   it('loads extensions and types', () => {
     const [project] = createWorkspace().projects;
     project!.load();
@@ -76,16 +90,17 @@ describe('Workspace', () => {
 
   it('reuses the disk cache on the next start and notices changed files', () => {
     const storage = path.join(root, 'storage');
-    // XML files, the Java files of scanned packages, and the jar and class folder without sources.
+    // XML files and the Java files of scanned packages (the jar and class folder without sources
+    // are read after loading).
     const first = createWorkspace(storage).projects[0]!.load();
-    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 27 });
+    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 26 });
 
     const second = createWorkspace(storage).projects[0]!.load();
-    expect(second).toMatchObject({ cacheHits: 27, cacheMisses: 0 });
+    expect(second).toMatchObject({ cacheHits: 26, cacheMisses: 0 });
 
     writeFileSync(shopcoreItems, readFileSync(shopcoreItems, 'utf8') + '\n<!-- changed -->\n');
     const third = createWorkspace(storage).projects[0]!.load();
-    expect(third).toMatchObject({ cacheHits: 26, cacheMisses: 1 });
+    expect(third).toMatchObject({ cacheHits: 25, cacheMisses: 1 });
   });
 
   it('finds the project a file belongs to', () => {

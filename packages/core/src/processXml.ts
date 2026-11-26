@@ -2,6 +2,7 @@
 // its transitions lead to and the Spring beans its actions run, with offsets, and the checks of
 // one file. Files have no fixed name (order-process.xml, *EmailProcess.xml); a file is one when
 // its root is <process> in SAP's namespace.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import type { ProjectModel } from './discovery';
 import { isInside } from './paths';
@@ -213,4 +214,23 @@ export function processLoading(project: ProjectModel, spring: SpringIndex, file:
   if (!extension) return undefined;
   const classpathPath = path.relative(path.join(extension.dir, 'resources'), file).split(path.sep).join('/');
   return { loaded: spring.processDefinitions('core').has(classpathPath), classpathPath };
+}
+
+/**
+ * The process files the core context loads: each ProcessDefinitionResource's `resource`, looked
+ * for in the bean's own extension first, then in every loaded extension's resources.
+ */
+export function loadedProcessFiles(project: ProjectModel, spring: SpringIndex): string[] {
+  const files: string[] = [];
+  for (const [classpathPath, bean] of spring.processDefinitions('core')) {
+    const owner = project.extensions.find((e) => e.name === bean.extension);
+    for (const extension of owner ? [owner, ...project.extensions] : project.extensions) {
+      const file = path.join(extension.dir, 'resources', ...classpathPath.split('/'));
+      if (existsSync(file)) {
+        files.push(file);
+        break;
+      }
+    }
+  }
+  return files;
 }

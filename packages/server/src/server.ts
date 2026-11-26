@@ -71,7 +71,16 @@ import {
   javaQueryReferences,
   type JavaQueryHere,
 } from './features/javaQueries';
-import { processBeanAt, processCompletions, processDefinition, processDiagnostics, processHover, processReferences, type ProcessHere } from './features/processXml';
+import {
+  processBeanAt,
+  processCompletions,
+  processDefinition,
+  processDiagnostics,
+  processHover,
+  processReferences,
+  processUsagesOfBean,
+  type ProcessHere,
+} from './features/processXml';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { toUri } from './lsp';
@@ -137,6 +146,7 @@ connection.onInitialized(() => {
   });
   workspace = new Workspace(options.layouts, options.storageDir, __EXTENSION_VERSION__, openText);
   for (const project of workspace.projects) logProject(project, project.load());
+  for (const project of workspace.projects) void readCompiledInBackground(project);
   publishDiagnostics();
   markReady();
   validateOpenScripts();
@@ -243,7 +253,10 @@ connection.onReferences(async ({ textDocument, position, context }) => {
   if (at.kind === 'process') return processReferences(processHere(at), context.includeDeclaration);
   if (at.kind === 'spring') {
     const target = springTargetAt(at.text, at.offset, at.project.java);
-    return target ? springReferences(at.project.spring, target, context.includeDeclaration) : null;
+    if (!target) return null;
+    // Business processes run beans by name too.
+    const inProcesses = target.kind === 'reference' || target.kind === 'definition' ? processUsagesOfBean(at.project, target.name) : [];
+    return [...springReferences(at.project.spring, target, context.includeDeclaration), ...inProcesses];
   }
   return null;
 });
@@ -457,6 +470,7 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
     }
   }
   for (const project of reload) logProject(project, project.load());
+  for (const project of reload) void readCompiledInBackground(project);
   for (const project of springChanged) if (!reload.has(project)) project.rebuildSpringIndex();
   if (reload.size > 0 || itemsChanged) publishDiagnostics();
   if (reload.size > 0) {
@@ -700,6 +714,15 @@ function publishDiagnostics(): void {
   for (const uri of publishedDiagnostics) if (!current.has(uri)) void connection.sendDiagnostics({ uri, diagnostics: [] });
   publishedDiagnostics.clear();
   for (const uri of current) publishedDiagnostics.add(uri);
+}
+
+/** The jars the startup left out (no cache yet): read now, then the Spring index again. */
+async function readCompiledInBackground(project: ProjectState): Promise<void> {
+  const started = Date.now();
+  const count = await project.readCompiledInBackground();
+  if (!count) return;
+  connection.console.info(`${project.layout.hybrisDir}: ${count} jars and class folders without sources read in ${Date.now() - started} ms; Spring index rebuilt`);
+  validateOpenScripts();
 }
 
 function logProject(project: ProjectState, stats: LoadStats): void {

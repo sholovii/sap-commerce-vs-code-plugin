@@ -11,7 +11,7 @@ import {
   type ProcessTarget,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, DiagnosticSeverity, DiagnosticTag, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
-import { beanLocation, toLocation } from '../lsp';
+import { beanLocation, toLocation, toUri } from '../lsp';
 import type { ProjectState } from '../workspace';
 import { typeMarkdown } from './itemsXml';
 import { classLocation, resolutionMarkdown, springReferences } from './springXml';
@@ -61,6 +61,11 @@ export function processDefinition(here: ProcessHere): Location[] | null {
   }
 }
 
+/** The actions of the loaded process files that run a bean, for find references on it. */
+export function processUsagesOfBean(project: ProjectState, name: string): Location[] {
+  return project.processes.beanUsages(project.spring, name).map((u) => ({ uri: toUri(u.file), range: u.range }));
+}
+
 /** The bean of an action's `bean` at the cursor. */
 export function processBeanAt(here: ProcessHere) {
   const target = processTargetAt(here.definition, here.offset);
@@ -70,7 +75,16 @@ export function processBeanAt(here: ProcessHere) {
 export function processReferences(here: ProcessHere, includeDeclaration: boolean): Location[] | null {
   const target = processTargetAt(here.definition, here.offset);
   if (!target) return null;
-  if (target.kind === 'bean') return springReferences(here.project.spring, { kind: 'reference', name: target.name, start: target.start, end: target.end }, includeDeclaration);
+  if (target.kind === 'bean') {
+    // This file's own actions too, in case no Spring bean loads it (or it isn't saved).
+    const own = here.definition.nodes.filter((n) => n.bean?.value === target.name).map((n) => ({ uri: here.uri, range: rangeOf(here.text, n.bean!) }));
+    const all = [...springReferences(here.project.spring, { kind: 'reference', name: target.name, start: target.start, end: target.end }, includeDeclaration), ...own, ...processUsagesOfBean(here.project, target.name)];
+    const seen = new Set<string>();
+    return all.filter((l) => {
+      const key = `${l.uri}#${l.range.start.line}:${l.range.start.character}`;
+      return !seen.has(key) && Boolean(seen.add(key));
+    });
+  }
   if (target.kind !== 'node') return null;
   const node = here.definition.nodes.find((n) => n.id.value === target.name);
   const spans = [...(includeDeclaration && node ? [node.id] : []), ...here.definition.references.filter((r) => r.value === target.name)];

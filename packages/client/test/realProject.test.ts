@@ -323,9 +323,33 @@ function findCustomItemsXml(dir: string): string | undefined {
           `problems: ${[...byCode].map(([code, n]) => `${code} ×${n}`).join(', ') || 'none'}`,
       );
       assert.ok(locations.length > 0, `${match[1]} resolves`);
+      const references = await vscode.commands.executeCommand<vscode.Location[]>('vscode.executeReferenceProvider', document.uri, position);
+      console.log(`    find references on ${match[1]}: ${references.length}, in ${[...new Set(references.map((r) => r.uri.fsPath.split(path.sep).at(-1)))].slice(0, 4).join(', ')}`);
+      assert.ok(references.some((r) => r.uri.fsPath === file), 'the action itself is listed');
       return;
     }
     console.log(`    ${files.length} custom process files, none of the first 8 loaded by the core context`);
+  });
+
+  test('goes from a process name in custom Java code to the process file', async function () {
+    if (!platformInstalled) return this.skip();
+    const hybris = api.layouts[0]!.hybrisDir;
+    const call = /\b(?:createProcess|startProcess)\s*\([^;"]*"([\w-]+)"/;
+    const javaFiles = customDirs.flatMap((dir) => findFiles(path.join(dir, 'src'), (name) => name.endsWith('.java')));
+    for (const file of javaFiles) {
+      const text = readFileSync(file, 'utf8');
+      const match = call.exec(text);
+      if (!match) continue;
+      const document = await vscode.workspace.openTextDocument(file);
+      const position = document.positionAt(match.index + match[0].lastIndexOf(match[1]!) + 1);
+      const locations = await definitions(document.uri, position);
+      // Only a process the core context loads goes anywhere.
+      if (!locations.length) continue;
+      console.log(`    ${path.relative(hybris, file)}: "${match[1]}" → ${locations.map((l) => path.relative(hybris, l.uri.fsPath)).join(', ')}`);
+      assert.ok(locations[0]!.uri.fsPath.endsWith('.xml'));
+      return;
+    }
+    console.log('    no createProcess/startProcess with a loaded process name in custom code');
   });
 
   test('shows the extension areas in the tree', () => {

@@ -55,6 +55,20 @@ export class FileCache<T> {
     return value;
   }
 
+  /** The cached value for a file or folder if it's still current; nothing is computed. */
+  peek(file: string): T | undefined {
+    let stat;
+    try {
+      stat = statSync(file);
+    } catch {
+      return undefined;
+    }
+    const entry = this.entries.get(file);
+    if (!entry || entry.mtimeMs !== stat.mtimeMs || entry.size !== stat.size) return undefined;
+    this.hits++;
+    return entry.value;
+  }
+
   forget(file: string): void {
     if (this.entries.delete(file)) this.dirty = true;
   }

@@ -30,6 +30,7 @@ import {
 } from '@vscode-hybris/core';
 import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
+import { ProcessIndex } from './processIndex';
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
 const CACHE_FORMAT = 6;
@@ -68,6 +69,7 @@ export class ProjectState {
   spring!: SpringIndex;
   java!: JavaFiles;
   impex!: ImpexIndex;
+  processes!: ProcessIndex;
   private scanner!: ComponentScanner;
   private properties?: Map<string, string>;
   private itemsFileOrder: { file: string; extension: string }[] = [];
@@ -98,8 +100,11 @@ export class ProjectState {
           return compute();
         }
       },
+      // Jars without a cache entry are read after startup: readCompiledInBackground.
+      (root) => this.caches.compiled.peek(root),
     );
     this.impex = new ImpexIndex(this.model, this.openText);
+    this.processes = new ProcessIndex(this.model, this.openText);
     this.properties = undefined;
 
     const timed = (build: () => void) => {
@@ -224,6 +229,23 @@ export class ProjectState {
     // Where names are written doesn't matter while editing; it's read again on save.
     const key = (c: JavaClassInfo | null) => JSON.stringify(c, (k, v) => (change === 'edited' && k === 'nameRange' ? undefined : v));
     return key(before) !== key(after);
+  }
+
+  /**
+   * Reads the jars and class folders the last index left out (no cache yet: the first start, or
+   * SAP's jars changed), one per turn of the event loop, then rebuilds the Spring index.
+   * Returns how many were read; 0 when none were left out or the project was loaded again.
+   */
+  async readCompiledInBackground(): Promise<number> {
+    const scanner = this.scanner;
+    const pending = scanner.pendingCompiledRoots;
+    for (const root of pending) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (this.scanner !== scanner) return 0;
+      scanner.readPendingCompiled(root);
+    }
+    if (pending.length) this.rebuildSpringIndex();
+    return pending.length;
   }
 
   rebuildSpringIndex(): void {

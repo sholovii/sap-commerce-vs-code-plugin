@@ -49,19 +49,36 @@ export class ComponentScanner implements SpringJava {
   private readonly byClass = new Map<string, { file: string; extension: string; info: JavaClassInfo; compiled?: string }>();
   private compiled: CompiledRoot[] | undefined;
   private readonly compiledFacts = new Map<string, CompiledFacts>();
+  /** Jars and class folders that weren't read yet, with `peekCompiled` (to read later). */
+  private readonly pendingCompiled = new Set<string>();
   /** Source file of each class looked up, or null: a lookup checks every source folder. */
   private readonly sources = new Map<string, string | null>();
 
   /**
    * `read` gives what a source file declares, `readCompiled` what a jar or class folder does;
-   * both can cache (`compute` reads the classes).
+   * both can cache (`compute` reads the classes). With `peekCompiled`, a jar or class folder
+   * that isn't cached is left out for now and listed in `pendingCompiledRoots`, to be read by
+   * `readPendingCompiled` off the startup path: reading all of SAP's jars takes a while.
    */
   constructor(
     private readonly project: ProjectModel,
     private readonly java: JavaFiles,
     private readonly read: (file: string) => JavaClassInfo | null = (file) => parseJavaClass(readText(file)),
     private readonly readCompiled: (root: string, compute: () => CompiledFacts) => CompiledFacts = (_root, compute) => compute(),
+    private readonly peekCompiled?: (root: string) => CompiledFacts | undefined,
   ) {}
+
+  get pendingCompiledRoots(): string[] {
+    return [...this.pendingCompiled];
+  }
+
+  /** Reads a jar or class folder left out before; the next index has its classes. */
+  readPendingCompiled(rootPath: string): void {
+    const root = this.compiledRoots().find((r) => r.path === rootPath);
+    this.pendingCompiled.delete(rootPath);
+    if (!root || this.compiledFacts.has(rootPath)) return;
+    this.compiledFacts.set(rootPath, this.readCompiled(rootPath, () => (root.kind === 'jar' ? jarFacts(rootPath) : folderFacts(rootPath))));
+  }
 
   /** The jars and class folders read so far. */
   get compiledRootsRead(): ReadonlySet<string> {
@@ -230,7 +247,15 @@ export class ComponentScanner implements SpringJava {
   private facts(root: CompiledRoot): CompiledFacts {
     let facts = this.compiledFacts.get(root.path);
     if (!facts) {
-      facts = this.readCompiled(root.path, () => (root.kind === 'jar' ? jarFacts(root.path) : folderFacts(root.path)));
+      if (this.peekCompiled) {
+        facts = this.peekCompiled(root.path);
+        if (!facts) {
+          this.pendingCompiled.add(root.path);
+          return {};
+        }
+      } else {
+        facts = this.readCompiled(root.path, () => (root.kind === 'jar' ? jarFacts(root.path) : folderFacts(root.path)));
+      }
       this.compiledFacts.set(root.path, facts);
     }
     return facts;

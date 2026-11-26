@@ -120,7 +120,13 @@ docs/        spike results and decisions
 | 8.2 | Beans declared by component scanning | 2–3 | 2.4, 2.1 | done |
 | 8.3 | Java configuration, and beans of Spring Security tags | 1–1.5 | 8.2 | done |
 | 8.4 | Components and configuration in compiled classes | 1.5–2 | 8.3 | done |
-| | **Total** | **about 128–169** | | |
+| **9** | **Quality of life** | **2.5–4** | | |
+| 9.1 | Offer the Java setup once per workspace | 0.5 | 6.8 | done |
+| 9.2 | Keep the setup's settings out of git | 0.5 | 6.8 | done |
+| 9.3 | Find references on a bean lists process actions | 0.5–1 | 8.1 | done |
+| 9.4 | Process names in Java go to the process file | 0.5–1 | 8.1 | done |
+| 9.5 | Read SAP's jars in the background on first start | 0.5 | 8.4 | done |
+| | **Total** | **about 131–173** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -911,3 +917,56 @@ platform, one whose `bin/custom` links to the extensions elsewhere.
   jars are read once); a Spring index rebuild after a Java change 165 ms. Found on the way:
   listing scanned packages compared each new folder with every folder listed before
   (quadratic), now it checks the folder's parents.
+
+### Phase 9: Quality of life
+
+What clicking around a real project showed, and what 8.1–8.4 left over.
+
+**9.1 Offer the Java setup once per workspace** (0.5 days). Needs: 6.8.
+- With Red Hat Java installed and no Java setup in the workspace, Java files open as
+  "non-project files" and nothing says why. When the first Java file opens, offer **Set Up
+  Java Navigation** once per workspace (**Set Up**, **Not Now**).
+- Done when the offer comes once, only with Red Hat Java and the platform on disk, and not
+  when the workspace has `java.project.sourcePaths` already.
+- Outcome: `client/src/javaSetupOffer.ts` decides (unit tests), `checkJavaNavigation` waits for
+  the first Java document. It can't run in the extension tests, which start without Red Hat
+  Java.
+
+**9.2 Keep the setup's settings out of git** (0.5 days). Needs: 6.8.
+- The setup writes paths of this machine into `.vscode/settings.json`. When the folder is a
+  git repository: if git ignores that file, nothing to say; if it doesn't, the setup offers to
+  add it to `.git/info/exclude` (local to this clone, the project's `.gitignore` stays as it
+  is); if git tracks it, the dialog says so, as the setup then changes a shared file.
+- Done when each case is covered by a test.
+- Outcome: `client/src/settingsInGit.ts`, tested on temporary repositories: outside git,
+  untracked, ignored by `.gitignore`, tracked, and a workspace folder below the repository's
+  top (the exclude line is written from the top). With a `.code-workspace` open, the settings
+  go there and git isn't asked.
+
+**9.3 Find references on a bean lists process actions** (0.5–1 days). Needs: 8.1.
+- Find references on a bean name (in Spring XML, or an action's `bean` in a process file)
+  also lists the actions of the process files the core context loads that run it.
+- Done when it works on the fixture and on a real project.
+- Outcome: `server/src/processIndex.ts` reads the loaded process files when first asked, again
+  when they change or are edited; a process file that's open lists its own actions too, once.
+
+**9.4 Process names in Java go to the process file** (0.5–1 days). Needs: 8.1.
+- A string in Java that is the name of a process the core context loads
+  (`createProcess(code, "order-process")`, or a constant) goes to that process file, with a
+  hover naming its start node and file.
+- Done when it works on the fixture and on a real project.
+- Outcome: any string literal under the cursor whose text is a loaded process's name, not only
+  in known calls: a constant holding the name works the same.
+
+**9.5 Read SAP's jars in the background on first start** (0.5 days). Needs: 8.4.
+- Without the cache, reading every class of SAP's jars made the first start 0.6 s slower. The
+  server now starts without the compiled classes it has no cache for, reads them afterwards a
+  jar at a time, and then rebuilds the Spring index.
+- Done when the first start is back near 1 s on the ant project and the compiled beans
+  appear shortly after.
+- Outcome: the scanner takes only cached jars at load (`FileCache.peek`) and lists the others;
+  `ProjectState.readCompiledInBackground` reads them a jar per turn of the event loop, then
+  rebuilds the index and checks the open files again. Measured on a busy machine (load
+  average 16–60, so slower than 7.1's numbers): first start 1.1–1.9 s, then the 90 jars and
+  class folders in 1.1–1.2 s afterwards, where before that time was part of the first start;
+  the next start 0.4 s, with every jar from the cache.

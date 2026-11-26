@@ -12,6 +12,7 @@ import {
   type JavaOutline,
   type Location as CoreLocation,
   type Position,
+  type Range,
   type ProjectModel,
   type SpringIndex,
   type TypeIndex,
@@ -19,7 +20,8 @@ import {
   readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Command, type Hover, type Location } from 'vscode-languageserver';
-import { beanLocation, contains, toLocation } from '../lsp';
+import { beanLocation, contains, fileLink, toLocation, toUri } from '../lsp';
+import type { ProcessIndex, ProcessSummary } from '../processIndex';
 import { showLocationsCommand } from './commands';
 import { resolutionMarkdown } from './springXml';
 
@@ -29,6 +31,26 @@ export interface JavaProject {
   beans: BeanIndex;
   spring: SpringIndex;
   java: JavaFiles;
+  /** For process names in strings. */
+  processes?: ProcessIndex;
+}
+
+/** A string literal at the position that names a loaded business process (`createProcess(code, "order-process")`). */
+function processAt(project: JavaProject, text: string, position: Position): { process: ProcessSummary; range: Range } | undefined {
+  if (!project.processes) return undefined;
+  const lines = new LineIndex(text);
+  const offset = lines.offsetAt(position);
+  const lineStart = text.lastIndexOf('\n', offset - 1) + 1;
+  const lineEnd = text.indexOf('\n', offset);
+  const line = text.slice(lineStart, lineEnd < 0 ? undefined : lineEnd);
+  for (const m of line.matchAll(/"((?:[^"\\\n]|\\.)+)"/g)) {
+    const start = lineStart + m.index + 1;
+    const end = start + m[1]!.length;
+    if (offset < start || offset > end) continue;
+    const process = project.processes.byName(project.spring, m[1]!);
+    return process && { process, range: lines.range({ start, end }) };
+  }
+  return undefined;
 }
 
 /** What a Java file is to us. */
@@ -79,6 +101,8 @@ export function javaBeanAt(project: JavaProject, file: string, text: string, pos
 }
 
 export function javaDefinition(project: JavaProject, file: string, text: string, position: Position): Location[] {
+  const named = processAt(project, text, position);
+  if (named) return [{ uri: toUri(named.process.file), range: named.process.name?.range ?? { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }];
   const outline = parseJavaOutline(text);
   const beanName = outline.beanNames.find((b) => contains(b.valueRange, position));
   if (beanName) {
@@ -105,6 +129,17 @@ export function javaDefinition(project: JavaProject, file: string, text: string,
 }
 
 export function javaHover(project: JavaProject, file: string, text: string, position: Position): Hover | undefined {
+  const named = processAt(project, text, position);
+  if (named) {
+    const { process } = named;
+    const where = process.name ? fileLink(path.basename(process.file), { file: process.file, range: process.name.range }) : process.file;
+    const value = [
+      `**${process.name?.value}**: business process${process.start ? `, starts at \`${process.start}\`` : ''}`,
+      '',
+      `${process.beans.length} actions; ${where}`,
+    ].join('\n');
+    return { contents: { kind: MarkupKind.Markdown, value }, range: named.range };
+  }
   const outline = parseJavaOutline(text);
   const beanName = outline.beanNames.find((b) => contains(b.valueRange, position));
   if (!beanName) return undefined;

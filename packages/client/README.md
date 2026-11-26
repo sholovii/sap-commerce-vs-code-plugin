@@ -97,6 +97,10 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   goes to the Spring bean of the core context, where the process engine looks it up;
   `processClass` goes to the class. Hovers show a node's transitions and where it's reached
   from; completion of node ids and bean names.
+- Find references on a bean (in Spring XML, or an action's `bean`) also lists the actions of
+  the process files the core context loads that run it. A process name in a Java string
+  (`createProcess(code, "order-process")`, or a constant) goes to its process file, and the
+  hover names its start node.
 - Checks while the file is open: a node name that doesn't exist (the process fails with
   `NoSuchNodeException` when it gets there) and two nodes with one id are errors; an unknown
   bean is a warning. A node nothing leads to from the start is greyed out: it runs only if
@@ -168,6 +172,16 @@ the default in `java.configuration.runtimes`: it looks at `hybris.tests.javaHome
 Red Hat Java already has, and `JAVA_HOME`. Otherwise Red Hat Java compiles with the Java it runs
 on, which is newer than SAP's libraries support (Mockito can't mock classes there). Then it
 offers to restart Red Hat Java. When the loaded extensions or SAP's classes change, it offers to update the settings.
+
+Until it's set up, Red Hat Java opens the project's Java files as "non-project files" and can't
+follow their classes: the first Java file you open offers the setup, once per workspace, when
+Red Hat Java is installed and the platform is on disk.
+
+The settings hold paths of your machine. For a folder opened on its own they go into
+`.vscode/settings.json`: when git doesn't ignore that file, the setup offers **Write and Keep
+Out of Git**, which adds it to `.git/info/exclude` of your clone (the project's `.gitignore`
+stays as it is); when the project has the file in git, the dialog says so. Opened through a
+`.code-workspace` file, the settings go there instead.
 
 With Test Runner for Java installed, it also adds a configuration named **SAP Commerce unit
 tests** to `java.test.config`: unit tests run in the platform folder, as ant runs them, with
@@ -247,3 +261,5 @@ Click **SAP Commerce** in the status bar to see what was found.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.
+- On the first start (no cache yet), the components and configuration classes in SAP's jars
+  are read after the project loads; beans from them resolve a moment later.
