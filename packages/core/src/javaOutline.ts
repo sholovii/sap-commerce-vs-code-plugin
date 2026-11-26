@@ -54,8 +54,9 @@ export function javaCode(text: string): { withStrings: string; code: string } {
   return { withStrings, code: blankStrings(withStrings) };
 }
 
-export function parseJavaOutline(text: string): JavaOutline {
-  const { withStrings, code } = javaCode(text);
+/** `prepared` is javaCode(text), when the caller has it already. */
+export function parseJavaOutline(text: string, prepared?: { withStrings: string; code: string }): JavaOutline {
+  const { withStrings, code } = prepared ?? javaCode(text);
   const lines = new LineIndex(text);
   const range = (start: number, length: number) => lines.range({ start, end: start + length });
 
@@ -117,47 +118,51 @@ export function qualify(outline: JavaOutline, simpleName: string): string[] {
 
 /** Replaces comments with spaces (keeping line breaks), so offsets stay the same. */
 function blankComments(text: string): string {
-  let out = '';
-  for (let i = 0; i < text.length; ) {
+  const parts: string[] = [];
+  const special = /["'/]/g;
+  let copied = 0;
+  for (let m = special.exec(text); m; m = special.exec(text)) {
+    const i = m.index;
     const c = text[i];
-    const next = text[i + 1];
     if (c === '"' || c === "'") {
-      const end = skipLiteral(text, i);
-      out += text.slice(i, end);
-      i = end;
-    } else if (c === '/' && next === '/') {
-      const end = text.indexOf('\n', i);
-      const stop = end < 0 ? text.length : end;
-      out += ' '.repeat(stop - i);
-      i = stop;
-    } else if (c === '/' && next === '*') {
-      const end = text.indexOf('*/', i + 2);
-      const stop = end < 0 ? text.length : end + 2;
-      out += text.slice(i, stop).replace(/[^\n]/g, ' ');
-      i = stop;
-    } else {
-      out += c;
-      i++;
+      // Literals stay as they are; a // or /* inside one isn't a comment.
+      special.lastIndex = skipLiteral(text, i);
+      continue;
     }
+    const next = text[i + 1];
+    let stop: number;
+    if (next === '/') {
+      const end = text.indexOf('\n', i);
+      stop = end < 0 ? text.length : end;
+      parts.push(text.slice(copied, i), ' '.repeat(stop - i));
+    } else if (next === '*') {
+      const end = text.indexOf('*/', i + 2);
+      stop = end < 0 ? text.length : end + 2;
+      parts.push(text.slice(copied, i), text.slice(i, stop).replace(/[^\n]/g, ' '));
+    } else {
+      continue;
+    }
+    copied = stop;
+    special.lastIndex = stop;
   }
-  return out;
+  parts.push(text.slice(copied));
+  return parts.join('');
 }
 
 /** Replaces the contents of string and char literals with spaces. */
 function blankStrings(text: string): string {
-  let out = '';
-  for (let i = 0; i < text.length; ) {
-    const c = text[i];
-    if (c === '"' || c === "'") {
-      const end = skipLiteral(text, i);
-      out += c + ' '.repeat(Math.max(0, end - i - 2)) + (end - i >= 2 ? text[end - 1] : '');
-      i = end;
-    } else {
-      out += c;
-      i++;
-    }
+  const parts: string[] = [];
+  const quote = /["']/g;
+  let copied = 0;
+  for (let m = quote.exec(text); m; m = quote.exec(text)) {
+    const i = m.index;
+    const end = skipLiteral(text, i);
+    parts.push(text.slice(copied, i), text[i]! + ' '.repeat(Math.max(0, end - i - 2)) + (end - i >= 2 ? text[end - 1] : ''));
+    copied = end;
+    quote.lastIndex = end;
   }
-  return out;
+  parts.push(text.slice(copied));
+  return parts.join('');
 }
 
 /** Index after the literal starting at `start` (a quote), handling escapes and text blocks. */

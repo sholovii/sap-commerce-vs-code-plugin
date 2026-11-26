@@ -19,6 +19,18 @@ export interface SpringBean {
   /** The id/name value, or the start tag for anonymous beans. */
   location: Location;
   classLocation?: Location;
+  /** For a ProcessDefinitionResource: its `resource` property, a business process file. */
+  resource?: string;
+  /** Registered by component scanning: `element` is the stereotype, such as `@Controller`. */
+  scanned?: boolean;
+  /** Registered by a @Bean method (`element` is `@Bean`): `WebConfig.jmsTemplate`. */
+  beanMethod?: string;
+  /** For a @Bean method: the configuration class it's in. */
+  declaringClass?: string;
+  /** Declared by a compiled class without source: the jar or class folder it's in (`location` is no place in it). */
+  compiled?: string;
+  /** For a class a scan found: its direct supertypes. */
+  supertypes?: string[];
 }
 
 export interface SpringAlias {
@@ -45,6 +57,23 @@ export interface SpringImport {
   location: Location;
 }
 
+/** A filter of a component scan: `type` is annotation, regex, assignable, aspectj or custom. */
+export interface SpringScanFilter {
+  type: string;
+  expression: string;
+}
+
+/** `<context:component-scan>`: registers the annotated classes of its packages where it stands. */
+export interface SpringScan {
+  packages: string[];
+  /** use-default-filters="false": only classes the include filters match are registered. */
+  useDefaultFilters: boolean;
+  includes: SpringScanFilter[];
+  excludes: SpringScanFilter[];
+  /** The base-package value. */
+  location: Location;
+}
+
 export interface SpringFile {
   file: string;
   extension: string;
@@ -52,6 +81,7 @@ export interface SpringFile {
   aliases: SpringAlias[];
   references: SpringReference[];
   imports: SpringImport[];
+  scans: SpringScan[];
 }
 
 /** Attributes whose value is a bean name, by element (`*` for any element). */
@@ -62,11 +92,13 @@ const REFERENCE_ATTRIBUTES: Record<string, SpringReferenceRole> = {
   'factory-bean': 'factory-bean',
   parent: 'parent',
   'depends-on': 'depends-on',
+  // Spring Security's <http authentication-manager-ref="…">.
+  'authentication-manager-ref': 'ref',
 };
 const ELEMENTS_WITH_BEAN_ATTRIBUTE = new Set(['ref', 'idref', 'lookup-method', 'replaced-method']);
 
 export function parseSpringXml(text: string, file: string, extension: string): SpringFile {
-  const result: SpringFile = { file, extension, beans: [], aliases: [], references: [], imports: [] };
+  const result: SpringFile = { file, extension, beans: [], aliases: [], references: [], imports: [], scans: [] };
   const root = parseXml(text).root;
   if (!root) return result;
   const lines = new LineIndex(text);
@@ -93,17 +125,22 @@ export function parseSpringXml(text: string, file: string, extension: string): S
       const resource = attribute(element, 'resource');
       const location = valueLocation(element, 'resource');
       if (resource && location) result.imports.push({ resource, location });
+    } else if (local === 'component-scan') {
+      readScan(element);
+    } else if (local === 'authentication-manager') {
+      // Spring Security registers it under its id, and under alias as an alias.
+      readBean(element, topLevel, 'alias', 'org.springframework.security.authentication.ProviderManager');
     } else if (local === 'bean' || (topLevel && attribute(element, 'id'))) {
       readBean(element, topLevel);
     }
     for (const child of element.children) visit(child, false);
   };
 
-  const readBean = (element: XmlElement, topLevel: boolean) => {
+  const readBean = (element: XmlElement, topLevel: boolean, namesAttribute = 'name', impliedClass?: string) => {
     const id = attribute(element, 'id');
-    const extraNames = (attribute(element, 'name') ?? '').split(/[\s,;]+/).filter(Boolean);
+    const extraNames = (attribute(element, namesAttribute) ?? '').split(/[\s,;]+/).filter(Boolean);
     const names = [...(id ? [id] : []), ...extraNames.filter((n) => n !== id)];
-    const location = valueLocation(element, id ? 'id' : 'name') ?? locate(element.startTagRange.start, element.startTagRange.end);
+    const location = valueLocation(element, id ? 'id' : namesAttribute) ?? locate(element.startTagRange.start, element.startTagRange.end);
     const bean: SpringBean = {
       names,
       abstract: attribute(element, 'abstract') === 'true',
@@ -119,10 +156,36 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     if (className && classLocation) {
       bean.className = className.trim();
       bean.classLocation = classLocation;
+    } else if (impliedClass) {
+      bean.className = impliedClass;
     }
     const parent = attribute(element, 'parent');
     if (parent) bean.parent = parent;
+    if (bean.className?.endsWith('.ProcessDefinitionResource')) {
+      const property = element.children.find((c) => c.name === 'property' && attribute(c, 'name') === 'resource');
+      const resource = property && (attribute(property, 'value') ?? property.children.find((c) => c.name === 'value')?.text);
+      if (resource?.trim()) bean.resource = resource.trim();
+    }
     result.beans.push(bean);
+  };
+
+  const readScan = (element: XmlElement) => {
+    const base = findAttribute(element, 'base-package');
+    if (!base) return;
+    // Spring splits on ,; and whitespace; ${...} placeholders and ant patterns aren't resolved.
+    const packages = base.value.split(/[,;\s]+/).filter((p) => p && !p.includes('${') && !p.includes('*'));
+    const filters = (kind: string) =>
+      element.children
+        .filter((c) => c.name.slice(c.name.indexOf(':') + 1) === kind)
+        .map((c) => ({ type: attribute(c, 'type') ?? 'annotation', expression: (attribute(c, 'expression') ?? '').trim() }))
+        .filter((f) => f.expression);
+    result.scans.push({
+      packages,
+      useDefaultFilters: attribute(element, 'use-default-filters') !== 'false',
+      includes: filters('include-filter'),
+      excludes: filters('exclude-filter'),
+      location: locate(base.valueRange.start, base.valueRange.end),
+    });
   };
 
   const collectReferences = (element: XmlElement) => {

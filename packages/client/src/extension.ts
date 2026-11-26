@@ -3,6 +3,7 @@ import * as vscode from 'vscode';
 import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerOptions } from 'vscode-languageclient/node';
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
+  COMPILED_BEAN_CLASS_METHOD,
   EXTENSIONS_METHOD,
   IMPEX_ROW_QUERY_METHOD,
   JAVA_HOVER_LINKS_METHOD,
@@ -153,15 +154,20 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     synchronize: {
       fileEvents: [
         vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex}'),
-        vscode.workspace.createFileSystemWatcher('**/bootstrap/gensrc/**/*.java', false, true, false),
+        // Generated classes, and classes component scans find.
+        vscode.workspace.createFileSystemWatcher('**/*.java'),
       ],
     },
     middleware: {
-      // A class with no source in the project may be in a jar: ask the Java extension, if it runs.
+      // A class with no source in the project may be in a jar: ask the Java extension, if it
+      // runs. Also for a bean name whose bean is such a class.
       provideDefinition: async (document, position, token, next) => {
         const result = await next(document, position, token);
-        if ((Array.isArray(result) ? result.length : result) || document.languageId !== 'xml') return result;
-        const className = classNameAt(document, position);
+        if (Array.isArray(result) ? result.length : result) return result;
+        const className =
+          (document.languageId === 'xml' ? classNameAt(document, position) : undefined) ??
+          (await client?.sendRequest<string | null>(COMPILED_BEAN_CLASS_METHOD, { textDocument: { uri: document.uri.toString() }, position }).catch(() => null)) ??
+          undefined;
         return (className && (await findClassWithJava(className))) || result;
       },
     },

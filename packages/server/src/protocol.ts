@@ -89,6 +89,13 @@ export interface ServerInfo {
 /** Custom request: the FlexibleSearch query for the ImpEx data row at a position (a TextDocumentPositionParams). */
 export const IMPEX_ROW_QUERY_METHOD = 'hybris/impexRowQuery';
 
+/**
+ * For a bean name at a position whose bean is a compiled class without source (a component in
+ * a jar): that class's name, so the client can ask the Java extension for it. Params are
+ * TextDocumentPositionParams; the result is a class name or null.
+ */
+export const COMPILED_BEAN_CLASS_METHOD = 'hybris/compiledBeanClass';
+
 export interface ImpexRowQuery {
   query: string;
   /** Type searched. */

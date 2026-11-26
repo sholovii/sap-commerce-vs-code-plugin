@@ -7,4 +7,17 @@
 	<listener>
 		<listener-class>de.hybris.platform.spring.HybrisContextLoaderListener</listener-class>
 	</listener>
+	<!-- As SAP's OCC template sets up its v2 servlet: a configuration class instead of a file. -->
+	<servlet>
+		<servlet-name>springmvc-v2</servlet-name>
+		<servlet-class>org.springframework.web.servlet.DispatcherServlet</servlet-class>
+		<init-param>
+			<param-name>contextClass</param-name>
+			<param-value>org.springframework.web.context.support.AnnotationConfigWebApplicationContext</param-value>
+		</init-param>
+		<init-param>
+			<param-name>contextConfigLocation</param-name>
+			<param-value>com.example.shop.occ.config.WebConfig</param-value>
+		</init-param>
+	</servlet>
 </web-app>

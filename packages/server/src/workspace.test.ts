@@ -23,6 +23,33 @@ describe('Workspace', () => {
   });
   afterEach(() => rmSync(root, { recursive: true, force: true }));
 
+  it('rebuilds the Spring index when a scanned class is added, renamed or removed', () => {
+    const [project] = createWorkspace().projects;
+    project!.load();
+    const shopcore = path.join(root, 'hybris', 'bin', 'custom', 'shop', 'shopcore', 'src', 'com', 'example', 'shop', 'core');
+    const added = path.join(shopcore, 'process', 'actions', 'ExpireWarrantyAction.java');
+    writeFileSync(added, 'package com.example.shop.core.process.actions;\n\nimport org.springframework.stereotype.Component;\n\n@Component\npublic class ExpireWarrantyAction {}\n');
+    expect(project!.javaFileChanged(added, 'created')).toBe(true);
+    project!.rebuildSpringIndex();
+    expect(project!.spring.resolve('core', 'expireWarrantyAction')?.bean?.className).toBe('com.example.shop.core.process.actions.ExpireWarrantyAction');
+    // Outside the scanned packages nothing changes.
+    expect(project!.javaFileChanged(path.join(shopcore, 'Other.java'), 'created')).toBe(false);
+
+    // Edited in the editor: a new bean name counts, a class name further down doesn't.
+    open.set(added, readFileSync(added, 'utf8').replace('@Component', '@Component("expire")'));
+    expect(project!.javaFileChanged(added, 'edited')).toBe(true);
+    project!.rebuildSpringIndex();
+    expect(project!.spring.resolve('core', 'expire')).toBeDefined();
+    open.set(added, `\n\n${open.get(added)}`);
+    expect(project!.javaFileChanged(added, 'edited')).toBe(false);
+
+    open.delete(added);
+    rmSync(added);
+    expect(project!.javaFileChanged(added, 'deleted')).toBe(true);
+    project!.rebuildSpringIndex();
+    expect(project!.spring.resolve('core', 'expireWarrantyAction')).toBeUndefined();
+  });
+
   it('loads extensions and types', () => {
     const [project] = createWorkspace().projects;
     project!.load();
@@ -49,15 +76,16 @@ describe('Workspace', () => {
 
   it('reuses the disk cache on the next start and notices changed files', () => {
     const storage = path.join(root, 'storage');
+    // XML files, the Java files of scanned packages, and the jar and class folder without sources.
     const first = createWorkspace(storage).projects[0]!.load();
-    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 15 });
+    expect(first).toMatchObject({ cacheHits: 0, cacheMisses: 27 });
 
     const second = createWorkspace(storage).projects[0]!.load();
-    expect(second).toMatchObject({ cacheHits: 15, cacheMisses: 0 });
+    expect(second).toMatchObject({ cacheHits: 27, cacheMisses: 0 });
 
     writeFileSync(shopcoreItems, readFileSync(shopcoreItems, 'utf8') + '\n<!-- changed -->\n');
     const third = createWorkspace(storage).projects[0]!.load();
-    expect(third).toMatchObject({ cacheHits: 14, cacheMisses: 1 });
+    expect(third).toMatchObject({ cacheHits: 26, cacheMisses: 1 });
   });
 
   it('finds the project a file belongs to', () => {

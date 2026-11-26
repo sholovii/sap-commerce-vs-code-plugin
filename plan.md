@@ -115,7 +115,12 @@ docs/        spike results and decisions
 | 7.2 | Windows paths and edge cases | 1–2 | – | prepared, not run on Windows |
 | 7.3 | Docs and VSIX packaging | 2–3 | – | done |
 | 7.4 | More real projects | 2–3 | – | done |
-| | **Total** | **about 120–160** | | |
+| **8** | **More of the daily code** | **7–9.5** | | |
+| 8.1 | Business process XML | 2–3 | 2.4 | done |
+| 8.2 | Beans declared by component scanning | 2–3 | 2.4, 2.1 | done |
+| 8.3 | Java configuration, and beans of Spring Security tags | 1–1.5 | 8.2 | done |
+| 8.4 | Components and configuration in compiled classes | 1.5–2 | 8.3 | done |
+| | **Total** | **about 128–169** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -796,3 +801,113 @@ platform, one whose `bin/custom` links to the extensions elsewhere.
   hover, with JDK 11, 17 or 21 as the platform needs, in 1.2–2.6 GB. A unit test ran on four
   of them; on the other two the tests picked fail by themselves (Mockito's strict stubs, a
   request mock missing a stub).
+
+### Phase 8: More of the daily code
+
+**8.1 Business process XML** (2–3 days). Needs: 2.4.
+- A file is a process definition when its root is `<process>` in SAP's namespace
+  `http://www.hybris.de/xsd/processdefinition`; the file names vary (`order-process.xml`,
+  `*EmailProcess.xml`), so the content decides.
+- Go to definition and hover: `action@bean` → the Spring bean that wins in the core
+  context (where the process engine looks it up); `start`, `onError`, `transition@to`,
+  `then` (`wait`, `notify`, `join`, `choice`, `timeout`) and `targetNode@name` → the node in
+  the same file; `processClass` → the class. Find references on a node id lists its uses in
+  the file. Completion of node ids and bean names.
+- Checks while the file is open: an unknown node is an error (the process fails with
+  `NoSuchNodeException` when it gets there), two nodes with one id are an error, an unknown
+  bean is a warning (only with the platform on disk), a node nothing leads to is a hint (it
+  runs only when the process is restarted at it).
+- Done when navigation, hover and the checks work on the fixture, and the process files of
+  the real projects show no false problems.
+- Outcome: `core/src/processXml.ts` (parser, checks), `server/src/features/processXml.ts`,
+  `core/smoke/processes.smoke.ts`. Which files the core context loads comes from the
+  `resource` of its `ProcessDefinitionResource` beans (all of SAP's are `classpath:` values);
+  a file none of them names gets an information note, and its beans aren't checked. Unused
+  `end` nodes get no hint (SAP's processes keep a `failed` end by habit). On the 12 real
+  projects (467 custom process files): no unknown bean in any process the core context loads;
+  one real bug, a transition to a node under an old name, which leaves a branch of the
+  process unreachable and fails when the process takes it; notes on 3–74 files per
+  project that nothing loads (test processes, and template fulfilment processes whose Spring
+  file isn't imported). In SAP's files, findings only in the process engine's own test
+  definitions, which are broken on purpose.
+
+**8.2 Beans declared by component scanning** (2–3 days). Needs: 2.1, 2.4.
+- `<context:component-scan base-package="…">` in a context's Spring files registers the
+  classes with a Spring stereotype (`@Component`, `@Service`, `@Repository`, `@Controller`,
+  `@RestController`, `@Configuration`, `@ControllerAdvice`, `@RestControllerAdvice`) in the
+  packages, under the annotation's name or the decapitalized class name, at the position of
+  the scan element. Concrete top-level classes only, as Spring does.
+- Classes come from source folders the context can see: `src` of every extension; for a web
+  context also its own `web/src`, and the `acceleratoraddon/web/src` and `commonweb/src` of
+  extensions it requires. Not test sources. Classes only in jars aren't known.
+- Filters as projects use them: `use-default-filters="false"` with include filters of type
+  `annotation`, exclude filters of type `annotation`, `regex` and `assignable` (the class
+  itself or a direct supertype).
+- What the class declares is cached like Spring files. A changed, added or removed Java file
+  rebuilds the Spring index once per batch of changes.
+- Done when `@Resource` names, Spring `ref`s and process actions resolve to scanned classes
+  on the fixture and real projects, and loading stays within the performance budget of 7.1.
+- Outcome: `core/src/componentScan.ts`, `core/smoke/componentScan.smoke.ts`. Two more fixes the
+  real projects showed: `classpath*:` imports and imports with `*` in the path were skipped
+  (commercewebservices loads every OCC extension's web config with
+  `classpath*:/occ/v2/*occ/web/spring/*-web-spring.xml`); and Java names resolved in the core
+  context for classes that only a web context has as beans (OCC controllers in an extension's
+  `src`): a class now resolves in the context it's a bean of, or whose scans cover its
+  package. Unresolved `@Resource`/`@Qualifier` names in custom code, before → after, on the
+  ten projects with the platform that use them: 10 → 1, 37 → 1, 24 → 0, 20 → 0, 2 → 1,
+  29 → 11, 51 → 9, 120 → 24, 149 → 36 (of 77 to 2,050 names). What's left is mostly beans of
+  storefront web contexts used from addons' abstract base classes, and beans in jars'
+  contexts. Performance on the ant project (4,900 Java files in scanned packages): startup
+  0.95 s without the cache (0.8 s before) and 0.3 s with it, as before; a Java change that
+  changes a bean rebuilds the Spring index in 150 ms. The Java outline's comment and string
+  blanking was rewritten to copy slices (same output on 39,229 files, 3× faster).
+
+**8.3 Java configuration, and beans of Spring Security tags** (1–1.5 days). Needs: 8.2.
+- `<security:authentication-manager alias="…">` registers its alias (the most common name
+  that didn't resolve: `authenticationManager`).
+- Configuration classes: a class named as `contextConfigLocation` in web.xml (with
+  `AnnotationConfigWebApplicationContext`), one a component scan finds, one an XML bean has
+  as its class, and one another configuration imports. From each: `@Bean` methods register
+  their beans (the method name or the annotation's names, the return type as the class),
+  `@ImportResource` adds XML files to the context (relative paths from the web root in a web
+  context), `@ComponentScan` scans its packages (the class's own when none are given),
+  `@Import` reads the imported classes. Filters of `@ComponentScan` aren't read.
+- Done when the custom OCC web modules that SAP's template sets up with a `WebConfig` class
+  get their servlet context, and the `@Bean` methods of the real projects resolve.
+- Outcome: `core/src/javaSpring.ts` reads what a class declares from its source (shared with
+  component scanning), `SpringIndex` follows configuration classes while it registers a
+  context, adding their beans, scans and XML files in place. An XML bean is read as a
+  configuration class when its class name ends in `Config` or `Configuration`, its source
+  looked for in the XML's extension: looking in every source folder for each of SAP's XML
+  beans cost 90 ms. On the real projects `@Bean` methods add 4 to 201 beans; together with the
+  security alias, the unresolved names of 8.2 went 1 → 0, 1 → 0, 11 → 3, 9 → 0, 24 → 7 and
+  36 → 15. An abstract base class that's no bean resolves in the context of the scanned
+  classes extending it (one level). What's left is real: a web module's base controller
+  using validators that only a sibling extension's config declares, addon code using beans of
+  a storefront that doesn't install it.
+
+**8.4 Components and configuration in compiled classes** (1.5–2 days). Needs: 8.3.
+- Classes without sources in the project: `bin/*.jar` and `classes` of extensions that have
+  no `src`, and for a web context also `web/webroot/WEB-INF/classes` of its module when it
+  has no `web/src`. Sources win over compiled classes of the same name. (`WEB-INF/lib` holds
+  only third-party libraries in SAP's modules: not read.)
+- A zip reader (central directory, stored and deflated entries) and a class file reader
+  (constant pool, access flags, supertypes, runtime annotations of the class and its
+  methods): the same facts as from sources, so scans, `@Bean` methods and imports work the
+  same. Read only for the packages scans and imports ask for, cached by jar.
+- Go to definition on a bean of a compiled class asks Red Hat Java for the class, when it
+  runs; the hover names the class and its jar.
+- Done when SAP's own components in jars resolve on the real projects, and startup stays
+  close to 7.1's numbers.
+- Outcome: `core/src/classFile.ts` (zip and class file readers), compiled roots in
+  `componentScan.ts`, a disk cache of what each jar and class folder declares. The reference
+  project's 112 SAP server jars hold 16,870 classes, 11 of them with Spring annotations: read
+  in 0.6 s once, then from the cache. Of its 122 class folders, 104 sit next to their sources;
+  the other 18 declare nothing. On the 12 projects compiled classes add 39–58 components and up
+  to 11 `@Bean` beans each. Go to definition on such a bean asks the server for its class
+  (`hybris/compiledBeanClass`) and Red Hat Java for the class: on a copy of the fixture with
+  Java navigation set up it opens `jdt://…/commercefacadesserver.jar/…SampleWarrantyHelper`.
+  Startup on the ant project: 0.35–0.4 s with the cache (0.3 s before 8.3), 1.6 s without (the
+  jars are read once); a Spring index rebuild after a Java change 165 ms. Found on the way:
+  listing scanned packages compared each new folder with every folder listed before
+  (quadratic), now it checks the folder's parents.

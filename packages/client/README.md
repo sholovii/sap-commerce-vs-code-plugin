@@ -62,9 +62,47 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   alias chain, what a bean replaces, and when the winner isn't certain. A `-spring.xml` that
   none of these contexts reads (a test context, a Backoffice widget context) resolves in the
   core context and in the file itself.
+- Component scanning: `<context:component-scan base-package="…">` registers the classes of
+  its packages that have a Spring stereotype (`@Component`, `@Service`, `@Repository`,
+  `@Controller`, `@RestController`, `@Configuration`, `@ControllerAdvice`), under the name
+  in the annotation or the class name with a small first letter, as Spring does. Classes come
+  from the source folders the context can see (a web context also its own `web/src` and the
+  addon sources of its storefront), not from test sources. Annotation, regex and assignable
+  filters are followed. The hover says when a bean is such a class.
+- Java configuration: a configuration class that web.xml names instead of a file (SAP's OCC
+  template sets up its v2 servlet so), one a scan finds, one an XML bean declares (a class
+  whose name ends in `Config` or `Configuration`) and one another imports. Its `@Bean`
+  methods register beans (the method name, or the names in the annotation), `@ImportResource`
+  adds XML files to the context (in a web context, paths are from the web root),
+  `@ComponentScan` scans its packages and `@Import` reads the imported classes.
+- Compiled classes: where the project has no sources (`bin/*.jar` and `classes` of extensions
+  without `src`, `web/webroot/WEB-INF/classes` of web modules without `web/src`), the same
+  is read from the class files: SAP's own components and configuration classes in its jars.
+  The hover names the jar; **Go to Definition** opens the class through Language Support for
+  Java when it runs, after **Set Up Java Navigation**.
+- `classpath*:` imports and imports with `*` in the path are followed (commercewebservices
+  loads the web configs of OCC extensions so). Spring Security's `<authentication-manager
+  alias="…">` registers its alias.
 - In Java: a lens on classes used by Spring beans; `@Resource(name = …)` and `@Qualifier`
-  go to the bean, in the web context for a web module's code and for an addon's web code
-  (the context of the storefront it's installed in).
+  go to the bean, in the context the class is a bean of: the web context for a web module's
+  code, for an addon's web code (the context of the storefront it's installed in) and for a
+  controller that only a web context scans or declares (an OCC extension's controllers). An
+  abstract base class that's no bean resolves where the scanned classes extending it do.
+
+### Business processes
+
+- Process definitions (`order-process.xml`, `*EmailProcess.xml`: any XML file whose root is
+  SAP's `<process>`): node names in `start`, `onError`, `transition to`, `then` and
+  `targetNode` go to their node, and find references lists a node's uses; an action's `bean`
+  goes to the Spring bean of the core context, where the process engine looks it up;
+  `processClass` goes to the class. Hovers show a node's transitions and where it's reached
+  from; completion of node ids and bean names.
+- Checks while the file is open: a node name that doesn't exist (the process fails with
+  `NoSuchNodeException` when it gets there) and two nodes with one id are errors; an unknown
+  bean is a warning. A node nothing leads to from the start is greyed out: it runs only if
+  the process is restarted at it. When no `ProcessDefinitionResource` bean of the core
+  context loads the file, a note says so and its beans aren't checked (a test context may
+  load it, or the file is left over).
 
 ### ImpEx
 
@@ -200,8 +238,12 @@ Click **SAP Commerce** in the status bar to see what was found.
   `ant.bat`) are handled, but haven't been run there.
 - Ant's test targets don't compile; build first, or turn on `hybris.tests.buildFirst`.
 - Queries built in Java from variables are checked only where they're known.
-- Spring beans that only component scanning declares (`@Component("name")` on a class) aren't
-  known, so `@Resource` names of those don't resolve.
+- Beans that Java declares are read as Spring reads them in the common cases, not all of them:
+  your own stereotype annotations (an annotation that carries `@Component`), the filters of
+  `@ComponentScan`, nested classes, `**` in a `classpath*:` import, and bean names given by a
+  constant (`@Component(Names.X)`) aren't followed. An XML bean is read as a configuration
+  class only when its class name ends in `Config` or `Configuration`, and its source is looked
+  for in the same extension. Jars in `WEB-INF/lib` (third-party libraries) aren't read.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.

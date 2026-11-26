@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
-<beans xmlns="http://www.springframework.org/schema/beans"
+<beans xmlns="http://www.springframework.org/schema/beans" xmlns:context="http://www.springframework.org/schema/context"
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
 
@@ -8,4 +8,7 @@
 	<bean id="defaultProductConverter" parent="abstractPopulatingConverter">
 		<property name="targetClass" value="de.hybris.platform.commercefacades.product.data.ProductData"/>
 	</bean>
+
+	<!-- Its classes are compiled only (bin/*.jar or classes): no source in the fixture. -->
+	<context:component-scan base-package="de.hybris.platform.commercefacades.sample"/>
 </beans>

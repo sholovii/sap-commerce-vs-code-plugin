@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loaded by warrantyProcessDefinitionResource in shopcore-spring.xml. The fixture has no process item
+     types, so processClass names another Model class. -->
+<process xmlns="http://www.hybris.de/xsd/processdefinition" start="checkWarranty" name="warranty-process"
+		processClass="com.example.shop.core.model.WarrantyModel" onError="error">
+
+	<action id="checkWarranty" bean="checkWarrantyAction">
+		<transition name="OK" to="waitForExpiry"/>
+		<transition name="NOK" to="error"/>
+	</action>
+
+	<wait id="waitForExpiry" then="sendReminder" prependProcessCode="false">
+		<event>warrantyExpiring</event>
+	</wait>
+
+	<action id="sendReminder" bean="sendWarrantyReminderAction">
+		<transition name="OK" to="success"/>
+	</action>
+
+	<end id="error" state="ERROR">The warranty couldn't be checked.</end>
+	<end id="success" state="SUCCEEDED">Reminder sent.</end>
+</process>

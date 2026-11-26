@@ -17,7 +17,7 @@ import {
   readText,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, MarkupKind, type CompletionItem, type Hover, type Location } from 'vscode-languageserver';
-import { fileLink, overlaps, toLocation, toUri } from '../lsp';
+import { beanLocation, fileLink, overlaps, toLocation, toUri } from '../lsp';
 
 export type SpringTarget =
   | { kind: 'class'; className: string; start: number; end: number }
@@ -78,11 +78,13 @@ export function springDefinition(
       const own = looseFile && ownDeclaration(looseFile, target.name);
       if (own) return [toLocation(own)];
       const bean = project.spring.resolve(context, target.name)?.bean;
-      return bean ? [toLocation(bean.location)] : [];
+      const location = bean && beanLocation(bean);
+      return location ? [location] : [];
     }
     case 'definition':
       return project.spring
         .registrationsOf(target.name)
+        .filter((r) => !r.bean?.compiled)
         .map(registrationLocation)
         .filter((l) => !(l.file === file && overlaps(l.range, cursor)))
         .map(toLocation);
@@ -129,11 +131,11 @@ export function resolutionMarkdown(spring: SpringIndex, contextId: string, name:
   const lines = [
     `**${name}**${bean?.id && bean.id !== name ? ` → \`${bean.id}\`` : ''}${bean?.className ? ` (\`${bean.className}\`)` : ''}`,
     '',
-    resolution.steps.map((s) => `${s.kind} in ${fileLink(s.extension, registrationLocation(s))}`).join(' → '),
+    resolution.steps.map((s) => `${registrationKind(s)} in ${where(s)}`).join(' → '),
   ];
   if (bean?.parent) lines.push('', `Parent: \`${bean.parent}\``);
   if (resolution.replaced.length) {
-    lines.push('', `Replaces ${resolution.replaced.map((r) => `${r.kind} in ${fileLink(r.extension, registrationLocation(r))}`).join(', ')}`);
+    lines.push('', `Replaces ${resolution.replaced.map((r) => `${registrationKind(r)} in ${where(r)}`).join(', ')}`);
   }
   if (resolution.uncertain.length) {
     const winner = resolution.steps[0]!.extension;
@@ -168,6 +170,18 @@ export function classLocation(java: JavaFiles, className: string): Location | un
     // Keep the file start.
   }
   return { uri: toUri(file), range };
+}
+
+/** bean, alias, `@Controller` class (found by a component scan) or `@Bean` method `WebConfig.x`. */
+function registrationKind(r: Registration): string {
+  if (r.bean?.beanMethod) return `\`@Bean\` method \`${r.bean.beanMethod}\``;
+  return r.bean?.scanned ? `\`${r.bean.element}\` class` : r.kind;
+}
+
+/** A link to where a registration is written; for a compiled class, its jar or class folder. */
+function where(r: Registration): string {
+  const compiled = r.bean?.compiled;
+  return compiled ? `\`${path.basename(compiled)}\` of ${r.extension} (compiled, no source)` : fileLink(r.extension, registrationLocation(r));
 }
 
 function registrationLocation(r: Registration): CoreLocation {

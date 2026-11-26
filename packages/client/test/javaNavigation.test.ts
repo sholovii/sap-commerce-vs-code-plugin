@@ -3,7 +3,7 @@
 // 1. HYBRIS_SMOKE_JAVA_SETUP=1 runs Set Up Java Navigation, which writes the settings into it.
 // 2. A fresh Java server reads them. HYBRIS_SMOKE_JAVA_PROBES is JSON:
 //    [{ "file": "/abs/Some.java", "symbols": ["FlexibleSearchService", "ProductModel"] }];
-//    HYBRIS_SMOKE_JAVA_XML and HYBRIS_SMOKE_JAVA_UNIT_TEST are described below.
+//    HYBRIS_SMOKE_JAVA_XML, HYBRIS_SMOKE_JAVA_BEAN and HYBRIS_SMOKE_JAVA_UNIT_TEST are described below.
 // Between them, delete .vscode-test/user-data/User/workspaceStorage/*/redhat.java so that the
 // second run imports from scratch.
 import assert from 'node:assert/strict';
@@ -15,6 +15,8 @@ import * as vscode from 'vscode';
 const probes = process.env.HYBRIS_SMOKE_JAVA_PROBES ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_PROBES) as { file: string; symbols: string[] }[]) : undefined;
 /** HYBRIS_SMOKE_JAVA_XML: a Spring XML file and an SAP class in it that only a jar has. */
 const xmlProbe = process.env.HYBRIS_SMOKE_JAVA_XML ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_XML) as { file: string; className: string }) : undefined;
+/** HYBRIS_SMOKE_JAVA_BEAN: a Spring XML file and a bean name in it whose bean is a compiled class, without source. */
+const beanProbe = process.env.HYBRIS_SMOKE_JAVA_BEAN ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_BEAN) as { file: string; name: string; className: string }) : undefined;
 /** HYBRIS_SMOKE_JAVA_UNIT_TEST: a unit test class of a custom extension, to run on Red Hat Java's classpath. */
 const unitTest = process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST ? (JSON.parse(process.env.HYBRIS_SMOKE_JAVA_UNIT_TEST) as { file: string; className: string }) : undefined;
 
@@ -121,6 +123,19 @@ function serverMemoryMb(): number | undefined {
       const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
       results.push(`Spring class ${uri ? `→ ${uri.scheme}` : 'not resolved'}`);
       console.log(`    Spring class ${xmlProbe.className} → ${uri ? decodeURIComponent(uri.toString()).slice(0, 140) : 'not resolved'}`);
+    }
+    // 2.6: a bean name whose bean is a compiled class goes to that class, through Red Hat Java.
+    if (beanProbe) {
+      const xml = await vscode.workspace.openTextDocument(beanProbe.file);
+      await vscode.window.showTextDocument(xml);
+      const offset = xml.getText().indexOf(`"${beanProbe.name}"`);
+      const found = await vscode.commands.executeCommand<(vscode.Location | vscode.LocationLink)[]>('vscode.executeDefinitionProvider', xml.uri, xml.positionAt(offset + 3));
+      const location = found?.[0];
+      const uri = location && ('targetUri' in location ? location.targetUri : location.uri);
+      const shown = uri ? decodeURIComponent(uri.toString()) : '';
+      const simple = beanProbe.className.slice(beanProbe.className.lastIndexOf('.') + 1);
+      results.push(`compiled bean ${shown.includes(simple) ? `→ ${uri!.scheme}` : 'not resolved'}`);
+      console.log(`    bean ${beanProbe.name} → ${shown.slice(0, 160) || 'not resolved'}`);
     }
     console.log(`    memory after resolving: ${serverMemoryMb() ?? '?'} MB`);
     assert.ok(results.every((r) => !r.endsWith('not resolved') && !r.includes('lacks')), results.join('\n'));

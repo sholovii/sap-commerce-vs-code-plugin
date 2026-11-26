@@ -296,6 +296,38 @@ function findCustomItemsXml(dir: string): string | undefined {
     assert.ok(locations.some((l) => l.uri.fsPath.endsWith('-items.xml')));
   });
 
+  test('goes from an action of a custom business process to its Spring bean', async function () {
+    if (!platformInstalled) return this.skip();
+    this.timeout(60_000);
+    const hybris = api.layouts[0]!.hybrisDir;
+    const files = customDirs
+      .flatMap((dir) => findFiles(path.join(dir, 'resources'), (name) => name.endsWith('.xml')))
+      .filter((f) => !f.split(path.sep).includes('test') && /<process\b[^>]*xsd\/processdefinition/.test(readFileSync(f, 'utf8').slice(0, 4000)));
+    if (!files.length) return this.skip();
+    const ours = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).filter((d) => d.source === 'SAP Commerce');
+    // The first file the core context loads (its problems include no not-loaded note).
+    for (const file of files.slice(0, 8)) {
+      const document = await vscode.workspace.openTextDocument(file);
+      await vscode.window.showTextDocument(document);
+      for (let i = 0; i < 30 && !ours(document.uri).length; i++) await new Promise((r) => setTimeout(r, 100));
+      const problems = ours(document.uri);
+      if (problems.some((d) => d.code === 'not-loaded')) continue;
+      const match = /<action\b[^>]*\bbean="([^"]+)"/.exec(document.getText());
+      if (!match) continue;
+      const position = document.positionAt(match.index + match[0].indexOf('bean="') + 7);
+      const locations = await definitions(document.uri, position);
+      const byCode = new Map<string, number>();
+      for (const d of problems) byCode.set(String(d.code), (byCode.get(String(d.code)) ?? 0) + 1);
+      console.log(
+        `    ${files.length} custom process files; ${path.relative(hybris, file)}: ${match[1]} → ${locations.map((l) => l.uri.fsPath.split(path.sep).at(-1)).join(', ')}; ` +
+          `problems: ${[...byCode].map(([code, n]) => `${code} ×${n}`).join(', ') || 'none'}`,
+      );
+      assert.ok(locations.length > 0, `${match[1]} resolves`);
+      return;
+    }
+    console.log(`    ${files.length} custom process files, none of the first 8 loaded by the core context`);
+  });
+
   test('shows the extension areas in the tree', () => {
     const labels = api.extensionTreeLabels();
     console.log(`    tree: ${labels.join(', ')}`);

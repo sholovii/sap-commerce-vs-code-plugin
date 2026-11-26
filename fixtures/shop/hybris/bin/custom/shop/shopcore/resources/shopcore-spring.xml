@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd">
 
 	<alias name="defaultWarrantyService" alias="warrantyService"/>
 	<bean id="defaultWarrantyService" class="com.example.shop.core.warranty.impl.DefaultWarrantyService"/>
@@ -10,5 +10,15 @@
 	<alias name="shopCommercePriceService" alias="commercePriceService"/>
 	<bean id="shopCommercePriceService" class="com.example.shop.core.price.impl.ShopCommercePriceService" parent="defaultCommercePriceService">
 		<property name="warrantyService" ref="warrantyService"/>
+	</bean>
+
+	<!-- The process actions are @Component classes. -->
+	<context:component-scan base-package="com.example.shop.core.process"/>
+
+	<!-- A configuration class declared in XML: its @Bean methods register beans too. -->
+	<bean class="com.example.shop.core.config.WarrantyConfig"/>
+
+	<bean id="warrantyProcessDefinitionResource" class="de.hybris.platform.processengine.definition.ProcessDefinitionResource">
+		<property name="resource" value="classpath:/shopcore/processes/warranty-process.xml"/>
 	</bean>
 </beans>

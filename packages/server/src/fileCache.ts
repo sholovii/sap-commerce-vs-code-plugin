@@ -37,6 +37,11 @@ export class FileCache<T> {
 
   /** Returns the cached value for `file`, or computes it from the file's text. */
   get(file: string, compute: (text: string) => T): T {
+    return this.getWith(file, () => compute(readText(file)));
+  }
+
+  /** Returns the cached value for a file or folder, or computes it (for binary files and folders). */
+  getWith(file: string, compute: () => T): T {
     const stat = statSync(file);
     const entry = this.entries.get(file);
     if (entry && entry.mtimeMs === stat.mtimeMs && entry.size === stat.size) {
@@ -44,7 +49,7 @@ export class FileCache<T> {
       return entry.value;
     }
     this.misses++;
-    const value = compute(readText(file));
+    const value = compute();
     this.entries.set(file, { mtimeMs: stat.mtimeMs, size: stat.size, value });
     this.dirty = true;
     return value;

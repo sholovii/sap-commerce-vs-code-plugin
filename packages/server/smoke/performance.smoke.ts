@@ -62,6 +62,8 @@ describe(`performance on ${project}`, () => {
     for (const p of cold) {
       const types = p.types;
       lines.push(`  ${p.layout.hybrisDir}: ${p.model.extensions.length} extensions, ${types.size} types, ${p.beans.size} beans, ${p.spring.files.size} Spring files`);
+      // After a Java file in a scanned package changed: contexts, scans (from the cache) and the index.
+      lines.push(`  Spring index rebuilt with component scans: ${median(() => p.rebuildSpringIndex())} ms`);
 
       // Done on every configuration change (publishDiagnostics).
       lines.push(

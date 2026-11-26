@@ -1,5 +1,5 @@
 // Small conversions between core types and LSP types.
-import type { Location as CoreLocation, Position, Problem, Range } from '@vscode-hybris/core';
+import type { Location as CoreLocation, Position, Problem, Range, SpringBean } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic, type Location } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 
@@ -12,6 +12,9 @@ export const toFile = (uri: string): string | undefined => {
 };
 
 export const toLocation = (location: CoreLocation): Location => ({ uri: toUri(location.file), range: location.range });
+
+/** Where a bean is declared; none for a compiled class without source (the Java extension finds those). */
+export const beanLocation = (bean: SpringBean): Location | undefined => (bean.compiled ? undefined : toLocation(bean.location));
 
 /** Markdown link that opens a file at a line. */
 export const fileLink = (label: string, location: CoreLocation): string =>

@@ -35,3 +35,7 @@ export * from './paths';
 export * from './javaClasspath';
 export * from './jarWriter';
 export * from './readText';
+export * from './processXml';
+export * from './componentScan';
+export * from './javaSpring';
+export * from './classFile';

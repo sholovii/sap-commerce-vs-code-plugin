@@ -23,6 +23,8 @@ export interface SourceRoot {
   dir: string;
   /** Owning extension; undefined for bootstrap/gensrc. */
   extension?: string;
+  /** The folder in the extension, such as `src` or `web/src` (with the platform's separator). */
+  folder?: string;
 }
 
 export class JavaFiles {
@@ -35,7 +37,7 @@ export class JavaFiles {
     for (const extension of project.extensions) {
       for (const dir of SOURCE_DIRS) {
         const full = path.join(extension.dir, dir);
-        if (existsSync(full)) roots.push({ dir: full, extension: extension.name });
+        if (existsSync(full)) roots.push({ dir: full, extension: extension.name, folder: dir });
       }
     }
     const platform = project.layout.platformDir;

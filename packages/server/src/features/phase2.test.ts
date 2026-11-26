@@ -55,6 +55,13 @@ describe('Spring XML', () => {
     expect(relative(springDefinition(project, core.target, file, core.range, loose)[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-spring.xml');
   });
 
+  it('names the jar of a bean that is a compiled class, and goes nowhere in it', () => {
+    const at = cursor(facades, 'name="sampleWarrantyHelper"', 7);
+    const target = springTargetAt(at.text, at.offset, project.java)!;
+    expect(springDefinition(project, target, facades, at.range)).toEqual([]);
+    expect(hoverText(springHover(project, target, facades))).toContain('`@Component` class in `commercefacadesserver.jar` of commercefacades (compiled, no source)');
+  });
+
   it('goes from class to the Java source', () => {
     const at = cursor(facades, 'com.example.shop.facades.warranty.impl.DefaultWarrantyFacade', 5);
     const [location] = springDefinition(project, springTargetAt(at.text, at.offset, project.java)!, facades, at.range);
@@ -141,6 +148,11 @@ describe('Java', () => {
     const at = cursor(service, 'flexibleSearchService")', 3);
     expect(relative(javaDefinition(project, service, at.text, at.position)[0]!.uri)).toBe('bin/platform/ext/core/resources/core-spring.xml');
     expect(hoverText(javaHover(project, service, at.text, at.position))).toContain('**flexibleSearchService** → `defaultFlexibleSearchService`');
+
+    // An abstract base class in no scanned package: the context of the controllers extending it.
+    const base = custom('shopocc/web/src/com/example/shop/occ/BaseShopController.java');
+    const inBase = cursor(base, 'warrantyFacade")', 3);
+    expect(relative(javaDefinition(project, base, inBase.text, inBase.position)[0]!.uri)).toBe('bin/custom/shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml');
 
     const controller = custom('shopocc/web/src/com/example/shop/occ/controllers/WarrantyController.java');
     const web = cursor(controller, 'warrantyFacade")', 3);

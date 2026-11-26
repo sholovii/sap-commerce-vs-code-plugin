@@ -8,16 +8,20 @@ import {
   fxsTargetAt,
   impexCompletionAt,
   impexTargetAt,
+  isProcessDefinition,
   itemsXmlPath,
   normalizeDrive,
   parseBackofficeConfig,
   parseFlexibleSearch,
   parseImpex,
+  parseProcessXml,
   parseSpringXml,
   rowToFlexibleSearch,
   type BackofficeFile,
   type FxsDocument,
   type ImpexDocument,
+  type ProcessDefinition,
+  type SpringBean,
 } from '@vscode-hybris/core';
 import {
   createConnection,
@@ -57,7 +61,7 @@ import {
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
 import { beansOutline, itemsOutline } from './features/outline';
 import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
-import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
+import { javaBeanAt, javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
 import {
   JavaQueryCache,
   javaQueryCompletions,
@@ -67,10 +71,12 @@ import {
   javaQueryReferences,
   type JavaQueryHere,
 } from './features/javaQueries';
+import { processBeanAt, processCompletions, processDefinition, processDiagnostics, processHover, processReferences, type ProcessHere } from './features/processXml';
 import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { toUri } from './lsp';
 import {
+  COMPILED_BEAN_CLASS_METHOD,
   EXTENSIONS_METHOD,
   IMPEX_ROW_QUERY_METHOD,
   JAVA_HOVER_LINKS_METHOD,
@@ -87,7 +93,7 @@ import {
   type TypeListEntry,
 } from './protocol';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
-import { isExtensionConfigFile, Workspace, type LoadStats, type ProjectState } from './workspace';
+import { isExtensionConfigFile, Workspace, type JavaChange, type LoadStats, type ProjectState } from './workspace';
 
 declare const __EXTENSION_VERSION__: string;
 
@@ -147,14 +153,16 @@ connection.onInitialized(() => {
 // --- Requests -----------------------------------------------------------------------
 
 /** What kind of file a document is to us. */
-type FileKind = 'items' | 'beans' | 'spring' | 'backoffice' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
+type FileKind = 'items' | 'beans' | 'spring' | 'backoffice' | 'process' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
 
-function kindOf(project: ProjectState, file: string): FileKind | undefined {
+function kindOf(project: ProjectState, file: string, text: string): FileKind | undefined {
   if (project.isItemsFile(file)) return 'items';
   if (file.endsWith('-backoffice-config.xml')) return 'backoffice';
   if (project.isBeansFile(file)) return 'beans';
   if (project.isSpringFile(file)) return 'spring';
   if (file.endsWith('.java')) return 'java';
+  // Business process files have no fixed name: the root element tells.
+  if (file.endsWith('.xml') && isProcessDefinition(text)) return 'process';
   return configFileKind(file);
 }
 
@@ -193,6 +201,8 @@ connection.onDefinition(async ({ textDocument, position }) => {
     }
     case 'backoffice':
       return backofficeDefinition(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
+    case 'process':
+      return processDefinition(processHere(at));
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -230,6 +240,7 @@ connection.onReferences(async ({ textDocument, position, context }) => {
     return target ? beansReferences(at.project.beans, target, context.includeDeclaration) : null;
   }
   if (at.kind === 'java') return javaQueryReferences(javaHere(at), context.includeDeclaration) ?? null;
+  if (at.kind === 'process') return processReferences(processHere(at), context.includeDeclaration);
   if (at.kind === 'spring') {
     const target = springTargetAt(at.text, at.offset, at.project.java);
     return target ? springReferences(at.project.spring, target, context.includeDeclaration) : null;
@@ -273,6 +284,8 @@ connection.onHover(async ({ textDocument, position }) => {
     }
     case 'backoffice':
       return backofficeHover(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
+    case 'process':
+      return processHover(processHere(at));
     case 'localextensions':
     case 'extensioninfo': {
       const target = extensionTargetAt(at.text, at.offset, at.kind);
@@ -294,6 +307,7 @@ connection.onCompletion(async ({ textDocument, position }) => {
     return target ? springCompletions(at.project.spring, target, at.text, at.file) : null;
   }
   if (at.kind === 'backoffice') return backofficeCompletions(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
+  if (at.kind === 'process') return processCompletions(processHere(at));
   if (at.kind === 'impex') {
     const doc = impexDocument(at.uri, at.text);
     const completion = impexCompletionAt(doc, at.project.types, at.offset);
@@ -327,6 +341,18 @@ connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: 
   const at = await locate(textDocument.uri, position);
   if (at?.kind !== 'impex') return null;
   return rowToFlexibleSearch(impexDocument(at.uri, at.text), at.project.types, at.offset, at.project.propertyMap()) ?? null;
+});
+
+connection.onRequest(COMPILED_BEAN_CLASS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<string | null> => {
+  const at = await locate(textDocument.uri, position);
+  let bean: SpringBean | undefined;
+  if (at?.kind === 'spring') {
+    const target = springTargetAt(at.text, at.offset, at.project.java);
+    if (target?.kind === 'reference') bean = at.project.spring.resolve(at.project.spring.contextFor(at.file), target.name)?.bean;
+  } else if (at?.kind === 'java') bean = javaBeanAt(at.project, at.file, at.text, position);
+  else if (at?.kind === 'process') bean = processBeanAt(processHere(at));
+  // A @Bean method's bean opens its configuration class.
+  return bean?.compiled ? (bean.declaringClass ?? bean.className ?? null) : null;
 });
 
 connection.onDocumentSymbol(({ textDocument }) => {
@@ -397,6 +423,7 @@ documents.onDidChangeContent(({ document }) => {
 documents.onDidClose(({ document }) => {
   scheduleUpdate(document.uri, 0);
   backofficeDocuments.delete(document.uri);
+  processDocuments.delete(document.uri);
   if (isValidated(document)) {
     clearTimeout(pendingValidations.get(document.uri));
     pendingValidations.delete(document.uri);
@@ -410,13 +437,18 @@ documents.onDidClose(({ document }) => {
 connection.onDidChangeWatchedFiles(async ({ changes }) => {
   await ready;
   const reload = new Set<ProjectState>();
+  const springChanged = new Set<ProjectState>();
   let itemsChanged = false;
   for (const change of changes) {
     const file = fileOf(change.uri);
     const project = file ? workspace?.projectFor(file) : undefined;
     if (!file || !project) continue;
     const addedOrRemoved = change.type !== FileChangeType.Changed;
-    if (isExtensionConfigFile(file) || (addedOrRemoved && /-(items|beans)\.xml$/.test(file))) reload.add(project);
+    if (file.endsWith('.java')) {
+      // A component scan may find a new class, lose one, or see a bean renamed.
+      const kind: JavaChange = change.type === FileChangeType.Created ? 'created' : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
+      if (project.javaFileChanged(file, kind)) springChanged.add(project);
+    } else if (isExtensionConfigFile(file) || (addedOrRemoved && /-(items|beans)\.xml$/.test(file))) reload.add(project);
     else if (file.endsWith('.impex')) {
       if (addedOrRemoved) project.impex.forgetFileList();
     } else if (!documents.get(change.uri)) {
@@ -425,6 +457,7 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
     }
   }
   for (const project of reload) logProject(project, project.load());
+  for (const project of springChanged) if (!reload.has(project)) project.rebuildSpringIndex();
   if (reload.size > 0 || itemsChanged) publishDiagnostics();
   if (reload.size > 0) {
     void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
@@ -436,13 +469,31 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
 function scheduleUpdate(uri: string, delayMs: number): void {
   const file = URI.parse(uri).scheme === 'file' ? fileOf(uri) : undefined;
   const project = file ? workspace?.projectFor(file) : undefined;
-  if (!file || !project || !(project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file))) return;
+  if (!file || !project) return;
+  if (project.isScannedJavaFile(file)) {
+    // An edited class in a scanned package: rebuild the Spring index if its bean changed.
+    clearTimeout(pendingUpdates.get(file));
+    pendingUpdates.set(
+      file,
+      setTimeout(() => {
+        pendingUpdates.delete(file);
+        if (project.javaFileChanged(file, 'edited')) {
+          project.rebuildSpringIndex();
+          validateOpenScripts();
+        }
+      }, delayMs),
+    );
+    return;
+  }
+  if (!(project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file))) return;
   clearTimeout(pendingUpdates.get(file));
   pendingUpdates.set(
     file,
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
+      // Open process files check their beans against the Spring index.
+      if (project.isSpringFile(file)) validateOpenScripts();
       if (project.isBeansFile(file)) publishDiagnostics();
       if (project.isItemsFile(file)) {
         publishDiagnostics();
@@ -486,9 +537,29 @@ function schedulePublish(delayMs: number): void {
   pendingPublish = setTimeout(publishDiagnostics, delayMs);
 }
 
-/** Documents whose problems we publish while they're open: ours, and Java for the queries in it. */
+/**
+ * Documents whose problems we publish while they're open: ours, Java for the queries in it, and
+ * business process files.
+ */
 function isValidated(document: TextDocument): boolean {
-  return Boolean(scriptKind(document)) || document.languageId === 'java' || document.uri.endsWith('.java');
+  return Boolean(scriptKind(document)) || document.languageId === 'java' || document.uri.endsWith('.java') || isProcessDocument(document);
+}
+
+function isProcessDocument(document: TextDocument): boolean {
+  return document.uri.endsWith('.xml') && isProcessDefinition(document.getText());
+}
+
+const processDocuments = new Map<string, { text: string; definition: ProcessDefinition }>();
+
+/** The parsed process file, reused while its text doesn't change. */
+function processHere(at: { project: ProjectState; uri: string; file: string; text: string; offset: number }): ProcessHere {
+  const cached = processDocuments.get(at.uri);
+  let definition = cached?.text === at.text ? cached.definition : undefined;
+  if (!definition) {
+    definition = parseProcessXml(at.text) ?? { nodes: [], references: [] };
+    processDocuments.set(at.uri, { text: at.text, definition });
+  }
+  return { project: at.project, uri: at.uri, file: at.file, text: at.text, offset: at.offset, definition };
 }
 
 const javaQueries = new JavaQueryCache();
@@ -532,6 +603,8 @@ async function validateScript(uri: string): Promise<void> {
     void connection.sendDiagnostics({ uri, diagnostics: fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind) });
   } else if (at?.kind === 'java') {
     void connection.sendDiagnostics({ uri, diagnostics: javaQueryDiagnostics(at.project, javaQueries.queries(uri, at.text, at.project.types), at.text) });
+  } else if (at?.kind === 'process') {
+    void connection.sendDiagnostics({ uri, diagnostics: processDiagnostics(processHere(at)) });
   }
 }
 
@@ -573,14 +646,15 @@ async function locate(uri: string, position: Position) {
   const script = scriptKind(document);
   const only = workspace?.projects.length === 1 ? workspace.projects[0] : undefined;
   const project = (file ? workspace?.projectFor(file) : undefined) ?? (script ? only : undefined);
-  const kind: FileKind | undefined = script ?? (file && project ? kindOf(project, file) : undefined);
+  const text = document.getText();
+  const kind: FileKind | undefined = script ?? (file && project ? kindOf(project, file, text) : undefined);
   if (!project || !kind || (!file && !script)) return undefined;
   return {
     uri,
     file: file ?? '',
     project,
     kind,
-    text: document.getText(),
+    text,
     offset: document.offsetAt(position),
     range: (span: { start: number; end: number }) => ({ start: document.positionAt(span.start), end: document.positionAt(span.end) }),
   };

@@ -19,7 +19,7 @@ import {
   readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Command, type Hover, type Location } from 'vscode-languageserver';
-import { contains, toLocation } from '../lsp';
+import { beanLocation, contains, toLocation } from '../lsp';
 import { showLocationsCommand } from './commands';
 import { resolutionMarkdown } from './springXml';
 
@@ -72,12 +72,19 @@ export function javaCodeLenses(project: JavaProject, file: string, text: string)
   return lenses;
 }
 
+/** The bean a @Resource or @Qualifier name at the position resolves to. */
+export function javaBeanAt(project: JavaProject, file: string, text: string, position: Position) {
+  const beanName = parseJavaOutline(text).beanNames.find((b) => contains(b.valueRange, position));
+  return beanName && project.spring.resolve(contextOf(project, file), beanName.name)?.bean;
+}
+
 export function javaDefinition(project: JavaProject, file: string, text: string, position: Position): Location[] {
   const outline = parseJavaOutline(text);
   const beanName = outline.beanNames.find((b) => contains(b.valueRange, position));
   if (beanName) {
     const bean = project.spring.resolve(contextOf(project, file), beanName.name)?.bean;
-    return bean ? [toLocation(bean.location)] : [];
+    const location = bean && beanLocation(bean);
+    return location ? [location] : [];
   }
 
   const role = javaRole(project, file, outline);
@@ -136,13 +143,18 @@ export function javaHoverLinks(project: JavaProject, file: string, text: string,
 /**
  * The Spring context Java code runs in: a web module's web context for its web/src; for an
  * addon's acceleratoraddon/web/src, the web context of a storefront it's installed in (ant
- * addoninstall makes the storefront require it; or the context reads the addon's files);
- * else core.
+ * addoninstall makes the storefront require it; or the context reads the addon's files); for
+ * a class that only a web context has as a bean or scans (controllers of an OCC extension's
+ * src), that web context; else core.
  */
 function contextOf(project: JavaProject, file: string): string {
   const name = project.java.extensionOf(file);
   const extension = name ? project.model.extensions.find((e) => e.name === name) : undefined;
   if (!extension) return 'core';
+  const className = project.java.qualifiedNameOf(file);
+  const contexts = className ? project.spring.contextsOfClass(className) : [];
+  const web = contexts.find((c) => c.startsWith('web:'));
+  if (web && !contexts.some((c) => c === 'core' || c === 'global')) return web;
   if (extension.webModule && isInside(path.join(extension.dir, 'web'), file)) return project.spring.contextFor(file, extension.name);
   if (isInside(path.join(extension.dir, 'acceleratoraddon', 'web'), file)) {
     const storefront = project.model.extensions.find((e) => e.webModule && e.requires.includes(extension.name));

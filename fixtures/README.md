@@ -36,6 +36,20 @@ Cases it covers:
   and a web context (`shopocc/web/webroot/WEB-INF/web.xml`) that overrides
   `warrantyFacade` only for the web. `shopoccWarrantyMapper` points to a class that
   doesn't exist, on purpose.
+- **Java-declared beans.** Component scans in `shopcore-spring.xml` (process actions, an
+  abstract class that isn't registered) and in the web context (`WarrantyPageController`).
+  `web.xml` names a configuration class for its v2 servlet (`WebConfig`: `@ImportResource` of
+  `shopocc-v2-servlet.xml`, `@Bean` methods, `@Import` of `ApiDocsConfig`, which scans
+  `occ.v2`); `BaseShopController` is an abstract base in no scanned package.
+  `WarrantyConfig` is a configuration class declared as an XML bean. A `classpath*:` import
+  with a pattern loads `shopextras`' OCC-style web config.
+- **Compiled classes.** `commercefacades/bin/commercefacadesserver.jar` and
+  `commerceservices/classes` hold components and a configuration class without sources,
+  compiled from `fixtures/compiled` by its `build.sh` (stand-in Spring annotations, our own
+  classes). The modules' Spring files scan their packages.
+- **Business process.** `shopcore/resources/shopcore/processes/warranty-process.xml`, loaded by
+  a `ProcessDefinitionResource` in `shopcore-spring.xml`, with actions from component scans.
+  It has no problems; the tests rely on that.
 - **Generated code.** Model classes, an enum and DTOs in
   `bin/platform/bootstrap/gensrc`, and generated constants in `shopcore/gensrc`.
 - **ImpEx.** Macros, `$config-` macros backed by `project.properties` and

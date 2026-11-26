@@ -55,6 +55,25 @@ describe('parseSpringXml', () => {
   });
 });
 
+describe('Spring Security tags', () => {
+  it('register an authentication manager under its alias, and read references to it', () => {
+    const parsed = parseSpringXml(
+      `<beans:beans xmlns="http://www.springframework.org/schema/security" xmlns:beans="http://www.springframework.org/schema/beans">
+	<http authentication-manager-ref="clientAuthenticationManager"/>
+	<authentication-manager alias="authenticationManager"><authentication-provider ref="customerAuthenticationProvider"/></authentication-manager>
+	<authentication-manager id="clientAuthenticationManager"/>
+</beans:beans>`,
+      '/x/security-spring.xml',
+      'shopocc',
+    );
+    expect(parsed.beans.map((b) => `${b.names.join(',')}:${b.className}`)).toEqual([
+      'authenticationManager:org.springframework.security.authentication.ProviderManager',
+      'clientAuthenticationManager:org.springframework.security.authentication.ProviderManager',
+    ]);
+    expect(parsed.references.map((r) => r.name)).toEqual(['clientAuthenticationManager', 'customerAuthenticationProvider']);
+  });
+});
+
 describe('Spring contexts on fixtures/shop', () => {
   const project = discoverProject(findLayoutsInFolder(path.resolve(import.meta.dirname, '../../../fixtures/shop'))[0]!);
   const index = buildSpringIndex(project);
@@ -71,7 +90,10 @@ describe('Spring contexts on fixtures/shop', () => {
       'shopfacades-spring.xml',
       'shopocc-spring.xml',
     ]);
-    expect(names('web:shopocc')).toEqual(['shopocc-web-app-config.xml']);
+    // shopextras' file comes from a classpath*: import with a pattern; the servlet XML from the
+    // @ImportResource of the configuration class web.xml names.
+    expect(names('web:shopocc')).toEqual(['shopextras-web-spring.xml', 'shopocc-web-app-config.xml', 'shopocc-v2-servlet.xml']);
+    expect(index.resolve('web:shopocc', 'warrantyCodeValidator')?.bean?.extension).toBe('shopextras');
   });
 
   it('follows an alias overridden by a later extension', () => {

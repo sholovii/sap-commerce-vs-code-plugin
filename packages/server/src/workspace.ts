@@ -4,6 +4,8 @@ import path from 'node:path';
 import {
   BeanIndex,
   beansFilesOf,
+  ComponentScanner,
+  parseJavaClass,
   dependencyChecker,
   discoverProject,
   isInside,
@@ -15,11 +17,14 @@ import {
   parseItemsXml,
   parseSpringXml,
   springContextsOf,
+  springResources,
   SpringIndex,
   TypeIndex,
   type BeansFile,
   type HybrisLayout,
   type ItemsFile,
+  type CompiledFacts,
+  type JavaClassInfo,
   type ProjectModel,
   type SpringFile,
 } from '@vscode-hybris/core';
@@ -27,7 +32,7 @@ import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 4;
+const CACHE_FORMAT = 6;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -45,9 +50,16 @@ interface Caches {
   items: FileCache<ItemsFile>;
   beans: FileCache<BeansFile>;
   spring: FileCache<SpringFile>;
+  /** What each Java file in a scanned package declares for component scanning. */
+  components: FileCache<JavaClassInfo | null>;
+  /** The same for the compiled classes of a jar or class folder without sources. */
+  compiled: FileCache<CompiledFacts>;
 }
 
-const emptySpringFile = (file: string, extension: string): SpringFile => ({ file, extension, beans: [], aliases: [], references: [], imports: [] });
+/** How a Java file changed: saved or changed on disk, added, removed, or edited in the editor (not saved). */
+export type JavaChange = 'changed' | 'created' | 'deleted' | 'edited';
+
+const emptySpringFile = (file: string, extension: string): SpringFile => ({ file, extension, beans: [], aliases: [], references: [], imports: [], scans: [] });
 
 export class ProjectState {
   model!: ProjectModel;
@@ -56,6 +68,7 @@ export class ProjectState {
   spring!: SpringIndex;
   java!: JavaFiles;
   impex!: ImpexIndex;
+  private scanner!: ComponentScanner;
   private properties?: Map<string, string>;
   private itemsFileOrder: { file: string; extension: string }[] = [];
   private beansFileOrder: { file: string; extension: string }[] = [];
@@ -74,6 +87,18 @@ export class ProjectState {
     const before = this.cacheCounts();
     this.model = discoverProject(this.layout);
     this.java = new JavaFiles(this.model);
+    this.scanner = new ComponentScanner(
+      this.model,
+      this.java,
+      (file) => this.readComponent(file),
+      (root, compute) => {
+        try {
+          return this.caches.compiled.getWith(root, compute);
+        } catch {
+          return compute();
+        }
+      },
+    );
     this.impex = new ImpexIndex(this.model, this.openText);
     this.properties = undefined;
 
@@ -102,6 +127,8 @@ export class ProjectState {
     this.caches.items.retainOnly(new Set(this.itemsFileOrder.map((f) => f.file)));
     this.caches.beans.retainOnly(new Set(this.beansFileOrder.map((f) => f.file)));
     this.caches.spring.retainOnly(new Set(this.springFiles.keys()));
+    this.caches.components.retainOnly(this.scanner.seen);
+    this.caches.compiled.retainOnly(this.scanner.compiledRootsRead);
     this.saveCaches();
     const after = this.cacheCounts();
     return {
@@ -159,14 +186,49 @@ export class ProjectState {
     } else if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
       this.properties = undefined;
       this.rebuildSpring();
-    } else if (file.endsWith('.java') && this.java.isGenerated(file)) {
-      this.java.invalidateGenerated();
-      return true;
     } else {
       return false;
     }
     this.saveCaches();
     return true;
+  }
+
+  /** Whether a Java file is in a package a component scan looks at. */
+  isScannedJavaFile(file: string): boolean {
+    return this.scanner.seen.has(file);
+  }
+
+  /**
+   * Takes note of a changed Java file; returns whether the Spring index must be rebuilt
+   * (by `rebuildSpringIndex`, once for a batch of changes). Edits in the editor count only when
+   * they change the bean (name, class, stereotype, supertypes), not where the class name is.
+   */
+  javaFileChanged(file: string, change: JavaChange): boolean {
+    if (this.java.isGenerated(file)) {
+      if (change === 'created' || change === 'deleted') this.java.invalidateGenerated();
+      return false;
+    }
+    if (change === 'created') {
+      const covered = this.scanner.coversDir(path.dirname(file));
+      if (covered) this.scanner.forget();
+      return covered;
+    }
+    if (!this.scanner.seen.has(file)) return false;
+    if (change === 'deleted') {
+      this.scanner.forget();
+      this.caches.components.forget(file);
+      return this.scanner.found.has(file);
+    }
+    const before = this.scanner.found.get(file) ?? null;
+    const after = this.readComponent(file);
+    // Where names are written doesn't matter while editing; it's read again on save.
+    const key = (c: JavaClassInfo | null) => JSON.stringify(c, (k, v) => (change === 'edited' && k === 'nameRange' ? undefined : v));
+    return key(before) !== key(after);
+  }
+
+  rebuildSpringIndex(): void {
+    this.rebuildSpring();
+    this.saveCaches();
   }
 
   /** Properties of the platform, the extensions' project.properties and local.properties, later ones winning. */
@@ -225,18 +287,39 @@ export class ProjectState {
   }
 
   private rebuildSpring(): void {
-    const contexts = springContextsOf(this.model, (file, extension) => this.parseSpring(file, extension).imports.map((i) => i.resource));
-    this.spring = new SpringIndex(contexts, this.springFiles, dependencyChecker(this.model));
+    const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
+    const resources = springResources(this.model, readImports);
+    const contexts = springContextsOf(this.model, readImports, resources);
+    this.scanner.reset();
+    this.spring = new SpringIndex(contexts, this.springFiles, dependencyChecker(this.model), {
+      java: this.scanner,
+      resources,
+      parse: (file, extension) => this.parseSpring(file, extension),
+    });
+  }
+
+  /** What a Java file declares for component scanning: from the editor if open, else cached. */
+  private readComponent(file: string): JavaClassInfo | null {
+    const open = this.openText(file);
+    if (open !== undefined) return parseJavaClass(open);
+    try {
+      return this.caches.components.get(file, parseJavaClass);
+    } catch {
+      this.caches.components.forget(file);
+      return null;
+    }
   }
 
   private saveCaches(): void {
     this.caches.items.save();
     this.caches.beans.save();
     this.caches.spring.save();
+    this.caches.components.save();
+    this.caches.compiled.save();
   }
 
   private cacheCounts() {
-    const all = [this.caches.items, this.caches.beans, this.caches.spring];
+    const all = [this.caches.items, this.caches.beans, this.caches.spring, this.caches.components, this.caches.compiled];
     return { hits: all.reduce((n, c) => n + c.hits, 0), misses: all.reduce((n, c) => n + c.misses, 0) };
   }
 }
@@ -248,7 +331,7 @@ export class Workspace {
     this.projects = layouts.map((layout, i) => {
       const cache = <T>(kind: string) =>
         new FileCache<T>(storageDir ? path.join(storageDir, `${kind}-cache-${i}.json`) : undefined, `${version}:${CACHE_FORMAT}:${layout.hybrisDir}`);
-      return new ProjectState(layout, { items: cache('items'), beans: cache('beans'), spring: cache('spring') }, openText);
+      return new ProjectState(layout, { items: cache('items'), beans: cache('beans'), spring: cache('spring'), components: cache('components'), compiled: cache('compiled') }, openText);
     });
   }
 

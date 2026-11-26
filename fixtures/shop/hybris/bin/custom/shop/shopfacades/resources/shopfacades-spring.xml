@@ -16,4 +16,7 @@
 		<property name="list" ref="productConverter"/>
 		<property name="add" ref="shopWarrantyPopulator"/>
 	</bean>
+
+	<!-- sampleWarrantyHelper is a compiled class in commercefacadesserver.jar, with no source. -->
+	<alias name="sampleWarrantyHelper" alias="warrantyHelper"/>
 </beans>

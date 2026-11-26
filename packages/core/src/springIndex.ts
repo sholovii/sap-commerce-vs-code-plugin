@@ -6,13 +6,17 @@
 //   `<webext>.additionalWebSpringConfigs.<addon>` files from any loaded extension
 // Files listed in a property are comma-separated, relative to the extension's resources folder or
 // `classpath:` paths (the resources folders of all loaded extensions). Imports are followed;
-// an imported file comes before the file importing it.
-import { existsSync } from 'node:fs';
+// an imported file comes before the file importing it. `classpath*:` reads the file from every
+// resources folder that has it, and `*` in a path matches names (OCC loads extensions' web
+// configs with `classpath*:/occ/v2/*occ/web/spring/*-web-spring.xml`); `**` isn't followed.
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { isInside } from './paths';
 import type { LoadedExtension, ProjectModel } from './discovery';
 import { readProperties } from './properties';
-import { parseSpringXml, type SpringAlias, type SpringBean, type SpringFile, type SpringReference } from './springXml';
+import { ComponentScanner } from './componentScan';
+import { JavaFiles } from './javaFiles';
+import { parseSpringXml, type SpringAlias, type SpringBean, type SpringFile, type SpringReference, type SpringScan } from './springXml';
 import { childElement, childElements, parseXml } from './xml';
 import { readText } from './readText';
 
@@ -27,6 +31,11 @@ export interface SpringContext {
   parent?: string;
   /** In registration order. */
   files: string[];
+  /**
+   * Configuration classes web.xml names instead of files (with
+   * AnnotationConfigWebApplicationContext); read after the files.
+   */
+  configClasses?: string[];
 }
 
 export interface Registration {
@@ -60,12 +69,20 @@ export function projectProperties(project: ProjectModel): Map<string, string> {
   return merged;
 }
 
-/**
- * Finds the files of every Spring context. `readImports` returns the import resources of a
- * Spring file (from the cache when possible).
- */
-export function springContextsOf(project: ProjectModel, readImports: (file: string, extension: string) => string[]): SpringContext[] {
-  const properties = projectProperties(project);
+/** Finds the Spring files that locations stand for, as the platform's contexts load them. */
+export interface SpringResources {
+  /** Every file a location stands for: relative to `baseDir`, or else on the classpath. */
+  resolveAll(value: string, from?: LoadedExtension, baseDir?: string): Resolved[];
+  /** The files and the files they import, each imported file before the file importing it. */
+  expand(roots: Resolved[]): string[];
+  /** The files of an @ImportResource location: on the classpath, or for a web context in its web root. */
+  importResource(value: string, context: SpringContext): Resolved[];
+  /** The loaded extension a file is in. */
+  extensionOf(file: string): string;
+}
+
+/** `readImports` returns the import resources of a Spring file (from the cache when possible). */
+export function springResources(project: ProjectModel, readImports: (file: string, extension: string) => string[]): SpringResources {
   const resources = (e: LoadedExtension) => path.join(e.dir, 'resources');
   const classpath = (relative: string, first: LoadedExtension | undefined) => {
     const clean = relative.replace(/^\/+/, '');
@@ -77,6 +94,67 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
   };
   const extensionOf = (file: string) =>
     project.extensions.find((e) => isInside(e.dir, file))?.name ?? project.extensions[0]?.name ?? '';
+
+  // What each resources folder holds at its top, read once: most extensions can be skipped.
+  const topLevel = new Map<string, Set<string>>();
+  const topOf = (e: LoadedExtension) => {
+    let names = topLevel.get(e.name);
+    if (!names) {
+      try {
+        names = new Set(readdirSync(resources(e)));
+      } catch {
+        names = new Set();
+      }
+      topLevel.set(e.name, names);
+    }
+    return names;
+  };
+  const segmentPattern = (segment: string) => new RegExp(`^${segment.replace(/[.+^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*').replace(/\?/g, '.')}$`);
+
+  /** The files matching a classpath path, in every resources folder, in load order. */
+  const classpathAll = (relative: string): Resolved[] => {
+    const segments = relative.split('/').filter(Boolean);
+    if (segments.length === 0 || segments.includes('**')) return [];
+    const first = segments[0]!;
+    const firstPattern = /[*?]/.test(first) ? segmentPattern(first) : undefined;
+    const found: Resolved[] = [];
+    for (const e of project.extensions) {
+      const top = topOf(e);
+      if (firstPattern ? ![...top].some((n) => firstPattern.test(n)) : !top.has(first)) continue;
+      let candidates = [resources(e)];
+      for (const segment of segments) {
+        if (!/[*?]/.test(segment)) {
+          candidates = candidates.map((c) => path.join(c, segment));
+          continue;
+        }
+        const pattern = segmentPattern(segment);
+        candidates = candidates.flatMap((c) => {
+          try {
+            return readdirSync(c).filter((n) => pattern.test(n)).sort().map((n) => path.join(c, n));
+          } catch {
+            return [];
+          }
+        });
+        if (candidates.length === 0) break;
+      }
+      for (const file of candidates) if (isFile(file)) found.push({ file, extension: e.name });
+    }
+    return found;
+  };
+
+  /** Every file a location stands for: one, several for classpath*: and patterns, or none. */
+  const resolveAll = (value: string, from: LoadedExtension | undefined, baseDir?: string): Resolved[] => {
+    const location = value.trim().replace(/\$\{[^}:]*:?([^}]*)\}/g, '$1');
+    if (location.startsWith('classpath*:')) return classpathAll(location.slice('classpath*:'.length));
+    if (location.includes('*')) {
+      // classpath: with a pattern: the matches of the first folder that has any.
+      if (!location.startsWith('classpath:')) return [];
+      const all = classpathAll(location.slice('classpath:'.length));
+      return all.filter((r) => r.extension === all[0]?.extension);
+    }
+    const one = resolve(location, from, baseDir);
+    return one ? [one] : [];
+  };
 
   /** Resolves one location; `baseDir` is used for relative paths, otherwise the classpath. */
   const resolve = (value: string, from: LoadedExtension | undefined, baseDir?: string) => {
@@ -92,7 +170,7 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
     return classpath(location, from);
   };
 
-  const expand = (roots: { file: string; extension: string }[]): string[] => {
+  const expand = (roots: Resolved[]): string[] => {
     const ordered: string[] = [];
     const seen = new Set<string>();
     const visit = (file: string, extension: string) => {
@@ -100,8 +178,7 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
       seen.add(file);
       const from = project.extensions.find((e) => e.name === extension);
       for (const resource of readImports(file, extension)) {
-        const target = resolve(resource, from, resource.startsWith('classpath') ? undefined : path.dirname(file));
-        if (target) visit(target.file, target.extension);
+        for (const target of resolveAll(resource, from, resource.startsWith('classpath') ? undefined : path.dirname(file))) visit(target.file, target.extension);
       }
       ordered.push(file);
     };
@@ -109,11 +186,28 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
     return ordered;
   };
 
+  const importResource = (value: string, context: SpringContext): Resolved[] => {
+    const web = context.kind === 'web' ? project.extensions.find((e) => e.name === context.extension) : undefined;
+    if (value.trim().startsWith('classpath') || !web) return resolveAll(value, undefined);
+    return resolveAll(value, web, path.join(web.dir, 'web', 'webroot'));
+  };
+
+  return { resolveAll: (value, from, baseDir) => resolveAll(value, from, baseDir), expand, importResource, extensionOf };
+}
+
+/** Finds the files of every Spring context. */
+export function springContextsOf(
+  project: ProjectModel,
+  readImports: (file: string, extension: string) => string[],
+  resources: SpringResources = springResources(project, readImports),
+): SpringContext[] {
+  const properties = projectProperties(project);
+  const { resolveAll, expand } = resources;
   const listed = (key: (e: LoadedExtension) => string) =>
     project.extensions.flatMap((e) =>
       (properties.get(key(e)) ?? '')
         .split(',')
-        .flatMap((v) => resolve(v, e) ?? []),
+        .flatMap((v) => resolveAll(v, e)),
     );
 
   const contexts: SpringContext[] = [
@@ -123,12 +217,16 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
 
   for (const web of project.extensions.filter((e) => e.webModule)) {
     const webroot = path.join(web.dir, 'web', 'webroot');
-    const roots = webXmlConfigLocations(path.join(webroot, 'WEB-INF', 'web.xml')).flatMap((v) => resolve(v, web, webroot) ?? []);
+    const locations = webXmlConfigLocations(path.join(webroot, 'WEB-INF', 'web.xml'));
+    // A class name instead of a file: Java configuration.
+    const isClass = (v: string) => /^[\w$]+(\.[\w$]+)+$/.test(v) && !/\.xml$/i.test(v);
+    const roots = locations.filter((v) => !isClass(v)).flatMap((v) => resolveAll(v, web, webroot));
+    const configClasses = locations.filter(isClass);
     const prefix = `${web.name}.additionalWebSpringConfigs.`;
     for (const [key, value] of properties) {
       if (!key.startsWith(prefix)) continue;
       const addon = project.extensions.find((e) => e.name === key.slice(prefix.length));
-      roots.push(...value.split(',').flatMap((v) => resolve(v, addon) ?? []));
+      roots.push(...value.split(',').flatMap((v) => resolveAll(v, addon)));
     }
     contexts.push({
       id: `web:${web.name}`,
@@ -137,9 +235,23 @@ export function springContextsOf(project: ProjectModel, readImports: (file: stri
       extension: web.name,
       parent: 'core',
       files: expand(roots),
+      ...(configClasses.length ? { configClasses } : {}),
     });
   }
   return contexts;
+}
+
+export interface Resolved {
+  file: string;
+  extension: string;
+}
+
+function isFile(file: string): boolean {
+  try {
+    return statSync(file).isFile();
+  } catch {
+    return false;
+  }
 }
 
 /** contextConfigLocation values (context-param and servlet init-param) of a web.xml. */
@@ -156,39 +268,143 @@ export function webXmlConfigLocations(file: string): string[] {
     .flatMap((p) => (childElement(p, 'param-value')?.text ?? '').split(/[\s,]+/).filter(Boolean));
 }
 
+/** What a configuration class adds to its context. */
+export interface JavaConfiguration {
+  className: string;
+  /** Beans of its @Bean methods. */
+  beans: SpringBean[];
+  /** Its @ComponentScan packages. */
+  scans: SpringScan[];
+  /** Configuration classes it imports. */
+  imports: string[];
+  /** Its @ImportResource locations. */
+  importResources: string[];
+}
+
+/** Beans that Java declares: component scans, and configuration classes. */
+export interface SpringJava {
+  beans(scan: SpringScan, context: SpringContext): SpringBean[];
+  /**
+   * What a class adds as a configuration class; undefined when it isn't one, or isn't found.
+   * `extension` narrows where its source is looked for.
+   */
+  configuration?(className: string, context: SpringContext, extension?: string): JavaConfiguration | undefined;
+}
+
+export interface SpringIndexOptions {
+  java?: SpringJava;
+  /** For the XML files a configuration's @ImportResource adds. */
+  resources?: SpringResources;
+  parse?: (file: string, extension: string) => SpringFile;
+}
+
+/** XML beans whose class is read as a possible configuration class (by Spring's naming habit). */
+const CONFIG_CLASS_NAME = /Config(uration)?$/;
+
+/** A classpath location without its prefix and leading slashes: `classpath:/a/b.xml` → `a/b.xml`. */
+export function classpathPath(value: string): string {
+  return value.trim().replace(/^classpath\*?:/, '').replace(/^\/+/, '');
+}
+
 export class SpringIndex {
   private readonly registrations = new Map<string, Map<string, Registration[]>>();
   private readonly contextsByFile = new Map<string, string[]>();
   private readonly beansByClass = new Map<string, SpringBean[]>();
   private readonly referencesByName = new Map<string, SpringReference[]>();
+  private readonly processResources = new Map<string, Map<string, SpringBean>>();
+  /** Contexts each class is a bean in, and the packages each context's component scans cover. */
+  private readonly classContexts = new Map<string, Set<string>>();
+  private readonly scannedPackages = new Map<string, string[]>();
+  /** Contexts of the scanned classes that extend or implement each type. */
+  private readonly subclassContexts = new Map<string, Set<string>>();
+
+  readonly contexts: readonly SpringContext[];
 
   constructor(
-    readonly contexts: readonly SpringContext[],
+    contexts: readonly SpringContext[],
     readonly files: ReadonlyMap<string, SpringFile>,
     private readonly dependsOn: (extension: string, dependency: string) => boolean,
+    options: SpringIndexOptions = {},
   ) {
-    for (const context of contexts) {
+    const { java, resources, parse } = options;
+    // Configuration classes can add files to a context: work on copies.
+    const copies = contexts.map((c) => ({ ...c, files: [...c.files] }));
+    this.contexts = copies;
+    for (const context of copies) {
       const names = new Map<string, Registration[]>();
+      const scanned = new Set<string>();
+      const configured = new Set<string>();
+      const inContext = new Set(context.files);
       let order = 0;
-      for (const file of context.files) {
+      const add = (registration: Omit<Registration, 'order' | 'context'>) => {
+        const list = names.get(registration.name) ?? [];
+        list.push({ ...registration, context: context.id, order: order++ });
+        names.set(registration.name, list);
+        const className = registration.bean?.className;
+        if (className) this.classContexts.set(className, (this.classContexts.get(className) ?? new Set()).add(context.id));
+        for (const supertype of registration.bean?.supertypes ?? []) {
+          this.subclassContexts.set(supertype, (this.subclassContexts.get(supertype) ?? new Set()).add(context.id));
+        }
+      };
+      const notePackages = (packages: string[]) => this.scannedPackages.set(context.id, [...(this.scannedPackages.get(context.id) ?? []), ...packages]);
+
+      const scan = (s: SpringScan) => {
+        for (const bean of java?.beans(s, context) ?? []) {
+          // A class two scans find is registered once, as Spring skips a compatible candidate.
+          const key = `${bean.file}#${bean.className}`;
+          if (scanned.has(key)) continue;
+          scanned.add(key);
+          for (const name of bean.names) add({ name, kind: 'bean', bean, extension: bean.extension });
+          if (bean.className) configure(bean.className);
+        }
+      };
+
+      /** A configuration class: its @Bean methods, scans, imports and imported XML. */
+      const configure = (className: string, extension?: string) => {
+        if (!java?.configuration || configured.has(className)) return;
+        configured.add(className);
+        const config = java.configuration(className, context, extension);
+        if (!config) return;
+        this.classContexts.set(className, (this.classContexts.get(className) ?? new Set()).add(context.id));
+        for (const bean of config.beans) for (const name of bean.names) add({ name, kind: 'bean', bean, extension: bean.extension });
+        for (const s of config.scans) {
+          notePackages(s.packages);
+          scan(s);
+        }
+        for (const imported of config.imports) configure(imported);
+        for (const location of config.importResources) {
+          for (const file of resources ? resources.expand(resources.importResource(location, context)) : []) {
+            if (inContext.has(file)) continue;
+            inContext.add(file);
+            context.files.push(file);
+            register(file);
+          }
+        }
+      };
+
+      const register = (file: string) => {
         this.contextsByFile.set(file, [...(this.contextsByFile.get(file) ?? []), context.id]);
-        const spring = files.get(file);
-        if (!spring) continue;
-        const add = (registration: Omit<Registration, 'order' | 'context'>) => {
-          const list = names.get(registration.name) ?? [];
-          list.push({ ...registration, context: context.id, order: order++ });
-          names.set(registration.name, list);
-        };
-        // Document order: aliases and beans interleave, so sort by position.
+        const spring = files.get(file) ?? (parse && resources ? parse(file, resources.extensionOf(file)) : undefined);
+        if (!spring) return;
+        for (const s of spring.scans) notePackages(s.packages);
+        // Document order: aliases, beans and component scans interleave, so sort by position.
         const entries = [
           ...spring.beans.filter((b) => b.topLevel).map((bean) => ({ at: bean.location.range.start, bean })),
           ...spring.aliases.map((alias) => ({ at: alias.location.range.start, alias })),
+          ...(java ? spring.scans : []).map((scan) => ({ at: scan.location.range.start, scan })),
         ].sort((a, b) => a.at.line - b.at.line || a.at.character - b.at.character);
         for (const entry of entries) {
-          if ('bean' in entry) for (const name of entry.bean.names) add({ name, kind: 'bean', bean: entry.bean, extension: spring.extension });
-          else add({ name: entry.alias.alias, kind: 'alias', alias: entry.alias, extension: spring.extension });
+          if ('bean' in entry) {
+            for (const name of entry.bean.names) add({ name, kind: 'bean', bean: entry.bean, extension: spring.extension });
+            // Looked for next to the XML: a lookup in every source folder costs too much for each.
+            if (entry.bean.className && CONFIG_CLASS_NAME.test(entry.bean.className)) configure(entry.bean.className, spring.extension);
+          } else if ('alias' in entry) add({ name: entry.alias.alias, kind: 'alias', alias: entry.alias, extension: spring.extension });
+          else scan(entry.scan);
         }
-      }
+      };
+
+      for (const file of [...context.files]) register(file);
+      for (const className of context.configClasses ?? []) configure(className);
       this.registrations.set(context.id, names);
     }
     for (const spring of files.values()) {
@@ -246,6 +462,47 @@ export class SpringIndex {
     return this.referencesByName.get(name) ?? [];
   }
 
+  /**
+   * The business process files a context loads: the `resource` of each ProcessDefinitionResource
+   * bean that wins for its name, by classpath path (`a/b/order-process.xml`).
+   */
+  processDefinitions(contextId: string): ReadonlyMap<string, SpringBean> {
+    let found = this.processResources.get(contextId);
+    if (found) return found;
+    found = new Map();
+    const seen = new Set<string>();
+    for (let id: string | undefined = contextId; id; id = this.context(id)?.parent) {
+      for (const [name, list] of this.registrations.get(id) ?? []) {
+        if (seen.has(name) || !list.some((r) => r.bean?.resource)) continue;
+        seen.add(name);
+        const bean = this.lookup(contextId, name)?.winner.bean;
+        if (bean?.resource) found.set(classpathPath(bean.resource), bean);
+      }
+      // Beans without a name are registered too, under a generated one.
+      for (const file of this.context(id)?.files ?? []) {
+        for (const bean of this.files.get(file)?.beans ?? []) {
+          if (bean.topLevel && !bean.id && bean.resource) found.set(classpathPath(bean.resource), bean);
+        }
+      }
+    }
+    this.processResources.set(contextId, found);
+    return found;
+  }
+
+  /**
+   * The contexts a class belongs to: those with a bean of the class, else those whose component
+   * scans cover its package, else those of the scanned classes that extend it (an abstract base
+   * controller).
+   */
+  contextsOfClass(className: string): string[] {
+    const beans = this.classContexts.get(className);
+    if (beans?.size) return [...beans];
+    const packageName = className.slice(0, className.lastIndexOf('.'));
+    const scanning = [...this.scannedPackages].filter(([, packages]) => packages.some((p) => packageName === p || packageName.startsWith(`${p}.`))).map(([id]) => id);
+    if (scanning.length) return scanning;
+    return [...(this.subclassContexts.get(className) ?? [])];
+  }
+
   /** Registered names of a context and its parents, for completion and search. */
   namesIn(contextId: string): string[] {
     const names = new Set<string>();
@@ -264,8 +521,8 @@ export class SpringIndex {
   }
 }
 
-/** Reads and parses every Spring file of the project's contexts. */
-export function buildSpringIndex(project: ProjectModel): SpringIndex {
+/** Reads and parses every Spring file of the project's contexts, and what Java declares. */
+export function buildSpringIndex(project: ProjectModel, java: SpringJava = new ComponentScanner(project, new JavaFiles(project))): SpringIndex {
   const parsed = new Map<string, SpringFile>();
   const parse = (file: string, extension: string) => {
     let spring = parsed.get(file);
@@ -275,8 +532,10 @@ export function buildSpringIndex(project: ProjectModel): SpringIndex {
     }
     return spring;
   };
-  const contexts = springContextsOf(project, (file, extension) => parse(file, extension).imports.map((i) => i.resource));
-  return new SpringIndex(contexts, parsed, dependencyChecker(project));
+  const readImports = (file: string, extension: string) => parse(file, extension).imports.map((i) => i.resource);
+  const resources = springResources(project, readImports);
+  const contexts = springContextsOf(project, readImports, resources);
+  return new SpringIndex(contexts, parsed, dependencyChecker(project), { java, resources, parse });
 }
 
 /** Whether `extension` loads after `dependency` for sure: it requires it, directly or not. */
