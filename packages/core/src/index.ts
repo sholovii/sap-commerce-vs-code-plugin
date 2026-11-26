@@ -41,4 +41,6 @@ export * from './javaSpring';
 export * from './classFile';
 export * from './librarySources';
 export * from './classpathBundles';
+export * from './jarContents';
+export * from './springChecks';
 export * from './checks';

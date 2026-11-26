@@ -20,6 +20,7 @@ describe('the checks', () => {
       impex: 'impex/analysis.ts',
       flexibleSearch: 'flexibleSearch/analysis.ts',
       businessProcess: 'processXml.ts',
+      springXml: 'springChecks.ts',
     };
     for (const [kind, file] of Object.entries(sources) as [CheckKind, string][]) {
       expect(CHECKS.filter((c) => c.kind === kind).map((c) => c.code).sort(), kind).toEqual(codesIn(file).sort());

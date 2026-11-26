@@ -1,5 +1,6 @@
 // Quick fixes for the common problems: an unknown type, attribute, enum value, macro, process
-// node or bean gets the closest known names; a `$START_USERRIGHTS` without its end gets one.
+// node or bean gets the closest known names; an unknown class in Spring XML the classes of the
+// same simple name; a `$START_USERRIGHTS` without its end gets one.
 // Candidates come from the project and the document; the problem's own message names the type
 // it looked in (these are this extension's messages, kept in step by the tests).
 import { LineIndex, parseImpex, parseProcessXml } from '@vscode-hybris/core';
@@ -44,7 +45,11 @@ function candidatesFor(project: ProjectState | undefined, text: string, diagnost
   if (enumCode) return project?.types.get(enumCode)?.enumValues.map((v) => v.code) ?? [];
   if (/^Macro \$\S+ isn't defined/.test(message)) return parseImpex(text).macros.map((m) => `$${m.name}`);
   if (/^No node "/.test(message)) return parseProcessXml(text)?.nodes.map((n) => n.id.value) ?? [];
-  if (/^No Spring bean or alias "/.test(message)) return project ? project.spring.namesIn('core') : [];
+  if (/^No Spring bean or alias "/.test(message) || /^"[^"]+" is in the .*, but not in the /.test(message)) {
+    // A Spring file's problem names the context; a business process's is the core context.
+    const context = (diagnostic.data as { context?: unknown } | undefined)?.context;
+    return project ? project.spring.namesIn(typeof context === 'string' ? context : 'core') : [];
+  }
   return [];
 }
 
@@ -59,6 +64,13 @@ export function quickFixes(project: ProjectState | undefined, uri: string, text:
     const newText = blank ? '$END_USERRIGHTS\n' : `${text.endsWith('\n') ? '' : '\n'}$END_USERRIGHTS\n`;
     const position = lines.positionAt(at);
     return [{ title: 'Add $END_USERRIGHTS', kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], isPreferred: true, edit: { changes: { [uri]: [{ range: { start: position, end: position }, newText }] } } }];
+  }
+  // Replacements the check found itself (a class that moved package).
+  const replacements = (diagnostic.data as { replacements?: unknown } | undefined)?.replacements;
+  if (Array.isArray(replacements)) {
+    return replacements
+      .filter((r): r is string => typeof r === 'string')
+      .map((name, i) => ({ title: `Change to "${name}"`, kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], isPreferred: i === 0 && replacements.length === 1, edit: { changes: { [uri]: [{ range: diagnostic.range, newText: name }] } } }));
   }
   const word = text.slice(lines.offsetAt(diagnostic.range.start), lines.offsetAt(diagnostic.range.end));
   if (!word) return [];

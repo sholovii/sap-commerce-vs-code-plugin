@@ -46,7 +46,14 @@ Cases it covers:
 - **Compiled classes.** `commercefacades/bin/commercefacadesserver.jar` and
   `commerceservices/classes` hold components and a configuration class without sources,
   compiled from `fixtures/compiled` by its `build.sh` (stand-in Spring annotations, our own
-  classes). The modules' Spring files scan their packages.
+  classes). The modules' Spring files scan their packages. `AbstractSampleHelper` has a
+  setter (`setPriority`) and two methods that aren't ones (static, two parameters), for the
+  Spring property check.
+- **Spring XML checks.** The Spring files have no problems; the tests rely on that, and make
+  their problems in the editor without saving. The classes the Spring files name exist: stubs
+  of `WarrantyMapper` and `WarrantyCodeValidator` in `shopocc/web/src` (shopextras' web file is
+  read in shopocc's web context), and SAP's `ProcessDefinitionResource` in
+  `bin/platform/ext/core/src`.
 - **Business process.** `shopcore/resources/shopcore/processes/warranty-process.xml`, loaded by
   a `ProcessDefinitionResource` in `shopcore-spring.xml`, with actions from component scans.
   It has no problems; the tests rely on that.

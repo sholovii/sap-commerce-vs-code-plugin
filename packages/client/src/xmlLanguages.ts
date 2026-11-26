@@ -86,15 +86,20 @@ export function registerXmlLanguages(context: vscode.ExtensionContext): void {
       const change = event.contentChanges[event.contentChanges.length - 1]!;
       const typed = change.text.at(-1);
       if (change.rangeLength > 0 || (typed !== '>' && typed !== '/')) return;
-      const version = document.version;
+      const position = change.range.start.translate(0, change.text.length);
       clearTimeout(pending);
       pending = setTimeout(() => {
-        if (document.version !== version || vscode.window.activeTextEditor?.document !== document) return;
-        const position = change.range.start.translate(0, change.text.length);
+        // Only while the cursor is still right after what was typed.
+        const active = vscode.window.activeTextEditor;
+        if (active?.document !== document || !active.selection.isEmpty || !active.selection.active.isEqual(position)) return;
         const offset = document.offsetAt(position);
         const text = document.getText();
         const closing = typed === '>' ? closingForStartTag(text, offset) : closingForEndTag(text, offset);
-        if (closing) void vscode.window.activeTextEditor.insertSnippet(new vscode.SnippetString(typed === '>' ? `$0${closing}` : closing), position);
+        if (!closing) return;
+        void active.edit((builder) => builder.insert(position, closing), { undoStopBefore: false, undoStopAfter: false }).then((done) => {
+          // After a start tag, the cursor stays between the tags; after `</`, it goes past the name.
+          if (done && typed === '>') active.selection = new vscode.Selection(position, position);
+        });
       }, 100);
     }),
   );

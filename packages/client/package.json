@@ -2,7 +2,7 @@
   "name": "vscode-hybris",
   "displayName": "vscode-hybris",
   "description": "SAP Commerce (Hybris) navigation, language support and test running",
-  "version": "0.14.0",
+  "version": "0.15.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -2014,6 +2014,143 @@
             "default": "default",
             "markdownDescription": "A process file no ProcessDefinitionResource of the core context loads. Usually a information.",
             "order": 4
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: Spring XML checks",
+        "properties": {
+          "hybris.checks.springXml.unknownBean": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `ref`, `parent`, `depends-on`, alias or other reference to a name no bean or alias of the file's contexts has (a warning for an alias). Usually an error.",
+            "order": 0
+          },
+          "hybris.checks.springXml.beanNotInEveryContext": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A name some of the contexts that read the file have, and others don't. Usually a warning.",
+            "order": 1
+          },
+          "hybris.checks.springXml.missingImport": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An `<import>` of a file that is neither in an extension nor in one of the project's jars. Usually an error.",
+            "order": 2
+          },
+          "hybris.checks.springXml.duplicateBean": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A name used twice in one `<beans>` element: two `<bean>`s stop Spring (a warning for `util:` elements, where the later one replaces the earlier). Usually an error.",
+            "order": 3
+          },
+          "hybris.checks.springXml.unknownProperty": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `<property>` or `p:` attribute with no setter in the bean's class or its supertypes (checked when every class on the way up is known). Usually a warning.",
+            "order": 4
+          },
+          "hybris.checks.springXml.unknownClass": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or DTO the build generates. Usually an error.",
+            "order": 5
           }
         }
       }

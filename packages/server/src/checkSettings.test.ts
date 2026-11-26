@@ -27,6 +27,8 @@ describe('the check settings', () => {
     ]);
     // The same code of another kind keeps its own setting.
     expect(settings.apply('flexibleSearch', [problem('unknown-type', DiagnosticSeverity.Error)])).toHaveLength(1);
+    // What a check gives its quick fixes is kept.
+    expect(settings.apply('springXml', [{ ...problem('unknown-bean', DiagnosticSeverity.Error), data: { context: 'web:shopocc' } }])[0]!.data).toEqual({ context: 'web:shopocc', check: 'hybris.checks.springXml.unknownBean' });
   });
 });
 

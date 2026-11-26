@@ -1,6 +1,7 @@
 # Implementation plan
 
-Status: phases 0–7 done; 7.2 is prepared but not run on Windows. Last updated 2026-11-26.
+Status: phases 0–15 done; 7.2 is out of scope (no Windows machine to run it on). Last updated
+2026-11-26.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -112,7 +113,7 @@ docs/        spike results and decisions
 | 6.8 | Fast test route and Java navigation through Red Hat Java (optional) | 7–12 | phase 3 | done (unit tests; integration tests stay with ant) |
 | **7** | **Hardening and release** | **5–8** | | |
 | 7.1 | Performance pass | 2–3 | – | done |
-| 7.2 | Windows paths and edge cases | 1–2 | – | prepared, not run on Windows |
+| 7.2 | Windows paths and edge cases | 1–2 | – | out of scope: prepared, never run on Windows |
 | 7.3 | Docs and VSIX packaging | 2–3 | – | done |
 | 7.4 | More real projects | 2–3 | – | done |
 | **8** | **More of the daily code** | **7–9.5** | | |
@@ -147,7 +148,12 @@ docs/        spike results and decisions
 | 14.1 | Why libraries open decompiled | 0.5 | 6.8 | done |
 | 14.2 | Download library sources | 0–2 | 14.1 | done |
 | 14.3 | Bundles that hide a library | 0.5 | 14.1 | done |
-| | **Total** | **about 144–191** | | |
+| **15** | **Checks for Spring XML** | **3–4** (+1.5–2) | | |
+| 15.1 | Unknown bean names | 1.5–2 | 11.1 | done |
+| 15.2 | Unknown bean classes | 1–1.5 | 15.1 | done |
+| 15.3 | The same bean id twice | 0.5 | 15.1 | done |
+| 15.4 | Property names without a setter (optional) | 1.5–2 | 15.2 | done |
+| | **Total** | **about 147–195** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -1283,3 +1289,119 @@ What clicking around a real project showed, and what 8.1–8.4 left over.
   with ytomcat.jar) and jaxb-core (txw2). `ObjectMapper` now opens from jackson-databind with
   its sources (Red Hat Java downloads them), Spring's classes keep theirs, and the unit test runs
   on that classpath.
+
+### Phase 15: Checks for Spring XML
+
+The audit in 12.1 found that Spring XML gets no problems at all: a `ref` to a bean that doesn't
+exist shows only when the server starts. The Spring index (contexts, beans from XML, scans,
+Java configuration and SAP's jars) already answers every name a check needs. Checks cover the
+Spring files of your own extensions only (SAP's aren't yours to fix), in the contexts they're
+read in, and are off while the platform isn't on disk (nothing of SAP's resolves then). They
+get a check kind of their own (`springXml`), so each can be turned off or given another
+severity, and are checked always whole, like items.xml, again whenever the index is rebuilt.
+
+A measurement before planning (a smoke script over the 12 real projects, own extensions'
+Spring files only, 19–280 files and 600–9,400 references a project): unknown references are
+0–14 a project, almost all `springSecurityFilterChain`; two projects stand out (135 unknown in
+their own Backoffice extension's widget beans, 356 where the platform isn't on disk). Unknown
+classes are 0–4 on most projects, 27 and 76 on two that ship extensions compiled. Three
+duplicate ids on three projects. Reading every jar's class list takes 0.45–0.9 s.
+
+**15.1 Unknown bean names** (1.5–2 days). Needs: 11.1.
+- An error where a `ref`, `parent`, `depends-on`, `factory-bean`, alias, `<ref bean>`,
+  `<idref bean>`, lookup method or `p:`/`c:` `…-ref` names no bean or alias of the file's
+  contexts (and their parents), with the closest names as quick fixes (12.4). A name missing
+  in some of the file's contexts only: a warning that names them (10 on two projects, to look
+  at first: they may be a gap of the index).
+- Names Spring registers itself, which the index lacks: `springSecurityFilterChain`, which
+  Spring Security's `<http>` creates (registered as a bean, so navigation finds it too), and the
+  context's own singletons (`messageSource`, `applicationEventMulticaster`,
+  `lifecycleProcessor`, `environment`, `systemProperties`, `systemEnvironment`).
+- Contexts the index sees only in part: first find out where the Backoffice widget beans come
+  from (SAP's jars or the Backoffice web app's own files); read them, or else don't report in a
+  context whose imports couldn't all be followed. Names with `${` or `#{` aren't checked.
+- The check kind, its settings (generated, 11.1) and the publishing go in here too.
+- Done when the 12 projects show only the unknown names that are real (each one looked at), and
+  checking the largest takes well under a second.
+- Outcome: `core/springChecks.ts` (`unknown-bean`, `bean-not-in-every-context`, and
+  `missing-import` for an import of a file that is neither in an extension nor in a jar), and
+  `core/jarContents.ts`, every jar's classes and XML files from its central directory, read in
+  the background after the compiled beans (0.25–0.45 s on the 12 projects); the checks wait for
+  it and take 18–51 ms. A context counts as known in part only when a location in it is in a jar
+  or has a placeholder: SAP's own extensions list files that don't exist (platformservices'
+  `audit-spring.xml`), which the platform skips, and at first those silenced every core context.
+  Gaps of the index found on the way: `<beans:import>`, `<beans:alias>` and `<beans:ref>` with a
+  prefix weren't read (a web services module's security file imports this way); Spring
+  Security's `<http>` registers `springSecurityFilterChain`, also with its namespace declared on
+  the element; own extensions that ship compiled (`bin/*server.jar`, no `src`) now give their
+  jars to the Java setup too. Left on the 12 projects: 3 unknown names, each referenced and
+  defined nowhere (one in a prototype bean, failing when that email is built), and 5 warnings in
+  a copy of SAP's platformwebservices whose two web contexts differ. The Backoffice copy's 135
+  are gone: its context imports the cockpit beans from jars. Quick fixes offer the names of the
+  problem's context (diagnostic data, which the check settings now keep).
+
+**15.2 Unknown bean classes** (1–1.5 days). Needs: 15.1.
+- An error where a bean's `class` is in no source folder, jar or class folder of the project
+  (with `WEB-INF/lib`), nor a Model or DTO that items.xml or beans.xml generate (before a build
+  they aren't compiled yet). Nested classes with `$` or `.`; placeholders aren't checked. A
+  quick fix offers classes with the same simple name (a class that moved package).
+- The class index: every jar's class names, built in the background after the project loads
+  and cached by jar (like the compiled facts in 9.5), so it stays off the startup path.
+- Gaps the measurement showed, to close first: jars and class folders of your own extensions
+  that ship compiled (the 27 and the 76), DTOs from beans.xml, nested classes named with a dot.
+- Done when what's left on the 12 projects is real (classes renamed or gone).
+- Outcome: `unknown-class`, with the classes of the same simple name as quick fixes (carried in
+  the diagnostic). Classes come from the jars, the class folders of extensions that come compiled
+  (`classes` without `src`), the source folders (one set of names, read in the background after
+  the jars and kept up to date as Java files come and go), and the DTOs, Models and enums the
+  build generates; JDK packages aren't checked. Looking each class up in every source folder
+  took up to 4 s; with the set, checking takes 18–123 ms (14–52 ms again), and reading jars,
+  class folders and sources 0.45–0.77 s in the background. The 27 and 76 were compiled-only
+  extensions (now read). The fixture named three classes it didn't have: stubs added. Left on
+  the 12 projects: 6, all real (a SAP class in the wrong package, `servicelayer.model.impl`
+  for `servicelayer.internal.model.impl`; a DTO named in another extension's package; classes
+  renamed or removed, one of an extension the project doesn't load). On the way, tag closing in
+  the XML languages (13.1) turned out timing-sensitive in the tests (2 of 3 runs): it now checks
+  the cursor instead of the document's version, and sets the cursor itself (4 of 4 runs pass).
+
+**15.3 The same bean id twice** (0.5 days). Needs: 15.1.
+- An error for a bean id used twice in one `<beans>` element, where Spring refuses to start;
+  not in separate `<beans profile="…">` elements, and never across files (overriding a bean is
+  how SAP's extensions are customized). The parser has to keep which `<beans>` a bean is in. The
+  three found are to be looked at first: they may be profiles.
+- Done when each of the three is reported or explained.
+- Outcome: `duplicate-bean`, by the `<beans>` element each top-level bean is in (the parser
+  keeps it; nested `<beans profile>` elements are blocks of their own). An error for two
+  `<bean>`s with a name in common (id or `name`), where Spring stops; a warning for `util:`
+  elements, where the later one silently replaces the earlier. Of the three found, two are
+  `util:map`s defined twice (warnings), and one is Spring Integration's way: an
+  `inbound-channel-adapter` with the id of the `<int:channel>` it uses registers itself as
+  `<id>.adapter`, so other namespace elements aren't counted.
+
+**15.4 Property names without a setter** (optional, 1.5–2 days). Needs: 15.2.
+- A warning where `<property name="…">` or a `p:` attribute names no setter of the bean's class
+  or its supertypes (from sources, and from class files for SAP's and libraries' classes, which
+  needs their methods read). Not measured yet: decided after 15.1–15.3, by how much the others
+  find and how often a property is misspelled.
+- Outcome: done, as asked with the rest of the phase. `unknown-property`, a warning, for a
+  `<property>` or `p:` attribute (located on its name) that no setter of the bean's class, or
+  of its parent's class, or of a supertype takes; not for abstract beans, beans a factory makes,
+  or nested paths. Answered only when every class on the way up can be read: sources
+  (`parseJavaMembers`; Lombok's `@Data`/`@Setter`/`@Value` make it "don't know") and class files
+  (`classMembers`, public non-static methods named `set…` with one parameter), found through the
+  jar index (which now keeps where each class is). Both spellings count, `setOAuth2X` and
+  `setoAuth2X`, as Spring takes both: the first run flagged 6 such. Looking sources up file by
+  file took up to 12 s; through the source class set, and with the own beans' classes read in
+  the background after the jars, checking takes 26–179 ms. A slip on the way: `at += u4()` in
+  the class reader adds the length to the position before the length was read. Left on the 12
+  projects: 7, each looked at in the sources (SAP's `TokenBasedRememberMeServices` takes its
+  key and user details service in its constructor now, but a storefront's XML still sets them;
+  a field injected by `@Resource` without a setter, also set in XML; setters SAP's base classes
+  don't have, or no longer have).
+- Phase outcome: on the 12 projects, 23 problems, each looked at: 3 unknown names, 5 names
+  only one of two web contexts has, 6 unknown classes, 2 `util:map`s defined twice, 7 properties
+  without a setter. Reading jars, class folders, source classes and the classes of beans takes
+  0.6–4.4 s in the background after loading; checking 26–179 ms, and 16–74 ms again after a
+  change. The fixture's Spring files have no problems; the extension tests make them in the
+  editor (unsaved) and check each kind, with its quick fixes.
+

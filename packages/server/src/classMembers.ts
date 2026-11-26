@@ -1,0 +1,115 @@
+// The setters and supertypes of the project's classes, for the property check of Spring XML: from
+// a source file (read again when it changes), else from the class file in a jar or class folder.
+// Whether a class has a setter for a property is answered only when every class on the way up
+// is known; otherwise (a JDK superclass, Lombok, a class nowhere) the answer is "don't know".
+import { readFileSync, statSync } from 'node:fs';
+import path from 'node:path';
+import { classMembers, forEachJarFile, parseJavaMembers, readJarEntries, readText, type JarContents, type JarEntry, type JavaFiles } from '@vscode-hybris/core';
+
+interface Members {
+  supertypes: string[];
+  setters: Set<string>;
+}
+
+export class ClassMembersIndex {
+  private readonly sources = new Map<string, { mtime: number; members: Members | null }>();
+  /** Where each class's source is, once found. */
+  private readonly sourceFiles = new Map<string, string>();
+  private readonly compiled = new Map<string, Members | null>();
+  private readonly jarEntries = new Map<string, Map<string, JarEntry>>();
+
+  constructor(
+    private readonly java: JavaFiles,
+    private readonly jars: () => JarContents | undefined,
+    /** The classes the source folders have. */
+    private readonly sourceClasses: () => ReadonlySet<string>,
+  ) {}
+
+  private sourceOf(className: string): string | undefined {
+    if (className.includes('$') || !this.sourceClasses().has(className)) return undefined;
+    let file = this.sourceFiles.get(className);
+    if (!file) {
+      file = this.java.find(className);
+      if (file) this.sourceFiles.set(className, file);
+    }
+    return file;
+  }
+
+  /** A class's members; null when it can't be read, undefined when it's nowhere. */
+  private membersOf(className: string): Members | null | undefined {
+    const file = this.sourceOf(className);
+    if (file) {
+      let mtime: number;
+      try {
+        mtime = statSync(file).mtimeMs;
+      } catch {
+        this.sourceFiles.delete(className);
+        return undefined;
+      }
+      const known = this.sources.get(file);
+      if (known && known.mtime === mtime) return known.members;
+      const parsed = parseJavaMembers(readText(file));
+      const members = parsed && parsed.className === className ? { supertypes: parsed.supertypes, setters: new Set(parsed.setters) } : null;
+      this.sources.set(file, { mtime, members });
+      return members;
+    }
+    if (this.compiled.has(className)) return this.compiled.get(className);
+    const place = this.jars()?.placeOf(className);
+    if (!place) return undefined;
+    const entryName = `${className.replaceAll('.', '/')}.class`;
+    let data: Buffer | undefined;
+    if (place.endsWith('.jar')) {
+      let entries = this.jarEntries.get(place);
+      if (!entries) {
+        entries = new Map(readJarEntries(place).map((e) => [e.name, e]));
+        this.jarEntries.set(place, entries);
+      }
+      const entry = entries.get(entryName);
+      if (entry) forEachJarFile(place, [entry], (_name, bytes) => (data = bytes));
+    } else {
+      try {
+        data = readFileSync(path.join(place, ...entryName.split('/')));
+      } catch {
+        // Gone since it was listed.
+      }
+    }
+    const read = data ? classMembers(data) : null;
+    const members = read ? { supertypes: read.supertypes, setters: new Set(read.setters) } : null;
+    this.compiled.set(className, members);
+    return members;
+  }
+
+  /** Reads a class and its supertypes, so that later questions are quick. */
+  warm(className: string): void {
+    const seen = new Set<string>();
+    const visit = (name: string) => {
+      if (seen.has(name) || name === 'java.lang.Object') return;
+      seen.add(name);
+      for (const supertype of this.membersOf(name)?.supertypes ?? []) visit(supertype);
+    };
+    visit(className);
+  }
+
+  /** Whether the class or a supertype has a setter for the property: undefined when that can't be told. */
+  hasSetter(className: string, property: string): boolean | undefined {
+    if (!property) return undefined;
+    // Spring takes `setOAuth2X` and `setoAuth2X` both for the property oAuth2X.
+    const setters = [`set${property[0]!.toUpperCase()}${property.slice(1)}`, `set${property}`];
+    const seen = new Set<string>();
+    const visit = (name: string): boolean | undefined => {
+      if (seen.has(name) || name === 'java.lang.Object') return false;
+      seen.add(name);
+      const members = this.membersOf(name);
+      if (!members) return undefined;
+      if (setters.some((s) => members.setters.has(s))) return true;
+      let unknown = false;
+      for (const supertype of members.supertypes) {
+        const found = visit(supertype);
+        if (found) return true;
+        if (found === undefined) unknown = true;
+      }
+      return unknown ? undefined : false;
+    };
+    return visit(className);
+  }
+}

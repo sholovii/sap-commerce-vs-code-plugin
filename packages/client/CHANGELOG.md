@@ -2,6 +2,13 @@
 
 One minor version per phase of the plan.
 
+## 0.15.0
+
+- Checks for Spring XML: references to beans no context has, imports of files that aren't
+  there, bean classes that are nowhere, a name used twice in one `<beans>` element, and
+  properties no setter takes; quick fixes offer the closest names and classes.
+- Own extensions that ship compiled (no `src`) give their jars to the Java setup too.
+
 ## 0.14.0
 
 - **SAP Commerce: Download Library Sources**: sources for the libraries Red Hat Java opens

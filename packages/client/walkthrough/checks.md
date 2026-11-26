@@ -1,6 +1,6 @@
 # Checks and formatting
 
-Problems show in the Problems view: items.xml, beans.xml, Backoffice config and the
+Problems show in the Problems view: items.xml, beans.xml, Spring XML, Backoffice config and the
 configuration files always; ImpEx, queries and business processes while open, or for all your
 extensions with `hybris.checks.scope`.
 

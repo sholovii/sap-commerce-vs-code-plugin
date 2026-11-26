@@ -66,11 +66,27 @@ describe('Spring Security tags', () => {
       '/x/security-spring.xml',
       'shopocc',
     );
+    // Spring Security's <http> makes the filter chain, under a name it doesn't spell out.
     expect(parsed.beans.map((b) => `${b.names.join(',')}:${b.className}`)).toEqual([
+      'springSecurityFilterChain:org.springframework.security.web.FilterChainProxy',
       'authenticationManager:org.springframework.security.authentication.ProviderManager',
       'clientAuthenticationManager:org.springframework.security.authentication.ProviderManager',
     ]);
     expect(parsed.references.map((r) => r.name)).toEqual(['clientAuthenticationManager', 'customerAuthenticationProvider']);
+    expect(parsed.beans[0]!.implicit).toBe(true);
+    // Beans' elements with a prefix, where Spring Security's namespace is the default.
+    const prefixed = parseSpringXml(
+      '<beans:beans xmlns:beans="http://www.springframework.org/schema/beans" xmlns="http://www.springframework.org/schema/security"><beans:import resource="classpath:a/commons-security-spring.xml"/><beans:alias name="x" alias="y"/><beans:bean id="z" class="Z"><beans:property name="p"><beans:ref bean="handler"/></beans:property></beans:bean></beans:beans>',
+      '/x/security-spring.xml',
+      'shopocc',
+    );
+    expect(prefixed.imports.map((i) => i.resource)).toEqual(['classpath:a/commons-security-spring.xml']);
+    expect(prefixed.aliases.map((a) => `${a.alias}→${a.name}`)).toEqual(['y→x']);
+    expect(prefixed.references.map((r) => `${r.role} ${r.name}`)).toEqual(['alias x', 'ref handler']);
+    // The namespace declared on the element itself.
+    expect(parseSpringXml('<beans xmlns="http://www.springframework.org/schema/beans"><beans><http xmlns="http://www.springframework.org/schema/security" pattern="/**"/></beans></beans>', '/x/a.xml', 'a').beans.map((b) => b.names[0])).toEqual(['springSecurityFilterChain']);
+    // Not without Spring Security's namespace.
+    expect(parseSpringXml('<beans xmlns="http://www.springframework.org/schema/beans"><http id="x"/></beans>', '/x/a.xml', 'a').beans.map((b) => b.names[0])).toEqual(['x']);
   });
 });
 

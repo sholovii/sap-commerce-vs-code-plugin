@@ -52,7 +52,8 @@ export class CheckSettings {
       }
       const severity = configuredSeverity(kind, code, TO_CHECK[diagnostic.severity ?? DiagnosticSeverity.Error] ?? 'error', this.values);
       if (!severity) continue;
-      const data: CheckData = { check: checkSettingKey(kind, code) };
+      // Kept: what the check put there for its quick fixes.
+      const data: CheckData = { ...(diagnostic.data && typeof diagnostic.data === 'object' ? diagnostic.data : {}), check: checkSettingKey(kind, code) };
       result.push({ ...diagnostic, severity: TO_LSP[severity], data });
     }
     return result;

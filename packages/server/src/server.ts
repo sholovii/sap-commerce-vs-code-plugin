@@ -47,6 +47,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Diagnostic } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 import { backofficeCompletions, backofficeDefinition, backofficeDiagnosticsByFile, backofficeHover } from './features/backoffice';
+import { springDiagnosticsByFile } from './features/springChecks';
 import { impexFolding, impexHighlights, processHighlights, propertiesLinks, springHighlights, springLinks } from './features/documentFeatures';
 import { quickFixes } from './features/quickFixes';
 import { prepareRename, rename, type RenameSubject } from './features/rename';
@@ -580,13 +581,13 @@ connection.onDidChangeWatchedFiles(async ({ changes }) => {
       if (addedOrRemoved) project.impex.forgetFileList();
     } else if (!documents.get(change.uri)) {
       project.updateFile(file);
-      if (project.isItemsFile(file) || project.isBeansFile(file) || file.endsWith('-backoffice-config.xml')) itemsChanged = true;
+      if (project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file) || file.endsWith('-backoffice-config.xml')) itemsChanged = true;
     }
   }
   for (const project of reload) logProject(project, project.load());
   for (const project of reload) void readCompiledInBackground(project);
   for (const project of springChanged) if (!reload.has(project)) project.rebuildSpringIndex();
-  if (reload.size > 0 || itemsChanged) publishDiagnostics();
+  if (reload.size > 0 || itemsChanged || springChanged.size > 0) publishDiagnostics();
   if (reload.size > 0) {
     void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
   }
@@ -610,6 +611,7 @@ function scheduleUpdate(uri: string, delayMs: number): void {
         if (project.javaFileChanged(file, 'edited')) {
           project.rebuildSpringIndex();
           validateOpenScripts();
+          publishDiagnostics();
         }
       }, delayMs),
     );
@@ -622,8 +624,11 @@ function scheduleUpdate(uri: string, delayMs: number): void {
     setTimeout(() => {
       pendingUpdates.delete(file);
       project.updateFile(file);
-      // Open process files check their beans against the Spring index.
-      if (project.isSpringFile(file)) validateOpenScripts();
+      // Open process files check their beans against the Spring index; Spring files are checked whole.
+      if (project.isSpringFile(file)) {
+        validateOpenScripts();
+        publishDiagnostics();
+      }
       if (project.isBeansFile(file)) publishDiagnostics();
       if (project.isItemsFile(file)) {
         publishDiagnostics();
@@ -828,6 +833,7 @@ function publishDiagnostics(): void {
       checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
       checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
       checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
+      checks.applyByFile('springXml', springDiagnosticsByFile(project)),
     ];
     for (const kind of kinds) {
       for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
@@ -843,13 +849,21 @@ function publishDiagnostics(): void {
   for (const uri of current) publishedDiagnostics.add(uri);
 }
 
-/** The jars the startup left out (no cache yet): read now, then the Spring index again. */
+/**
+ * After loading: the jars the startup left out (no cache yet), then the Spring index again; then
+ * what every jar holds, which the Spring checks wait for.
+ */
 async function readCompiledInBackground(project: ProjectState): Promise<void> {
   const started = Date.now();
   const count = await project.readCompiledInBackground();
-  if (!count) return;
-  connection.console.info(`${project.layout.hybrisDir}: ${count} jars and class folders without sources read in ${Date.now() - started} ms; Spring index rebuilt`);
-  validateOpenScripts();
+  if (count) {
+    connection.console.info(`${project.layout.hybrisDir}: ${count} jars and class folders without sources read in ${Date.now() - started} ms; Spring index rebuilt`);
+    validateOpenScripts();
+  }
+  const jarsStarted = Date.now();
+  if (!(await project.readJarsInBackground())) return;
+  connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes)`);
+  publishDiagnostics();
 }
 
 // --- Problems of the whole project (hybris.checks.scope) ------------------------------

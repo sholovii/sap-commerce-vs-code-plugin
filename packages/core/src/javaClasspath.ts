@@ -90,8 +90,10 @@ export function javaClasspath(project: ProjectModel): JavaClasspath {
       }
       const resources = path.join(extension.dir, 'resources');
       if (existsSync(resources)) result.resourceFolders.push(resources);
-      // Their own jars still count: libraries in lib and WEB-INF/lib.
-      for (const folder of JAR_FOLDERS.filter((f) => f !== 'bin')) addJars(path.join(extension.dir, ...folder.split('/')), true);
+      // Their own jars still count: libraries in lib and WEB-INF/lib, and the compiled classes in
+      // bin of an extension that comes without its sources.
+      const compiledOnly = !existsSync(path.join(extension.dir, 'src'));
+      for (const folder of JAR_FOLDERS.filter((f) => f !== 'bin' || compiledOnly)) addJars(path.join(extension.dir, ...folder.split('/')), true);
       continue;
     }
     for (const folder of JAR_FOLDERS) addJars(path.join(extension.dir, ...folder.split('/')));

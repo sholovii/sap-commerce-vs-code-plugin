@@ -1,0 +1,30 @@
+import path from 'node:path';
+import { findLayoutsInFolder } from '@vscode-hybris/core';
+import { describe, expect, it } from 'vitest';
+import { Workspace } from '../workspace';
+import { springDiagnosticsByFile } from './springChecks';
+
+const fixture = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
+
+describe('Spring checks of a project', () => {
+  it('wait for the jars, then find nothing wrong in the fixture', async () => {
+    const project = new Workspace(findLayoutsInFolder(fixture), undefined, 'test', () => undefined).projects[0]!;
+    project.load();
+    expect(project.jarContents).toBeUndefined();
+    expect(springDiagnosticsByFile(project).size).toBe(0);
+    // As the server does: SAP's compiled beans first (an alias of the fixture names one), then the jars.
+    await project.readCompiledInBackground();
+    expect(await project.readJarsInBackground()).toBe(true);
+    // The compiled facades jar's classes are known.
+    expect(project.jarContents!.hasClass('de.hybris.platform.commercefacades.sample.SampleWarrantyHelper')).toBe(true);
+    expect(springDiagnosticsByFile(project)).toEqual(new Map());
+    // The source classes follow Java files as they come and go.
+    const mapper = path.join(fixture, 'hybris/bin/custom/shop/shopocc/web/src/com/example/shop/occ/mapping/WarrantyMapper.java');
+    expect(project.sourceClassIndex().names.has('com.example.shop.occ.mapping.WarrantyMapper')).toBe(true);
+    project.javaFileChanged(mapper, 'deleted');
+    expect(project.sourceClassIndex().names.has('com.example.shop.occ.mapping.WarrantyMapper')).toBe(false);
+    expect([...springDiagnosticsByFile(project).values()].flat().map((d) => d.code)).toEqual(['unknown-class']);
+    project.javaFileChanged(mapper, 'created');
+    expect(project.sourceClassIndex().bySimpleName.get('WarrantyMapper')).toEqual(['com.example.shop.occ.mapping.WarrantyMapper']);
+  });
+});

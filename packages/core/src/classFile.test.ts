@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { forEachJarFile, parseClassFile, readJarEntries } from './classFile';
+import { classMembers, forEachJarFile, parseClassFile, readJarEntries } from './classFile';
 import { writeJar } from './jarWriter';
 
 const modules = path.resolve(import.meta.dirname, '../../../fixtures/shop/hybris/bin/modules/commerce-services');
@@ -57,5 +57,21 @@ describe('compiled classes', () => {
   it("aren't read from files that aren't jars or class files", () => {
     expect(readJarEntries(path.join(modules, 'commercefacades/extensioninfo.xml'))).toEqual([]);
     expect(parseClassFile(Buffer.from('not a class file'))).toBeNull();
+  });
+});
+
+describe('class members', () => {
+  it('are a class\'s supertypes and public setters with one parameter', () => {
+    const members = new Map<string, ReturnType<typeof classMembers>>();
+    forEachJarFile(jar, readJarEntries(jar), (name, data) => {
+      if (name.endsWith('.class')) members.set(name, classMembers(data));
+    });
+    expect(members.get('de/hybris/platform/commercefacades/sample/AbstractSampleHelper.class')).toEqual({
+      className: 'de.hybris.platform.commercefacades.sample.AbstractSampleHelper',
+      supertypes: ['java.lang.Object'],
+      setters: ['setPriority'],
+    });
+    expect(members.get('de/hybris/platform/commercefacades/sample/SampleWarrantyHelper.class')?.supertypes).toEqual(['de.hybris.platform.commercefacades.sample.AbstractSampleHelper']);
+    expect(classMembers(Buffer.from('not a class'))).toBeNull();
   });
 });

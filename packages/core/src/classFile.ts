@@ -373,3 +373,92 @@ function strings(value: AnnotationValue): string[] {
 function classes(value: AnnotationValue): string[] {
   return list(value).flatMap((v) => (typeof v === 'object' && v && 'class' in v && v.class ? [v.class] : []));
 }
+
+/** What a class file says for its properties: its supertypes and the names of its public setters (one parameter). */
+export interface ClassMembers {
+  className: string;
+  supertypes: string[];
+  setters: string[];
+}
+
+/** A class's supertypes and public setters, from its class file; null when it isn't one. */
+export function classMembers(data: Buffer): ClassMembers | null {
+  if (data.length < 10 || data.readUInt32BE(0) !== 0xcafebabe) return null;
+  let at = 8;
+  const u1 = () => data.readUInt8(at++);
+  const u2 = () => {
+    const v = data.readUInt16BE(at);
+    at += 2;
+    return v;
+  };
+  const u4 = () => {
+    const v = data.readUInt32BE(at);
+    at += 4;
+    return v;
+  };
+  try {
+    const count = u2();
+    const utf8: (string | undefined)[] = [];
+    const classNameIndex: number[] = [];
+    for (let i = 1; i < count; i++) {
+      const tag = u1();
+      if (tag === 1) {
+        const length = u2();
+        utf8[i] = data.toString('utf8', at, at + length);
+        at += length;
+      } else if (tag === 7) classNameIndex[i] = u2();
+      else if (tag === 5 || tag === 6) {
+        at += 8;
+        i++;
+      } else if (tag === 15) at += 3;
+      else if (tag === 8 || tag === 16 || tag === 19 || tag === 20) at += 2;
+      else if ([3, 4, 9, 10, 11, 12, 17, 18].includes(tag)) at += 4;
+      else return null;
+    }
+    const className = (index: number) => utf8[classNameIndex[index]!]?.replaceAll('/', '.');
+    u2(); // access
+    const self = className(u2());
+    const superIndex = u2();
+    const supertypes = superIndex ? [className(superIndex)!] : [];
+    const interfaces = u2();
+    for (let i = 0; i < interfaces; i++) supertypes.push(className(u2())!);
+    const skipAttributes = () => {
+      const attributes = u2();
+      for (let i = 0; i < attributes; i++) {
+        u2();
+        // Read the length first: `at += u4()` would add it to the position before the length.
+        const length = u4();
+        at += length;
+      }
+    };
+    const fields = u2();
+    for (let i = 0; i < fields; i++) {
+      at += 6;
+      skipAttributes();
+    }
+    const setters: string[] = [];
+    const methods = u2();
+    for (let i = 0; i < methods; i++) {
+      const access = u2();
+      const name = utf8[u2()] ?? '';
+      const descriptor = utf8[u2()] ?? '';
+      skipAttributes();
+      // Public, not static, named set…, with one parameter.
+      if (access & 0x0001 && !(access & 0x0008) && name.length > 3 && name.startsWith('set') && parameterCount(descriptor) === 1) setters.push(name);
+    }
+    return self ? { className: self, supertypes: supertypes.filter(Boolean), setters } : null;
+  } catch {
+    return null;
+  }
+}
+
+/** The number of parameters of a method descriptor, `(Ljava/lang/String;I)V` → 2. */
+function parameterCount(descriptor: string): number {
+  let count = 0;
+  for (let i = 1; i < descriptor.length && descriptor[i] !== ')'; i++) {
+    while (descriptor[i] === '[') i++;
+    if (descriptor[i] === 'L') i = descriptor.indexOf(';', i);
+    count++;
+  }
+  return count;
+}

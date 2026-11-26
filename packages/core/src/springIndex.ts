@@ -36,6 +36,8 @@ export interface SpringContext {
    * AnnotationConfigWebApplicationContext); read after the files.
    */
   configClasses?: string[];
+  /** Locations web.xml or the properties list that name no file on disk (one in a jar, say). */
+  unresolvedRoots?: string[];
 }
 
 export interface Registration {
@@ -77,6 +79,8 @@ export interface SpringResources {
   expand(roots: Resolved[]): string[];
   /** The files of an @ImportResource location: on the classpath, or for a web context in its web root. */
   importResource(value: string, context: SpringContext): Resolved[];
+  /** The files an `<import resource>` of `file` stands for, as the contexts follow it. */
+  resolveImport(resource: string, file: string, extension: string): Resolved[];
   /** The loaded extension a file is in. */
   extensionOf(file: string): string;
 }
@@ -170,16 +174,16 @@ export function springResources(project: ProjectModel, readImports: (file: strin
     return classpath(location, from);
   };
 
+  const resolveImport = (resource: string, file: string, extension: string): Resolved[] =>
+    resolveAll(resource, project.extensions.find((e) => e.name === extension), resource.trim().startsWith('classpath') ? undefined : path.dirname(file));
+
   const expand = (roots: Resolved[]): string[] => {
     const ordered: string[] = [];
     const seen = new Set<string>();
     const visit = (file: string, extension: string) => {
       if (seen.has(file)) return;
       seen.add(file);
-      const from = project.extensions.find((e) => e.name === extension);
-      for (const resource of readImports(file, extension)) {
-        for (const target of resolveAll(resource, from, resource.startsWith('classpath') ? undefined : path.dirname(file))) visit(target.file, target.extension);
-      }
+      for (const resource of readImports(file, extension)) for (const target of resolveImport(resource, file, extension)) visit(target.file, target.extension);
       ordered.push(file);
     };
     for (const root of roots) visit(root.file, root.extension);
@@ -192,7 +196,7 @@ export function springResources(project: ProjectModel, readImports: (file: strin
     return resolveAll(value, web, path.join(web.dir, 'web', 'webroot'));
   };
 
-  return { resolveAll: (value, from, baseDir) => resolveAll(value, from, baseDir), expand, importResource, extensionOf };
+  return { resolveAll: (value, from, baseDir) => resolveAll(value, from, baseDir), expand, importResource, resolveImport, extensionOf };
 }
 
 /** Finds the files of every Spring context. */
@@ -203,16 +207,25 @@ export function springContextsOf(
 ): SpringContext[] {
   const properties = projectProperties(project);
   const { resolveAll, expand } = resources;
-  const listed = (key: (e: LoadedExtension) => string) =>
+  // A location that resolves to no file: one in a jar, a placeholder, or a mistake.
+  const resolving = (unresolved: string[]) => (value: string, from: LoadedExtension | undefined, baseDir?: string) => {
+    const found = resolveAll(value, from, baseDir);
+    if (found.length === 0 && value.trim() && !value.includes('*')) unresolved.push(value.trim());
+    return found;
+  };
+  const listed = (key: (e: LoadedExtension) => string, unresolved: string[]) =>
     project.extensions.flatMap((e) =>
       (properties.get(key(e)) ?? '')
         .split(',')
-        .flatMap((v) => resolveAll(v, e)),
+        .flatMap((v) => resolving(unresolved)(v, e)),
     );
+  const withUnresolved = (context: SpringContext, unresolved: string[]): SpringContext => (unresolved.length ? { ...context, unresolvedRoots: unresolved } : context);
 
+  const globalUnresolved: string[] = [];
+  const coreUnresolved: string[] = [];
   const contexts: SpringContext[] = [
-    { id: 'global', kind: 'global', label: 'global context', files: expand(listed((e) => `${e.name}.global-context`)) },
-    { id: 'core', kind: 'core', label: 'core context', parent: 'global', files: expand(listed((e) => `${e.name}.application-context`)) },
+    withUnresolved({ id: 'global', kind: 'global', label: 'global context', files: expand(listed((e) => `${e.name}.global-context`, globalUnresolved)) }, globalUnresolved),
+    withUnresolved({ id: 'core', kind: 'core', label: 'core context', parent: 'global', files: expand(listed((e) => `${e.name}.application-context`, coreUnresolved)) }, coreUnresolved),
   ];
 
   for (const web of project.extensions.filter((e) => e.webModule)) {
@@ -220,23 +233,29 @@ export function springContextsOf(
     const locations = webXmlConfigLocations(path.join(webroot, 'WEB-INF', 'web.xml'));
     // A class name instead of a file: Java configuration.
     const isClass = (v: string) => /^[\w$]+(\.[\w$]+)+$/.test(v) && !/\.xml$/i.test(v);
-    const roots = locations.filter((v) => !isClass(v)).flatMap((v) => resolveAll(v, web, webroot));
+    const unresolved: string[] = [];
+    const roots = locations.filter((v) => !isClass(v)).flatMap((v) => resolving(unresolved)(v, web, webroot));
     const configClasses = locations.filter(isClass);
     const prefix = `${web.name}.additionalWebSpringConfigs.`;
     for (const [key, value] of properties) {
       if (!key.startsWith(prefix)) continue;
       const addon = project.extensions.find((e) => e.name === key.slice(prefix.length));
-      roots.push(...value.split(',').flatMap((v) => resolveAll(v, addon)));
+      roots.push(...value.split(',').flatMap((v) => resolving(unresolved)(v, addon)));
     }
-    contexts.push({
-      id: `web:${web.name}`,
-      kind: 'web',
-      label: `${web.name} web context`,
-      extension: web.name,
-      parent: 'core',
-      files: expand(roots),
-      ...(configClasses.length ? { configClasses } : {}),
-    });
+    contexts.push(
+      withUnresolved(
+        {
+          id: `web:${web.name}`,
+          kind: 'web',
+          label: `${web.name} web context`,
+          extension: web.name,
+          parent: 'core',
+          files: expand(roots),
+          ...(configClasses.length ? { configClasses } : {}),
+        },
+        unresolved,
+      ),
+    );
   }
   return contexts;
 }
@@ -319,6 +338,8 @@ export class SpringIndex {
   private readonly subclassContexts = new Map<string, Set<string>>();
 
   readonly contexts: readonly SpringContext[];
+  /** How locations resolve to files (when the index was built with them). */
+  readonly resources: SpringResources | undefined;
 
   constructor(
     contexts: readonly SpringContext[],
@@ -327,6 +348,7 @@ export class SpringIndex {
     options: SpringIndexOptions = {},
   ) {
     const { java, resources, parse } = options;
+    this.resources = resources;
     // Configuration classes can add files to a context: work on copies.
     const copies = contexts.map((c) => ({ ...c, files: [...c.files] }));
     this.contexts = copies;
@@ -419,6 +441,11 @@ export class SpringIndex {
 
   context(id: string): SpringContext | undefined {
     return this.contexts.find((c) => c.id === id);
+  }
+
+  /** Every context a file is read in. */
+  contextsOf(file: string): readonly string[] {
+    return this.contextsByFile.get(file) ?? [];
   }
 
   /** The context a file is read in: a web context for files of a web module, otherwise core. */

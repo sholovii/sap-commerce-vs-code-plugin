@@ -61,6 +61,29 @@ describe('quick fixes', () => {
   });
 });
 
+describe('quick fixes for Spring XML', () => {
+  it('suggest the names of the context the problem names', () => {
+    const text = '<ref bean="shopocWarrantyFacade"/>';
+    const at = text.indexOf('shopoc');
+    const range = { start: { line: 0, character: at }, end: { line: 0, character: at + 'shopocWarrantyFacade'.length } };
+    const message = 'No Spring bean or alias "shopocWarrantyFacade" in the shopocc web context';
+    expect(quickFixes(project, uri, text, { range, message, data: { context: 'web:shopocc' } }).map((f) => f.title)[0]).toBe('Change to "shopoccWarrantyFacade"');
+    // Without a context, the core context's names: the web bean isn't one of them.
+    expect(quickFixes(project, uri, text, { range, message }).map((f) => f.title)).not.toContain('Change to "shopoccWarrantyFacade"');
+  });
+});
+
+describe('quick fixes for a class', () => {
+  it('offer the replacements the check found', () => {
+    const text = '<bean class="com.shop.old.Mover"/>';
+    const at = text.indexOf('com');
+    const range = { start: { line: 0, character: at }, end: { line: 0, character: at + 'com.shop.old.Mover'.length } };
+    const fixes = quickFixes(project, uri, text, { range, message: 'No class "com.shop.old.Mover" in the project\'s sources, jars or generated classes', data: { replacements: ['com.shop.Mover'] } });
+    expect(fixes.map((f) => f.title)).toEqual(['Change to "com.shop.Mover"']);
+    expect(applied(text, fixes[0]!)).toBe('<bean class="com.shop.Mover"/>');
+  });
+});
+
 describe('rename', () => {
   it('renames an ImpEx macro where it is defined and used', () => {
     const text = '$lang=en\nINSERT Warranty;name[lang=$lang]\n$other=$lang\n';

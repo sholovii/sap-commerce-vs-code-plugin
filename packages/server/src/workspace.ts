@@ -1,8 +1,14 @@
 // What the server knows about each SAP Commerce installation in the workspace,
 // kept up to date as files change.
+import { readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   BeanIndex,
+  classFolderListing,
+  JarContents,
+  jarListing,
+  projectClassFolders,
+  projectJars,
   beansFilesOf,
   ComponentScanner,
   parseJavaClass,
@@ -24,17 +30,19 @@ import {
   type HybrisLayout,
   type ItemsFile,
   type CompiledFacts,
+  type JarListing,
   type JavaClassInfo,
   type ProjectModel,
   type SpringFile,
   type SpringResources,
 } from '@vscode-hybris/core';
+import { ClassMembersIndex } from './classMembers';
 import { FileCache } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 import { ProcessIndex } from './processIndex';
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 6;
+const CACHE_FORMAT = 9;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -80,6 +88,14 @@ export class ProjectState {
   private readonly itemsFiles = new Map<string, ItemsFile>();
   private readonly beansFiles = new Map<string, BeansFile>();
   private readonly springFiles = new Map<string, SpringFile>();
+  /** The classes and XML files of the project's jars: read after loading (readJarsInBackground). */
+  jarContents: JarContents | undefined;
+  /** The setters and supertypes of classes, for Spring XML's properties. */
+  classMembers!: ClassMembersIndex;
+  /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
+  private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
+  /** Each jar's listing, by its size and time, kept across loads. */
+  private readonly jarListings = new Map<string, { size: number; mtime: number; listing: JarListing }>();
 
   constructor(
     readonly layout: HybrisLayout,
@@ -92,6 +108,8 @@ export class ProjectState {
     const before = this.cacheCounts();
     this.model = discoverProject(this.layout);
     this.java = new JavaFiles(this.model);
+    this.sourceClasses = undefined;
+    this.classMembers = new ClassMembersIndex(this.java, () => this.jarContents, () => this.sourceClassIndex().names);
     this.scanner = new ComponentScanner(
       this.model,
       this.java,
@@ -212,6 +230,7 @@ export class ProjectState {
    * they change the bean (name, class, stereotype, supertypes), not where the class name is.
    */
   javaFileChanged(file: string, change: JavaChange): boolean {
+    if (change === 'created' || change === 'deleted') this.sourceClassChanged(file, change === 'created');
     if (this.java.isGenerated(file)) {
       if (change === 'created' || change === 'deleted') this.java.invalidateGenerated();
       return false;
@@ -249,6 +268,101 @@ export class ProjectState {
     }
     if (pending.length) this.rebuildSpringIndex();
     return pending.length;
+  }
+
+  /**
+   * Reads what the project's jars hold (their central directories), a few jars per turn of the
+   * event loop; jars read before and unchanged aren't read again. Then the class folders of
+   * extensions that come compiled. Returns false when the project was loaded again meanwhile.
+   */
+  async readJarsInBackground(): Promise<boolean> {
+    const model = this.model;
+    const listings: [string, JarListing][] = [];
+    const jars = projectJars(model);
+    for (let i = 0; i < jars.length; i++) {
+      if (i % 20 === 0) {
+        await new Promise((resolve) => setImmediate(resolve));
+        if (this.model !== model) return false;
+      }
+      const jar = jars[i]!;
+      let stat;
+      try {
+        stat = statSync(jar);
+      } catch {
+        continue;
+      }
+      let known = this.jarListings.get(jar);
+      if (!known || known.size !== stat.size || known.mtime !== stat.mtimeMs) {
+        known = { size: stat.size, mtime: stat.mtimeMs, listing: jarListing(jar) };
+        this.jarListings.set(jar, known);
+      }
+      listings.push([jar, known.listing]);
+    }
+    const current = new Set(jars);
+    for (const jar of this.jarListings.keys()) if (!current.has(jar)) this.jarListings.delete(jar);
+    // Class folders of extensions that come compiled: listed again each time (a build changes them).
+    for (const folder of projectClassFolders(model)) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (this.model !== model) return false;
+      listings.push([folder, classFolderListing(folder)]);
+    }
+    // And the classes of the source folders, which the Spring checks look in too.
+    if (!(await this.readSourceClassesInBackground())) return false;
+    this.jarContents = new JarContents(listings);
+    // The classes of the own beans that set properties, and their supertypes, for the property check.
+    const own = new Set(model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
+    const classes = new Set<string>();
+    for (const file of this.spring.files.values()) {
+      if (!own.has(file.extension)) continue;
+      for (const bean of file.beans) if (bean.properties && bean.className) classes.add(bean.className);
+    }
+    let read = 0;
+    for (const className of classes) {
+      if (++read % 50 === 0) {
+        await new Promise((resolve) => setImmediate(resolve));
+        if (this.model !== model) return false;
+      }
+      this.classMembers.warm(className);
+    }
+    return true;
+  }
+
+  /** The classes the source folders have (by their files' paths), and by simple name. */
+  sourceClassIndex(): { names: Set<string>; bySimpleName: Map<string, string[]> } {
+    if (!this.sourceClasses) {
+      const index = { names: new Set<string>(), bySimpleName: new Map<string, string[]>() };
+      for (const root of this.java.roots) addSourceClasses(root.dir, index);
+      this.sourceClasses = index;
+    }
+    return this.sourceClasses;
+  }
+
+  /** The same, read one source folder per turn of the event loop. Returns false when the project was loaded again meanwhile. */
+  private async readSourceClassesInBackground(): Promise<boolean> {
+    const java = this.java;
+    const index = { names: new Set<string>(), bySimpleName: new Map<string, string[]>() };
+    for (const root of java.roots) {
+      await new Promise((resolve) => setImmediate(resolve));
+      if (this.java !== java) return false;
+      addSourceClasses(root.dir, index);
+    }
+    this.sourceClasses ??= index;
+    return true;
+  }
+
+  private sourceClassChanged(file: string, created: boolean): void {
+    const name = this.sourceClasses && file.endsWith('.java') ? this.java.qualifiedNameOf(file) : undefined;
+    if (!name) return;
+    const simple = name.slice(name.lastIndexOf('.') + 1);
+    const { names, bySimpleName } = this.sourceClasses!;
+    const others = (bySimpleName.get(simple) ?? []).filter((n) => n !== name);
+    if (created) {
+      names.add(name);
+      bySimpleName.set(simple, [...others, name]);
+    } else {
+      names.delete(name);
+      bySimpleName.set(simple, others);
+    }
   }
 
   rebuildSpringIndex(): void {
@@ -347,6 +461,29 @@ export class ProjectState {
   private cacheCounts() {
     const all = [this.caches.items, this.caches.beans, this.caches.spring, this.caches.components, this.caches.compiled];
     return { hits: all.reduce((n, c) => n + c.hits, 0), misses: all.reduce((n, c) => n + c.misses, 0) };
+  }
+}
+
+/** Adds the classes under a source folder to an index. */
+function addSourceClasses(dir: string, index: { names: Set<string>; bySimpleName: Map<string, string[]> }): void {
+  const pending = [{ dir, prefix: '' }];
+  for (let current = pending.pop(); current; current = pending.pop()) {
+    let entries;
+    try {
+      entries = readdirSync(current.dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (entry.isDirectory()) pending.push({ dir: path.join(current.dir, entry.name), prefix: `${current.prefix}${entry.name}.` });
+      else if (entry.name.endsWith('.java')) {
+        const simple = entry.name.slice(0, -'.java'.length);
+        const name = `${current.prefix}${simple}`;
+        if (index.names.has(name)) continue;
+        index.names.add(name);
+        index.bySimpleName.set(simple, [...(index.bySimpleName.get(simple) ?? []), name]);
+      }
+    }
   }
 }
 

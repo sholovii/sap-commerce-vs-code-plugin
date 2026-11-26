@@ -6,4 +6,17 @@ import org.springframework.stereotype.Component;
 @Component
 public abstract class AbstractSampleHelper
 {
+	/** A property its subclasses' beans can set. */
+	public void setPriority(final int priority)
+	{
+	}
+
+	/** Not properties: static, or with two parameters. */
+	public static void setDefaults(final String defaults)
+	{
+	}
+
+	public void setRange(final int from, final int to)
+	{
+	}
 }

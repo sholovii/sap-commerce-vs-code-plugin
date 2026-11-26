@@ -1,7 +1,7 @@
 // What a Java class declares for Spring, read from its source: a stereotype and its bean name
 // (for component scanning), and as a configuration class its @Bean methods, @ImportResource,
 // @ComponentScan and @Import. The same facts come from class files in classFile.ts.
-import { javaCode, parseJavaOutline } from './javaOutline';
+import { javaCode, parseJavaOutline, type JavaOutline } from './javaOutline';
 import type { SpringScan, SpringScanFilter } from './springXml';
 import { LineIndex, type Range } from './text';
 
@@ -79,6 +79,49 @@ export function isComponent(info: JavaClassInfo | null | undefined): info is Jav
   return Boolean(info?.annotation && info.name !== undefined && !info.abstract);
 }
 
+/** A type's qualified name in a file, as far as its imports tell. */
+function typeQualifier(outline: JavaOutline): (name: string) => string | undefined {
+  const packageName = outline.packageName ?? '';
+  return (name) => {
+    const plain = name.replace(/\[\]/g, '').trim();
+    if (!plain || PRIMITIVES.has(plain)) return undefined;
+    if (plain.includes('.')) return plain;
+    const imported = outline.imports.find((i) => i.endsWith(`.${plain}`));
+    if (imported) return imported;
+    if (JAVA_LANG.has(plain)) return `java.lang.${plain}`;
+    return packageName ? `${packageName}.${plain}` : plain;
+  };
+}
+
+/** A source file's top-level type, for its properties: its supertypes and the setters it declares. */
+export interface JavaMembers {
+  className: string;
+  supertypes: string[];
+  setters: string[];
+}
+
+/**
+ * The supertypes and setters (methods named set…) of a source file's top-level type. Null when
+ * the file has none, or when Lombok writes its setters (`@Data`, `@Setter`, `@Value`), which the
+ * source doesn't show.
+ */
+export function parseJavaMembers(text: string): JavaMembers | null {
+  const prepared = javaCode(text);
+  const { code } = prepared;
+  if (/\blombok\.|@(Data|Setter|Value)\b/.test(code)) return null;
+  const outline = parseJavaOutline(text, prepared);
+  const type = outline.types[0];
+  if (!type || !outline.qualifiedName) return null;
+  const nameStart = new LineIndex(text).offsetAt(type.nameRange.start);
+  const body = code.indexOf('{', nameStart);
+  const typeName = typeQualifier(outline);
+  return {
+    className: outline.qualifiedName,
+    supertypes: supertypesOf(code.slice(nameStart + type.name.length, body < 0 ? undefined : body)).flatMap((s) => typeName(s) ?? []),
+    setters: outline.methods.map((m) => m.name).filter((n) => n.length > 3 && n.startsWith('set')),
+  };
+}
+
 /** The component a Java file declares, or null. */
 export function parseJavaComponent(text: string): JavaComponent | null {
   const info = parseJavaClass(text);
@@ -110,16 +153,7 @@ export function parseJavaClass(text: string): JavaClassInfo | null {
     if (imported) return KNOWN.has(imported) ? imported : undefined;
     return [...wildcards, packageName].map((p) => `${p}.${name}`).find((n) => KNOWN.has(n));
   };
-  /** A type's qualified name, as far as the imports tell. */
-  const typeName = (name: string): string | undefined => {
-    const plain = name.replace(/\[\]/g, '').trim();
-    if (!plain || PRIMITIVES.has(plain)) return undefined;
-    if (plain.includes('.')) return plain;
-    const imported = outline.imports.find((i) => i.endsWith(`.${plain}`));
-    if (imported) return imported;
-    if (JAVA_LANG.has(plain)) return `java.lang.${plain}`;
-    return packageName ? `${packageName}.${plain}` : plain;
-  };
+  const typeName = typeQualifier(outline);
 
   const annotations: { name: string; args: string | undefined }[] = [];
   let lastAnnotationEnd = headerStart;

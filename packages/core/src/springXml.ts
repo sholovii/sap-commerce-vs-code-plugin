@@ -12,6 +12,14 @@ export interface SpringBean {
   abstract: boolean;
   /** Direct child of <beans>; inner beans are never registered. */
   topLevel: boolean;
+  /** Registered by a namespace element under a name it doesn't spell out (Spring Security's `<http>`). */
+  implicit?: boolean;
+  /** For a top-level bean: which `<beans>` element of the file it's in (0 for the root), where Spring checks names for uniqueness. */
+  block?: number;
+  /** A `<bean>`'s properties: its `<property>` elements and `p:` attributes. */
+  properties?: SpringProperty[];
+  /** Made by a `factory-method` or `factory-bean`: its properties belong to what that returns. */
+  factory?: boolean;
   /** Element name, for example `bean` or `util:list`. */
   element: string;
   file: string;
@@ -31,6 +39,11 @@ export interface SpringBean {
   compiled?: string;
   /** For a class a scan found: its direct supertypes. */
   supertypes?: string[];
+}
+
+export interface SpringProperty {
+  name: string;
+  location: Location;
 }
 
 export interface SpringAlias {
@@ -96,6 +109,14 @@ const REFERENCE_ATTRIBUTES: Record<string, SpringReferenceRole> = {
   'authentication-manager-ref': 'ref',
 };
 const ELEMENTS_WITH_BEAN_ATTRIBUTE = new Set(['ref', 'idref', 'lookup-method', 'replaced-method']);
+const SECURITY_NAMESPACE = 'http://www.springframework.org/schema/security';
+/** The bean Spring Security's `<http>` elements make: the filter chain web.xml's filter delegates to. */
+export const SECURITY_FILTER_CHAIN = 'springSecurityFilterChain';
+
+/** An element's name without its prefix: `beans:import` → `import`. */
+function localName(element: XmlElement): string {
+  return element.name.slice(element.name.indexOf(':') + 1);
+}
 
 export function parseSpringXml(text: string, file: string, extension: string): SpringFile {
   const result: SpringFile = { file, extension, beans: [], aliases: [], references: [], imports: [], scans: [] };
@@ -108,25 +129,60 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     return a ? locate(a.valueRange.start, a.valueRange.end) : undefined;
   };
 
+  // An element's namespace, declared on it or on an element around it.
+  const namespaceOf = (element: XmlElement) => {
+    const at = element.name.indexOf(':');
+    const declaration = at < 0 ? 'xmlns' : `xmlns:${element.name.slice(0, at)}`;
+    for (let e: XmlElement | undefined = element; e; e = e.parent) {
+      const found = e.attributes.find((a) => a.name === declaration);
+      if (found) return found.value;
+    }
+    return undefined;
+  };
+  let filterChain = false;
+
+  let blocks = 0;
+  let block = 0;
   const visit = (element: XmlElement, topLevel: boolean) => {
-    const local = element.name.includes(':') ? element.name.slice(element.name.indexOf(':') + 1) : element.name;
+    const local = localName(element);
     if (local === 'beans') {
+      // A nested <beans> (a profile) is a block of its own.
+      const outer = block;
+      block = blocks++;
       for (const child of element.children) visit(child, true);
+      block = outer;
       return;
     }
     collectReferences(element);
-    if (element.name === 'alias') {
+    if (local === 'alias') {
       const name = attribute(element, 'name');
       const alias = attribute(element, 'alias');
       const location = valueLocation(element, 'alias');
       const nameLocation = valueLocation(element, 'name');
       if (name && alias && location && nameLocation) result.aliases.push({ name, alias, file, extension, location, nameLocation });
-    } else if (element.name === 'import') {
+    } else if (local === 'import') {
       const resource = attribute(element, 'resource');
       const location = valueLocation(element, 'resource');
       if (resource && location) result.imports.push({ resource, location });
     } else if (local === 'component-scan') {
       readScan(element);
+    } else if (local === 'http' && namespaceOf(element) === SECURITY_NAMESPACE) {
+      // Every <http> joins one filter chain, which Spring Security registers under this name.
+      if (!filterChain) {
+        filterChain = true;
+        result.beans.push({
+          names: [SECURITY_FILTER_CHAIN],
+          id: SECURITY_FILTER_CHAIN,
+          className: 'org.springframework.security.web.FilterChainProxy',
+          abstract: false,
+          topLevel,
+          implicit: true,
+          element: element.name,
+          file,
+          extension,
+          location: locate(element.startTagRange.start, element.startTagRange.end),
+        });
+      }
     } else if (local === 'authentication-manager') {
       // Spring Security registers it under its id, and under alias as an alias.
       readBean(element, topLevel, 'alias', 'org.springframework.security.authentication.ProviderManager');
@@ -162,9 +218,26 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     const parent = attribute(element, 'parent');
     if (parent) bean.parent = parent;
     if (bean.className?.endsWith('.ProcessDefinitionResource')) {
-      const property = element.children.find((c) => c.name === 'property' && attribute(c, 'name') === 'resource');
-      const resource = property && (attribute(property, 'value') ?? property.children.find((c) => c.name === 'value')?.text);
+      const property = element.children.find((c) => localName(c) === 'property' && attribute(c, 'name') === 'resource');
+      const resource = property && (attribute(property, 'value') ?? property.children.find((c) => localName(c) === 'value')?.text);
       if (resource?.trim()) bean.resource = resource.trim();
+    }
+    if (topLevel) bean.block = block;
+    if (localName(element) === 'bean') {
+      const properties: SpringProperty[] = [];
+      for (const child of element.children) {
+        if (localName(child) !== 'property') continue;
+        const name = findAttribute(child, 'name');
+        if (name?.value) properties.push({ name: name.value, location: locate(name.valueRange.start, name.valueRange.end) });
+      }
+      for (const a of element.attributes) {
+        if (!a.name.startsWith('p:')) continue;
+        const name = a.name.slice(2).replace(/-ref$/, '');
+        // Its name is in the attribute's name: the location covers that.
+        if (name) properties.push({ name, location: locate(a.range.start + 2, a.range.start + 2 + name.length) });
+      }
+      if (properties.length) bean.properties = properties;
+      if (attribute(element, 'factory-method') || attribute(element, 'factory-bean')) bean.factory = true;
     }
     result.beans.push(bean);
   };
@@ -192,8 +265,8 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     for (const a of element.attributes) {
       const role =
         REFERENCE_ATTRIBUTES[a.name] ??
-        (a.name === 'bean' && ELEMENTS_WITH_BEAN_ATTRIBUTE.has(element.name) ? 'ref' : undefined) ??
-        (element.name === 'alias' && a.name === 'name' ? 'alias' : undefined) ??
+        (a.name === 'bean' && ELEMENTS_WITH_BEAN_ATTRIBUTE.has(localName(element)) ? 'ref' : undefined) ??
+        (localName(element) === 'alias' && a.name === 'name' ? 'alias' : undefined) ??
         (/^[pc]:.+-ref$/.test(a.name) ? 'ref' : undefined);
       // Expressions such as #{...} or ${...} are computed at runtime, not bean names.
       if (!role || !a.value || a.value.includes('#{') || a.value.includes('${')) continue;

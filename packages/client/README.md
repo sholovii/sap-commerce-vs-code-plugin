@@ -107,13 +107,36 @@ are. After an update, a note names what's new, with the changelog a click away.
   The hover names the jar; **Go to Definition** opens the class through Language Support for
   Java when it runs, after **Set Up Java Navigation**.
 - `classpath*:` imports and imports with `*` in the path are followed (commercewebservices
-  loads the web configs of OCC extensions so). Spring Security's `<authentication-manager
-  alias="…">` registers its alias.
+  loads the web configs of OCC extensions so), and so are `<beans:import>`, `<beans:alias>` and
+  `<beans:ref>` where Spring Security is the default namespace. Spring Security's
+  `<authentication-manager alias="…">` registers its alias, and `<http>` the
+  `springSecurityFilterChain`.
 - In Java: a lens on classes used by Spring beans; `@Resource(name = …)` and `@Qualifier`
   go to the bean, in the context the class is a bean of: the web context for a web module's
   code, for an addon's web code (the context of the storefront it's installed in) and for a
   controller that only a web context scans or declares (an OCC extension's controllers). An
   abstract base class that's no bean resolves where the scanned classes extending it do.
+
+- Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
+  whole, again as they change, once the project's jars are read in the background (about a
+  second on a large project); not while the platform isn't on disk:
+  - a `ref`, `parent`, `depends-on`, `factory-bean`, alias, `<ref bean>`, `<idref bean>`,
+    lookup method or `p:`/`c:` `…-ref` that names no bean or alias of the contexts that read
+    the file (an error; a warning for an alias, which Spring takes until it's used), or one that
+    only some of them have (a warning); the quick fixes offer the closest names of that
+    context. Names every context has without a definition (`messageSource`, `environment`, …)
+    count. A context that reads XML from jars (the Backoffice's cockpit beans) or through a
+    placeholder isn't checked for names: what it holds can't be seen;
+  - an `<import>` of a file that is neither in an extension nor in a jar;
+  - a bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or
+    DTO the build generates; the quick fixes offer classes of the same simple name;
+  - a name used twice in one `<beans>` element: an error for two `<bean>`s, where Spring stops;
+    a warning for `util:` elements, where the later one replaces the earlier. Nested
+    `<beans profile>` elements count on their own; across files, replacing a bean is how SAP's
+    extensions are customized and isn't reported;
+  - a `<property>` or `p:` attribute that no setter of the bean's class (or its parent's) or its
+    supertypes takes, a warning, when every class on the way up can be read: not through a JDK
+    class, Lombok, or a bean a factory makes.
 
 ### Business processes
 
@@ -281,8 +304,8 @@ published there at all.
 `hybris.checks.scope`: `openFiles` (default) checks ImpEx, query and business process files
 while they're open; `customExtensions` also checks every ImpEx, query and loaded process file of
 your own extensions in the background, so the Problems view lists them, and again as they
-change. items.xml, beans.xml, Backoffice config and the configuration files are always checked
-whole.
+change. items.xml, beans.xml, Spring XML, Backoffice config and the configuration files are
+always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
@@ -380,6 +403,8 @@ Click **SAP Commerce** in the status bar to see what was found.
   constant (`@Component(Names.X)`) aren't followed. An XML bean is read as a configuration
   class only when its class name ends in `Config` or `Configuration`, and its source is looked
   for in the same extension. Jars in `WEB-INF/lib` (third-party libraries) aren't read.
+- Spring XML checks don't see beans registered in code (a bean factory post processor's), or
+  check constructor arguments.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.
