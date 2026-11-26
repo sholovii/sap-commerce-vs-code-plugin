@@ -2,6 +2,8 @@
 //   npm run test:extension   the synthetic fixture projects
 //   npm run test:smoke       a real project from HYBRIS_SMOKE_PROJECT
 import { defineConfig } from '@vscode/test-cli';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const here = (relative) => fileURLToPath(new URL(relative, import.meta.url));
@@ -54,6 +56,49 @@ if (javaWorkspace) {
   });
 } else if (process.argv.includes('smoke-java')) {
   throw new Error('Set HYBRIS_SMOKE_JAVA_WORKSPACE to a .code-workspace file of a real project.');
+}
+
+// Screenshots for the README, of the synthetic fixture only (never a real project): with
+// HYBRIS_SCREENSHOTS naming the folder they go to. A user data folder of its own, with settings
+// that keep the pictures plain. See test/screenshots.test.ts.
+const screenshots = process.env.HYBRIS_SCREENSHOTS;
+if (screenshots) {
+  const userData = here('../../.vscode-test/screenshots-user');
+  mkdirSync(path.join(userData, 'User'), { recursive: true });
+  writeFileSync(
+    path.join(userData, 'User', 'settings.json'),
+    JSON.stringify(
+      {
+        'workbench.colorTheme': 'Default Dark Modern',
+        'workbench.startupEditor': 'none',
+        'workbench.tips.enabled': false,
+        'workbench.layoutControl.enabled': false,
+        'window.commandCenter': false,
+        'editor.minimap.enabled': false,
+        'editor.fontSize': 14,
+        'editor.stickyScroll.enabled': false,
+        'git.enabled': false,
+        'telemetry.telemetryLevel': 'off',
+        'update.mode': 'none',
+        'extensions.ignoreRecommendations': true,
+        'chat.commandCenter.enabled': false,
+        'chat.disableAIFeatures': true,
+        'workbench.secondarySideBar.defaultVisibility': 'hidden',
+      },
+      null,
+      2,
+    ),
+  );
+  profiles.push({
+    ...common,
+    label: 'screenshots',
+    files: 'out/test/screenshots.test.js',
+    workspaceFolder: here('../../fixtures/shop'),
+    launchArgs: ['--disable-extensions', '--disable-workspace-trust', `--user-data-dir=${userData}`],
+    mocha: { ...common.mocha, timeout: 10 * 60_000 },
+  });
+} else if (process.argv.includes('screenshots')) {
+  throw new Error('Set HYBRIS_SCREENSHOTS to the folder the screenshots go to.');
 }
 
 const smokeProject = process.env.HYBRIS_SMOKE_PROJECT;

@@ -19,7 +19,8 @@
     "test:smoke": "node scripts/build.mjs && vscode-test --config packages/client/.vscode-test.mjs --label smoke",
     "smoke": "vitest run --config vitest.smoke.config.ts",
     "check": "npm run typecheck && npm run lint && npm test && npm run test:extension",
-    "package": "node scripts/build.mjs && cd packages/client && vsce package --no-dependencies --allow-missing-repository --skip-license --out ../../vscode-hybris.vsix"
+    "package": "node scripts/build.mjs && cd packages/client && vsce package --no-dependencies --allow-missing-repository --skip-license --no-rewrite-relative-links --out ../../vscode-hybris.vsix",
+    "screenshots": "node scripts/build.mjs && HYBRIS_SCREENSHOTS=packages/client/images/screenshots vscode-test --config packages/client/.vscode-test.mjs --label screenshots"
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",

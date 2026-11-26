@@ -1,7 +1,16 @@
 {
   "name": "vscode-hybris",
-  "displayName": "vscode-hybris",
-  "description": "SAP Commerce (Hybris) navigation, language support and test running",
+  "displayName": "SAP Commerce (Hybris)",
+  "description": "Navigation, completion, checks and test running for SAP Commerce (Hybris): items.xml, beans.xml, Spring, ImpEx, FlexibleSearch, business processes, Backoffice and Java",
+  "keywords": [
+    "sap commerce",
+    "hybris",
+    "impex",
+    "flexiblesearch",
+    "items.xml",
+    "spring",
+    "backoffice"
+  ],
   "version": "0.16.0",
   "publisher": "local",
   "private": true,
@@ -11,6 +20,8 @@
   },
   "categories": [
     "Programming Languages",
+    "Linters",
+    "Testing",
     "Other"
   ],
   "main": "./dist/extension.js",

@@ -1,11 +1,36 @@
-# vscode-hybris
+# SAP Commerce (Hybris) for VS Code
 
-Navigation, language support, checks and test running for SAP Commerce (Hybris) projects in
-VS Code. Made for finding your way around a project and for reviewing changes to it.
+**Find your way around an SAP Commerce project, and catch mistakes before the server does.**
+Navigation, completion, checks and test running for `items.xml`, `beans.xml`, Spring XML, ImpEx,
+FlexibleSearch, business processes, Backoffice config and the Java around them. Made for
+finding your way around a project and for reviewing changes to it.
 
 It reads the project from its files: which extensions load and in what order, the merged
 type system, DTO beans, Spring contexts. It works offline, sends nothing anywhere, and needs
 no running server. hAC and CCv2 features are out of scope on purpose.
+
+## At a glance
+
+- **Hovers that answer "where does this come from?"** for types, attributes, enum values, DTOs,
+  Spring beans and extensions, with Go to Definition and Find References across extensions.
+- **ImpEx and FlexibleSearch that know your type system:** completion, checks as you type with
+  quick fixes, formatting, navigation.
+- **Spring as SAP Commerce assembles it:** the right context for every name, and checks of your
+  own Spring files (unknown beans, classes, properties, names defined twice).
+- **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
+  SAP's jars with Language Support for Java.
+- **Business processes, Backoffice config, `localextensions.xml`:** navigation and checks.
+- **Tests and ant:** JUnit tests in the Test Explorer, run through ant; ant targets as tasks.
+
+![A hover on a type in items.xml: where it's created and extended, its supertypes, table and attributes](images/screenshots/items-xml-hover.png)
+
+![Completion of a Warranty's attributes in an ImpEx header](images/screenshots/impex-completion.png)
+
+![An unknown bean in Spring XML, with the closest bean name as the quick fix](images/screenshots/spring-quick-fix.png)
+
+![A hover on ProductModel in Java code, showing the Product item type](images/screenshots/java-model-hover.png)
+
+The screenshots are of the synthetic test project the extension's tests use.
 
 ## Requirements
 

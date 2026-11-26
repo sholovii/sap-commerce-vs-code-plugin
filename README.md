@@ -1,29 +1,122 @@
-# vscode-hybris
+# SAP Commerce for VS Code
 
-A VS Code extension for SAP Commerce (Hybris) projects: navigation, ImpEx and
-FlexibleSearch support, validation and test running. All planned phases are done; it
-hasn't been tried on Windows yet.
+**Find your way around an SAP Commerce (Hybris) project, and catch mistakes before the server
+does.** Navigation, completion, checks and test running for `items.xml`, `beans.xml`, Spring
+XML, ImpEx, FlexibleSearch, business processes, Backoffice config and the Java around them.
+
+It reads your project from its files: which extensions load and in what order, the merged type
+system, the DTO beans, the Spring contexts. No running server, no hAC, nothing sent anywhere.
+
+![A hover on a type in items.xml: where it's created and extended, its supertypes, table and attributes](packages/client/images/screenshots/items-xml-hover.png)
+
+## What it does
+
+### Know where things come from
+
+Hover over any type, attribute, enum value, DTO, Spring bean or extension to see where it's
+declared, which extensions extend it, and what it replaces. **Go to Definition** and **Find
+References** work across extensions and into SAP's own files, and the **SAP Commerce
+Extensions** view shows which extensions load and why.
+
+![The SAP Commerce Extensions view and the file icons in the Explorer](packages/client/images/screenshots/extensions-view.png)
+
+### ImpEx that knows your type system
+
+Completion for types, attributes, modifiers, enum values and macros; validation of headers,
+values and macros as you type, with quick fixes; formatting that lines up the columns; and
+navigation from any column to its `items.xml`.
+
+![Completion of a Warranty's attributes in an ImpEx header](packages/client/images/screenshots/impex-completion.png)
+
+![An unknown attribute in an ImpEx header, with "Change to 'years'" as the quick fix](packages/client/images/screenshots/impex-quick-fix.png)
+
+### FlexibleSearch and Polyglot Query
+
+In `.fxs` and `.pgq` files and in the queries in your Java strings: completion, checks of types
+and attributes, hovers, navigation and formatting.
+
+![A hover on a type in a FlexibleSearch query](packages/client/images/screenshots/flexiblesearch-hover.png)
+
+### Spring, the way SAP Commerce assembles it
+
+References resolve in the right context (global, core, each web context, the Backoffice and its
+modules), following aliases, imports (also from jars), component scans, Java configuration and
+SAP's compiled classes. Your own Spring files are checked: beans that don't exist, classes that
+aren't there, properties without a setter, names defined twice. The quick fixes offer the
+closest names.
+
+![An unknown bean in Spring XML, with the closest bean name as the quick fix](packages/client/images/screenshots/spring-quick-fix.png)
+
+### Java
+
+A Model class, enum or DTO used in your code goes to its `items.xml` or `beans.xml`; classes
+show the Spring beans they are. With Language Support for Java by Red Hat, **Set Up Java
+Navigation** gives it the project's classpath, so Go to Definition reaches SAP's classes in jars
+(and, if you agree, downloads the sources of libraries that open decompiled).
+
+![A hover on ProductModel in Java code, showing the Product item type](packages/client/images/screenshots/java-model-hover.png)
+
+### Business processes
+
+Node names, transitions and action beans navigate and complete; unknown nodes and beans,
+nodes nothing leads to, and process files no Spring bean loads are reported.
+
+![A hover on an action's bean in a business process: the component class and its context](packages/client/images/screenshots/business-process-hover.png)
+
+### Tests and ant
+
+Your extensions' JUnit tests in the Test Explorer, run through ant as the platform runs them;
+**Attach Debugger to Server**; and the common ant targets as VS Code tasks, with compiler
+errors in the Problems view.
+
+![The Test Explorer with a test class run through ant](packages/client/images/screenshots/test-explorer.png)
+
+### And more
+
+Checks for `items.xml`, `beans.xml`, Backoffice config, `localextensions.xml` and
+`extensioninfo.xml`, each of which can be turned off or given another severity; outlines and
+breadcrumbs; rename of ImpEx macros and process nodes; file icons; and a walkthrough to get
+started.
+
+![The Get Started walkthrough](packages/client/images/screenshots/get-started.png)
+
+## Get started
+
+1. Build the package and install it into VS Code:
+
+   ```bash
+   npm install
+   ```
+
+   ```bash
+   npm run package
+   ```
+
+   ```bash
+   code --install-extension vscode-hybris.vsix
+   ```
+
+2. Open the folder that holds your SAP Commerce installation (the one with `hybris/`), or a
+   CCv2 repository. The **SAP Commerce** item in the status bar shows what was found.
+3. Optionally install **XML** and **Language Support for Java** by Red Hat; **SAP Commerce: Get
+   Started** walks you through the rest.
+
+It needs VS Code 1.101 or later. Every feature, setting and command, and the known limitations,
+are in the user guide, [packages/client/README.md](packages/client/README.md), which is also the
+extension's page in VS Code. It hasn't been tried on Windows yet.
+
+## Privacy
+
+The extension reads your project's files and sends nothing anywhere. The one exception is
+**Download Library Sources**, which you start yourself: it asks Maven Central (or the mirror you
+configure) for the sources of open-source libraries. The screenshots above are of the synthetic
+test project in `fixtures/shop`.
+
+## How it was built
 
 - [scope.md](scope.md): what we build and why
-- [plan.md](plan.md): how we build it, chunk by chunk
+- [plan.md](plan.md): how we build it, chunk by chunk, and what each phase delivered
 - [docs/decisions](docs/decisions): decisions and their reasons
-
-## Using it
-
-What it does, what it needs, its settings, commands and known limitations are in the user
-guide, [packages/client/README.md](packages/client/README.md), which is also the extension's
-page in VS Code. What each phase delivered, and what was learned on the way, is in
-[plan.md](plan.md).
-
-To install it in your own VS Code, build the package and install it:
-
-```bash
-npm run package
-```
-
-```bash
-code --install-extension vscode-hybris.vsix
-```
 
 ## Development
 
@@ -45,6 +138,7 @@ npm install
 | `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java, `items.xml`, `beans.xml`, Backoffice config) on all its files |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 | `npm run package` | Build and package the extension as `vscode-hybris.vsix` |
+| `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which
 opens `fixtures/shop`. The
