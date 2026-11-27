@@ -14,4 +14,40 @@
 
 	<!-- Its classes are compiled only (bin/*.jar or classes): no source in the fixture. -->
 	<context:component-scan base-package="de.hybris.platform.commercefacades.sample"/>
+
+	<!-- Converters and populators. A populator declared twice, a populator list, a configurable populator. -->
+	<bean id="productBasicPopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductBasicPopulator"/>
+	<bean id="productPricePopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductPricePopulator"/>
+	<bean id="productStockPopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductStockPopulator"/>
+
+	<alias name="defaultProductSearchConverter" alias="productSearchConverter"/>
+	<bean id="defaultProductSearchConverter" parent="abstractPopulatingConverter">
+		<property name="targetClass" value="de.hybris.platform.commercefacades.product.data.ProductData"/>
+		<property name="populators">
+			<list>
+				<ref bean="productBasicPopulator"/>
+				<ref bean="productPricePopulator"/>
+				<ref bean="productBasicPopulator"/>
+			</list>
+		</property>
+	</bean>
+
+	<alias name="defaultProductBasicPopulatorList" alias="productBasicPopulatorList"/>
+	<bean id="defaultProductBasicPopulatorList" parent="abstractPopulatorList">
+		<property name="populators">
+			<list>
+				<ref bean="productBasicPopulator"/>
+			</list>
+		</property>
+	</bean>
+
+	<alias name="defaultProductConfiguredPopulator" alias="productConfiguredPopulator"/>
+	<bean id="defaultProductConfiguredPopulator" parent="abstractConfigurablePopulator">
+		<property name="populators">
+			<map key-type="de.hybris.platform.commercefacades.product.ProductOption">
+				<entry key="BASIC" value-ref="productBasicPopulatorList"/>
+				<entry key="PRICE" value-ref="productPricePopulator"/>
+			</map>
+		</property>
+	</bean>
 </beans>

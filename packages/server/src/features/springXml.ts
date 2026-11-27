@@ -12,6 +12,7 @@ import {
   parseXml,
   type JavaFiles,
   type Location as CoreLocation,
+  type PopulatorIndex,
   type ProjectModel,
   type Range,
   type SpringFile,
@@ -135,10 +136,14 @@ export function springDefinition(
   }
 }
 
-export function springHover(project: { spring: SpringIndex; java: JavaFiles } & Partial<InterceptorSource>, target: SpringTarget, file: string): Hover | undefined {
+export function springHover(
+  project: { spring: SpringIndex; java: JavaFiles; populators?(): PopulatorIndex } & Partial<InterceptorSource>,
+  target: SpringTarget,
+  file: string,
+): Hover | undefined {
   const value =
     target.kind === 'reference' || target.kind === 'definition'
-      ? resolutionMarkdown(project.spring, project.spring.contextFor(file), target.name)
+      ? resolutionMarkdown(project.spring, project.spring.contextFor(file), target.name, project.populators?.())
       : target.kind === 'class'
         ? classMarkdown(project, target.className)
         : target.kind === 'typeCode'

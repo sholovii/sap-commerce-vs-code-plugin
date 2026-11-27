@@ -45,7 +45,7 @@ describe('the property index', () => {
     expect(index.sources.map((s) => `${s.kind} ${relative(s.file)}`)).toEqual([
       'advanced bin/platform/resources/advanced.properties',
       'platform bin/platform/project.properties',
-      ...model.extensions.map((e) => `extension ${relative(path.join(e.dir, 'project.properties'))}`).filter((s) => !s.includes('unused') && !s.includes('shopextras')),
+      ...model.extensions.map((e) => `extension ${relative(path.join(e.dir, 'project.properties'))}`).filter((s) => !s.includes('unused')),
       'local config/local.properties',
     ]);
     expect(index.definitions('shop.warranty.default.years').map((d) => `${d.kind} ${d.value}`)).toEqual(['extension 2', 'local 3']);

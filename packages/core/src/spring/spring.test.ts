@@ -103,6 +103,7 @@ describe('Spring contexts on fixtures/shop', () => {
       'commerceservices-spring.xml',
       'commercefacades-spring.xml',
       'shopcore-spring.xml',
+      'shopextras-spring.xml',
       'shopfacades-spring.xml',
       'shopocc-spring.xml',
     ]);

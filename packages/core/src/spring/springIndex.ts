@@ -397,7 +397,8 @@ export class SpringIndex {
   constructor(
     contexts: readonly SpringContext[],
     readonly files: ReadonlyMap<string, SpringFile>,
-    private readonly dependsOn: (extension: string, dependency: string) => boolean,
+    /** Whether `extension` loads after `dependency` for sure: it requires it, directly or not. */
+    readonly dependsOn: (extension: string, dependency: string) => boolean,
     options: SpringIndexOptions = {},
   ) {
     const { java, resources, parse } = options;
@@ -585,17 +586,17 @@ export class SpringIndex {
 
   /**
    * The beans a context makes from its XML files (not its parents'), in the order Spring lists
-   * them: top-level and not abstract; for a name, the bean that wins it, where the name was first
-   * registered (Spring keeps that place when a later file replaces the bean); a bean without a
-   * name where it stands. What assembles beans by type (the interceptor registry's mappings) sees
-   * these.
+   * them: top-level and not abstract; for a name, the bean definition that wins it, where the name
+   * was first registered (Spring keeps that place when a later file replaces the bean), also when
+   * an alias of that name came later (the definition is still made); a bean without a name where
+   * it stands. What assembles beans by type (the interceptor registry's mappings, the post
+   * processors of populator lists) sees these.
    */
   liveBeans(contextId: string): readonly SpringBean[] {
     const known = this.live.get(contextId);
     if (known) return known;
     const found: SpringBean[] = [];
     const seen = new Set<string>();
-    const names = this.registrations.get(contextId);
     for (const file of this.context(contextId)?.files ?? []) {
       for (const bean of this.files.get(file)?.beans ?? []) {
         if (!bean.topLevel || bean.implicit) continue;
@@ -606,12 +607,28 @@ export class SpringIndex {
         }
         if (seen.has(name)) continue;
         seen.add(name);
-        const winner = names?.get(name)?.at(-1)?.bean;
+        const winner = this.definitionIn(contextId, name);
         if (winner && !winner.abstract) found.push(winner);
       }
     }
     this.live.set(contextId, found);
     return found;
+  }
+
+  /**
+   * The bean a context itself defines under this name as its bean name (its id, or else its first
+   * name), as Spring's getBeanDefinition finds it: in the context's own definitions only, and
+   * whatever aliases say. An alias registered under a bean's name later takes the name for
+   * getBean and for `parent`, but leaves the definition there (Spring 6.2: registerAlias doesn't
+   * remove it; a bean registered under an alias's name removes the alias).
+   */
+  definitionIn(contextId: string, name: string): SpringBean | undefined {
+    const list = this.registrations.get(contextId)?.get(name) ?? [];
+    for (let i = list.length - 1; i >= 0; i--) {
+      const bean = list[i]!.bean;
+      if (list[i]!.kind === 'bean' && bean?.names[0] === name) return bean;
+    }
+    return undefined;
   }
 
   /** A bean's class: its own, or the nearest parent's (up a few levels); undefined for a bean a factory makes. */

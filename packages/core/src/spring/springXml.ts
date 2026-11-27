@@ -29,6 +29,8 @@ export interface SpringBean {
   classLocation?: Location;
   /** For a ProcessDefinitionResource: its `resource` property, a business process file. */
   resource?: string;
+  /** For a `<util:list>` or `<util:set>`: its items, in order. */
+  items?: SpringValue[];
   /** Registered by component scanning: `element` is the stereotype, such as `@Controller`. */
   scanned?: boolean;
   /** Registered by a @Bean method (`element` is `@Bean`): `WebConfig.jmsTemplate`. */
@@ -49,8 +51,20 @@ export interface SpringProperty {
    * `value`, `ref` or inner bean; each item for a `<list>`, `<set>` or `<array>`.
    */
   values?: SpringValue[];
-  /** merge="true" on its list or set: the items are added to the parent bean's. */
+  /** The values are the items of a `<list>`, `<set>` or `<array>` (not one `value` or `ref`). */
+  collection?: boolean;
+  /** For the properties in PROPERTIES_WITH_VALUES set to a `<map>`: its entries, in order. */
+  entries?: SpringEntry[];
+  /** merge="true" on its list, set or map: the items are added to the parent bean's. */
   merge?: boolean;
+}
+
+/** An entry of a `<map>`: its key as written, and its value. */
+export interface SpringEntry {
+  key: string;
+  value: SpringValue;
+  /** The key value. */
+  location: Location;
 }
 
 /** A value of a property: text, a bean name, or an inner bean (its index in the file's `beans`, which survives the cache). */
@@ -58,10 +72,23 @@ export type SpringValue = { kind: 'value'; value: string; location: Location } |
 
 /**
  * The properties whose values the parse keeps (it keeps only the names of the others, to stay
- * small): those of the platform's interceptor mappings. Whatever reads more of what Spring
+ * small): those of the platform's interceptor mappings, and of its converters, populator lists,
+ * configurable populators and the beans that change them. Whatever reads more of what Spring
  * assembles adds its properties here.
  */
-export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set(['typeCode', 'interceptor', 'order', 'replacedInterceptors']);
+export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set([
+  'typeCode',
+  'interceptor',
+  'order',
+  'replacedInterceptors',
+  'populators',
+  'list',
+  'add',
+  'remove',
+  'target',
+  'key',
+  'keyType',
+]);
 
 export interface SpringAlias {
   /** The bean name the alias points to. */
@@ -267,45 +294,95 @@ export function parseSpringXml(text: string, file: string, extension: string): S
       }
       if (properties.length) bean.properties = properties;
       if (attribute(element, 'factory-method') || attribute(element, 'factory-bean')) bean.factory = true;
+    } else if ((localName(element) === 'list' || localName(element) === 'set') && element.name.includes(':')) {
+      // <util:list id="…">: a bean that is a list, which a property can name by ref.
+      const items: SpringValue[] = [];
+      for (const child of element.children) readItem(child, items);
+      if (items.length) bean.items = items;
     }
     beanIndex.set(element, result.beans.length);
     result.beans.push(bean);
   };
 
-  /** A property's value: its `value` or `ref` attribute, or the element in it (a list's items each). */
+  /** One item of a list, set or array (or a property's one element) into `values`: a value, a bean name or an inner bean. */
+  const readItem = (element: XmlElement, values: SpringValue[]) => {
+    const local = localName(element);
+    if (local === 'value') {
+      // Between the tags: the end tag is `</name>`.
+      const start = element.startTagRange.end;
+      const end = element.range.end > start ? element.range.end - element.name.length - 3 : start;
+      values.push({ kind: 'value', value: element.text.trim(), location: locate(start, Math.max(start, end)) });
+    } else if (local === 'ref' || local === 'idref') {
+      const bean = findAttribute(element, 'bean') ?? findAttribute(element, 'local');
+      if (bean) values.push({ kind: 'ref', name: bean.value.trim(), location: locate(bean.valueRange.start, bean.valueRange.end) });
+    } else if (local === 'bean') {
+      // Read after the property's bean: its inner beans come later in `beans`.
+      const placeholder: SpringValue = { kind: 'bean', bean: -1 };
+      values.push(placeholder);
+      pending.push(() => {
+        const at = values.indexOf(placeholder);
+        const index = beanIndex.get(element);
+        if (at < 0) return;
+        if (index !== undefined) values[at] = { kind: 'bean', bean: index };
+        else values.splice(at, 1);
+      });
+    }
+  };
+
+  /** A `<map>`'s entries: the key as an attribute or a `<key>` element, the value as an attribute or the element in it. */
+  const readEntries = (map: XmlElement): SpringEntry[] => {
+    const entries: SpringEntry[] = [];
+    for (const entry of map.children) {
+      if (localName(entry) !== 'entry') continue;
+      const keyAttribute = findAttribute(entry, 'key');
+      let key: string | undefined;
+      let keyLocation: Location | undefined;
+      if (keyAttribute) {
+        key = keyAttribute.value.trim();
+        keyLocation = locate(keyAttribute.valueRange.start, keyAttribute.valueRange.end);
+      } else {
+        const keyElement = entry.children.find((c) => localName(c) === 'key');
+        const keyValues: SpringValue[] = [];
+        for (const c of keyElement?.children ?? []) readItem(c, keyValues);
+        const first = keyValues[0];
+        if (first?.kind === 'value') [key, keyLocation] = [first.value, first.location];
+      }
+      if (key === undefined || !keyLocation) continue;
+      const values: SpringValue[] = [];
+      const value = findAttribute(entry, 'value');
+      const ref = findAttribute(entry, 'value-ref');
+      if (value) values.push({ kind: 'value', value: value.value, location: locate(value.valueRange.start, value.valueRange.end) });
+      else if (ref) values.push({ kind: 'ref', name: ref.value.trim(), location: locate(ref.valueRange.start, ref.valueRange.end) });
+      else for (const c of entry.children) if (localName(c) !== 'key') readItem(c, values);
+      const entryKey = key;
+      const at = entries.length;
+      if (values.length !== 1) continue;
+      entries.push({ key: entryKey, value: values[0]!, location: keyLocation });
+      // An inner bean's index is set later: take the value again then.
+      if (values[0]!.kind === 'bean') pending.push(() => {
+        if (values[0]) entries[at] = { key: entryKey, value: values[0], location: keyLocation };
+      });
+    }
+    return entries;
+  };
+
+  /** A property's value: its `value` or `ref` attribute, or the element in it (a list's items each, a map's entries). */
   const readValues = (property: XmlElement, into: SpringProperty) => {
     const values: SpringValue[] = [];
     const attributeValue = findAttribute(property, 'value');
     const ref = findAttribute(property, 'ref');
     if (attributeValue) values.push({ kind: 'value', value: attributeValue.value, location: locate(attributeValue.valueRange.start, attributeValue.valueRange.end) });
     else if (ref) values.push({ kind: 'ref', name: ref.value.trim(), location: locate(ref.valueRange.start, ref.valueRange.end) });
-    const item = (element: XmlElement) => {
-      const local = localName(element);
-      if (local === 'value') {
-        // Between the tags: the end tag is `</name>`.
-        const start = element.startTagRange.end;
-        const end = element.range.end > start ? element.range.end - element.name.length - 3 : start;
-        values.push({ kind: 'value', value: element.text.trim(), location: locate(start, Math.max(start, end)) });
-      } else if (local === 'ref' || local === 'idref') {
-        const bean = findAttribute(element, 'bean') ?? findAttribute(element, 'local');
-        if (bean) values.push({ kind: 'ref', name: bean.value.trim(), location: locate(bean.valueRange.start, bean.valueRange.end) });
-      } else if (local === 'bean') {
-        // Read after the property's bean: its inner beans come later in `beans`.
-        const at = values.length;
-        values.push({ kind: 'bean', bean: -1 });
-        pending.push(() => {
-          const index = beanIndex.get(element);
-          if (index !== undefined) values[at] = { kind: 'bean', bean: index };
-          else values.splice(at, 1);
-        });
-      }
-    };
     for (const child of property.children) {
       const local = localName(child);
       if (local === 'list' || local === 'set' || local === 'array') {
+        into.collection = true;
         if (attribute(child, 'merge') === 'true') into.merge = true;
-        for (const element of child.children) item(element);
-      } else item(child);
+        for (const element of child.children) readItem(element, values);
+      } else if (local === 'map') {
+        if (attribute(child, 'merge') === 'true') into.merge = true;
+        into.entries = readEntries(child);
+      } else readItem(child, values);
     }
     if (values.length) into.values = values;
   };

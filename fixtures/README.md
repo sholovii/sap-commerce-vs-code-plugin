@@ -58,6 +58,19 @@ Cases it covers:
   takes out the platform's validator, and a mapping without a name whose interceptor is an inner
   bean and whose `typeCode` is `ProductModel._TYPECODE`. Stubs of SAP's interceptor interfaces,
   `InterceptorMapping` and the platform's two interceptors are in `bin/platform/ext/core/src`.
+- **Converters and populators.** `core-spring.xml` has the platform's two post processors and
+  abstract beans (`modifyPopulatorList` is in `commerceservices`), with stubs of their classes in
+  `bin/platform/ext/core/src/de/hybris/platform/converters`. `commercefacades` declares
+  `productSearchConverter` (an alias) with a populator listed twice, a populator list and a
+  configurable populator (`productConfiguredPopulator`, options `BASIC` and `PRICE`).
+  `shopfacades` has a child converter (`merge="true"`, one populator an inner bean), a
+  `modifyPopulatorList` that takes one populator out of commercefacades' converter and adds
+  another (its child gets both), one with `p:` attributes on the populator list, and two
+  `configurablePopulatorModification` beans (one replaces `PRICE`, one adds `WARRANTY`).
+  `shopextras` (its own `project.properties` and `shopextras-spring.xml`) changes the same
+  converter; it doesn't require `shopfacades`, so the order of the two isn't certain. shopocc's
+  web context has its own `productSearchConverter`, and a `modifyPopulatorList` that changes
+  nothing there (no post processor in the web context).
 - **Spring XML checks.** The Spring files have no problems; the tests rely on that, and make
   their problems in the editor without saving. The classes the Spring files name exist: stubs
   of `WarrantyMapper` and `WarrantyCodeValidator` in `shopocc/web/src` (shopextras' web file is

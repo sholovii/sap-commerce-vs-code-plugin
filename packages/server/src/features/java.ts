@@ -19,6 +19,7 @@ import {
   type TypeInfo,
   type InterceptorIndex,
   type InterceptorKinds,
+  type PopulatorIndex,
   readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
@@ -49,6 +50,8 @@ export interface JavaProject {
   /** For the interceptors in a Model class's hover. */
   interceptors?(): InterceptorIndex;
   interceptorKinds?(className: string): InterceptorKinds;
+  /** For the populators in a converter's hover. */
+  populators?(): PopulatorIndex;
 }
 
 /** A string literal at the position that names a loaded business process (`createProcess(code, "order-process")`). */
@@ -198,7 +201,7 @@ export function javaHover(project: JavaProject, file: string, text: string, posi
   const beanName = outline.beanNames.find((b) => contains(b.valueRange, position));
   if (!beanName) return generatedHover(project, text, position, outline);
   return {
-    contents: { kind: MarkupKind.Markdown, value: resolutionMarkdown(project.spring, contextOf(project, file), beanName.name) },
+    contents: { kind: MarkupKind.Markdown, value: resolutionMarkdown(project.spring, contextOf(project, file), beanName.name, project.populators?.()) },
     range: beanName.valueRange,
   };
 }

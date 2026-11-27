@@ -1,9 +1,10 @@
 // What Spring XML shares with the files that name beans and classes (business processes, Java,
 // beans.xml): where a class is, which bean a name resolves to, and the uses of a name.
 import path from 'node:path';
-import { parseJavaOutline, readText, type JavaFiles, type Location as CoreLocation, type Registration, type SpringIndex } from '@vscode-hybris/core';
+import { parseJavaOutline, readText, type JavaFiles, type Location as CoreLocation, type PopulatorIndex, type Registration, type SpringIndex } from '@vscode-hybris/core';
 import type { Location } from 'vscode-languageserver';
 import { fileLink, toLocation, toUri } from '../lsp';
+import { populatorsMarkdown } from './populators';
 import type { SpringTarget } from './springXml';
 
 export function springReferences(spring: SpringIndex, target: SpringTarget, includeDeclaration: boolean): Location[] {
@@ -12,8 +13,11 @@ export function springReferences(spring: SpringIndex, target: SpringTarget, incl
   return [...declarations, ...spring.referencesTo(target.name).map((r) => r.location)].map(toLocation);
 }
 
-/** Hover text explaining which bean a name resolves to; shared with Java @Resource names. */
-export function resolutionMarkdown(spring: SpringIndex, contextId: string, name: string): string {
+/**
+ * Hover text explaining which bean a name resolves to; shared with Java @Resource names. With
+ * `populators`, a converter's populators too, and the converters a populator is in.
+ */
+export function resolutionMarkdown(spring: SpringIndex, contextId: string, name: string, populators?: PopulatorIndex): string {
   const contextLabel = spring.context(contextId)?.label ?? contextId;
   const resolution = spring.resolve(contextId, name);
   if (!resolution) return `**${name}**: no bean or alias with this name in the ${contextLabel}`;
@@ -35,6 +39,8 @@ export function resolutionMarkdown(spring: SpringIndex, contextId: string, name:
       `**Not certain:** \`${winner}\` doesn't require ${others}, so the order the platform happens to load them in decides which one is used.`,
     );
   }
+  const assembled = populators ? populatorsMarkdown(populators, contextId, name) : [];
+  if (assembled.length) lines.push('', ...assembled);
   lines.push('', `_${contextLabel}_`);
   return lines.join('\n');
 }

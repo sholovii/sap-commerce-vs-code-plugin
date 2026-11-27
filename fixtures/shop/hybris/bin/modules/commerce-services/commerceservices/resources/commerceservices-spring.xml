@@ -10,7 +10,7 @@
 		<property name="modelService" ref="modelService"/>
 	</bean>
 
-	<bean id="modifyPopulatorList" class="de.hybris.platform.commerceservices.spring.config.ModifyPopulatorListBeanPostProcessor" abstract="true"/>
+	<bean id="modifyPopulatorList" class="de.hybris.platform.converters.impl.ModifyPopulatorList" abstract="true"/>
 
 	<!-- Its classes are compiled only (bin/*.jar or classes): no source in the fixture. -->
 	<context:component-scan base-package="de.hybris.platform.commerceservices.sample"/>

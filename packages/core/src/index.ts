@@ -47,4 +47,5 @@ export * from './java/classpathBundles';
 export * from './java/jarContents';
 export * from './spring/springChecks';
 export * from './spring/interceptors';
+export * from './spring/populators';
 export * from './checks';

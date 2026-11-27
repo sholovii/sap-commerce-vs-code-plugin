@@ -31,6 +31,7 @@ import {
   TypeIndex,
   InterceptorIndex,
   interceptorKinds,
+  PopulatorIndex,
   type InterceptorKinds,
   type BeansFile,
   type HybrisLayout,
@@ -54,7 +55,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 11;
+const CACHE_FORMAT = 12;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -165,6 +166,8 @@ export class ProjectState {
   classMembers!: ClassMembersIndex;
   /** The interceptor mappings of the Spring index it was made from. */
   private interceptorIndex: InterceptorIndex | undefined;
+  /** The converters and populators of the Spring index it was made from. */
+  private populatorIndex: PopulatorIndex | undefined;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
   private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
   /** Spring files inside jars, by the jar's size and time, kept across loads. */
@@ -527,6 +530,12 @@ export class ProjectState {
   interceptors(): InterceptorIndex {
     if (this.interceptorIndex?.spring !== this.spring) this.interceptorIndex = new InterceptorIndex(this.spring);
     return this.interceptorIndex;
+  }
+
+  /** What the converters, populator lists and configurable populators run, from the current Spring index. */
+  populators(): PopulatorIndex {
+    if (this.populatorIndex?.spring !== this.spring) this.populatorIndex = new PopulatorIndex(this.spring, (name) => this.classMembers.supertypesOf(name));
+    return this.populatorIndex;
   }
 
   /** The kinds of an interceptor class, from its interfaces and its supertypes'. */

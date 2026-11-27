@@ -23,6 +23,13 @@ One minor version per phase of the plan.
   mapping's `replacedInterceptors` takes out. An `InterceptorMapping`'s `typeCode` goes to the
   type, completes and is checked (a type no extension declares, with the closest types as quick
   fixes); Find References on a type lists its mappings.
+- Converters and populators: the hover of a converter or populator list lists its populators in
+  the order they run: its own list (with its parent's where `merge="true"`), then what other
+  extensions' `modifyPopulatorList` beans add and take out, in load order, each linked to its
+  bean, and says when a populator runs twice, when the order of two extensions isn't certain,
+  and when a change in a web context's file does nothing there. A configurable populator's hover
+  lists its populator per option, with what `configurablePopulatorModification` beans change. A
+  populator's hover names the converters it's in.
 
 ## 0.17.0
 

@@ -107,7 +107,7 @@ export function processHover(here: ProcessHere): Hover | null {
 }
 
 function hoverText(here: ProcessHere, target: ProcessTarget): string | undefined {
-  if (target.kind === 'bean') return resolutionMarkdown(here.project.spring, CONTEXT, target.name);
+  if (target.kind === 'bean') return resolutionMarkdown(here.project.spring, CONTEXT, target.name, here.project.populators());
   if (target.kind === 'class') {
     const type = modelType(here.project, target.className);
     if (type) return typeMarkdown(here.project.types, type.code);

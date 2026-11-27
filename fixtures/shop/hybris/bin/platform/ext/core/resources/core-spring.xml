@@ -23,4 +23,11 @@
 		<property name="interceptor" ref="productDefaultsInterceptor"/>
 		<property name="typeCode" value="Product"/>
 	</bean>
+
+	<!-- Converters: the post processors that apply the changes to populator lists, and the abstract beans (platformservices' on a real platform). -->
+	<bean class="de.hybris.platform.converters.impl.ModifyPopulatorListBeanPostProcessor"/>
+	<bean id="modifableConfigurablePopulatorPostProcessor" class="de.hybris.platform.converters.impl.ModifableConfigurablePopulatorPostProcessor"/>
+	<bean id="abstractPopulatorList" class="de.hybris.platform.converters.impl.DefaultPopulatorList" abstract="true"/>
+	<bean id="abstractConfigurablePopulator" class="de.hybris.platform.converters.impl.DefaultModifableConfigurablePopulator" abstract="true"/>
+	<bean id="configurablePopulatorModification" class="de.hybris.platform.converters.config.ConfigurablePopulatorModification" abstract="true"/>
 </beans>

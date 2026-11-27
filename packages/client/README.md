@@ -16,8 +16,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 - **ImpEx and FlexibleSearch that know your type system:** completion, checks as you type with
   quick fixes, formatting, navigation.
 - **Spring as SAP Commerce assembles it:** the right context for every name, the interceptors
-  that run for a type, and checks of your own Spring files (unknown beans, classes, properties,
-  types, names defined twice).
+  that run for a type, the populators a converter runs, in order, and checks of your own Spring
+  files (unknown beans, classes, properties, types, names defined twice).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
@@ -197,6 +197,23 @@ are. After an update, a note names what's new, with the changelog a click away.
   `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
   interceptor classes' sources and, once the project's jars are read in the background, their
   class files.
+
+- Converters and populators: the hover of a converter or a populator list (on its `id`, a `ref`
+  to it, or a `@Resource` name in Java) lists its populators in the order they run, each linked to
+  its bean: its own `populators` list, with the parent's in front where the list has
+  `merge="true"` (one the list names twice runs once), then what the `modifyPopulatorList`
+  beans add and take out, in the order the context makes them: the extensions in load order. A
+  change made to a converter reaches the converters whose `parent` it is too, as the platform's
+  post processor does it, and `add` doesn't check whether the populator is there already: the
+  hover says when one runs twice. A configurable populator (`productConfiguredPopulator`)
+  lists its populator per option, with what the `configurablePopulatorModification` beans set
+  or take out; which options run, and in what order, the code that calls it decides. A
+  populator's hover names the converters, populator lists and configurable populators it's in,
+  and where. When two extensions that don't require each other both change a converter, the
+  hover says that their order isn't certain. It's the context of the file you're in: the post
+  processors are beans of the core context only, so a `modifyPopulatorList` bean in a web
+  context's file changes nothing (the hover says so), and a web context's own converter of a
+  name gets none of the core context's changes.
 
 - Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
   whole, again as they change, once the project's jars are read in the background (about a

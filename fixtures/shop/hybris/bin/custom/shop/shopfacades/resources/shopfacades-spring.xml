@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<beans xmlns="http://www.springframework.org/schema/beans"
+<beans xmlns="http://www.springframework.org/schema/beans" xmlns:p="http://www.springframework.org/schema/p"
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
 	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
 
@@ -22,4 +22,37 @@
 
 	<!-- sampleJarFormatter is declared in Spring XML inside commercefacadesserver.jar. -->
 	<alias name="sampleJarFormatter" alias="warrantyFormatter"/>
+
+	<!-- A converter of its own: commercefacades' populators (merge="true"), then its own, one an inner bean. -->
+	<bean id="shopProductSearchConverter" parent="defaultProductSearchConverter">
+		<property name="populators">
+			<list merge="true">
+				<ref bean="shopWarrantyPopulator"/>
+				<bean class="com.example.shop.facades.populators.WarrantyBadgePopulator"/>
+			</list>
+		</property>
+	</bean>
+
+	<bean id="shopPricePopulator" class="com.example.shop.facades.populators.ShopPricePopulator"/>
+
+	<!-- Changes commercefacades' converter, and with it shopProductSearchConverter, whose parent it is. -->
+	<bean parent="modifyPopulatorList">
+		<property name="list" ref="productSearchConverter"/>
+		<property name="remove" ref="productPricePopulator"/>
+		<property name="add" ref="productStockPopulator"/>
+	</bean>
+	<bean parent="modifyPopulatorList" p:list-ref="productBasicPopulatorList" p:add-ref="shopWarrantyPopulator"/>
+
+	<!-- A configurable populator: one option's populator replaced, one option added. -->
+	<bean parent="configurablePopulatorModification">
+		<property name="target" ref="productConfiguredPopulator"/>
+		<property name="keyType" value="de.hybris.platform.commercefacades.product.ProductOption"/>
+		<property name="key" value="PRICE"/>
+		<property name="add" ref="shopPricePopulator"/>
+	</bean>
+	<bean parent="configurablePopulatorModification">
+		<property name="target" ref="productConfiguredPopulator"/>
+		<property name="key" value="WARRANTY"/>
+		<property name="add" ref="shopWarrantyPopulator"/>
+	</bean>
 </beans>

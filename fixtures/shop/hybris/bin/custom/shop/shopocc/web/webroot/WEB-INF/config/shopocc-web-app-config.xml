@@ -14,4 +14,14 @@
 
 	<context:component-scan base-package="com.example.shop.occ.controllers.pages"/>
 	<alias name="warrantyPageController" alias="warrantyPage"/>
+
+	<!-- The web context's own converter of this name, with only what its parent declares: the core context's changes go to the core context's bean. -->
+	<alias name="shopoccProductSearchConverter" alias="productSearchConverter"/>
+	<bean id="shopoccProductSearchConverter" parent="defaultProductSearchConverter"/>
+
+	<!-- The web context has no ModifyPopulatorListBeanPostProcessor: this changes nothing. -->
+	<bean parent="modifyPopulatorList">
+		<property name="list" ref="productSearchConverter"/>
+		<property name="add" ref="shopWarrantyPopulator"/>
+	</bean>
 </beans>

@@ -1,7 +1,8 @@
 # Implementation plan
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Phase 19: 19.1 done, 19.2 part 1 of 3 (interceptors) done. Last updated 2026-11-27.
+on). Phase 19: 19.1 done, 19.2 parts 1–2 of 3 (interceptors, converters and populators) done.
+Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -174,7 +175,7 @@ docs/        spike results and decisions
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
-| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | part 1 of 3 done |
+| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | parts 1–2 of 3 done |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
@@ -2158,6 +2159,79 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   For parts 2 and 3: add the properties they read to `PROPERTIES_WITH_VALUES`; `liveBeans`
   gives what a context makes from its XML; the hovers add lines the way `withInterceptors`
   does; the Spring cache format is at 11.
+- Outcome, part 2: `core/spring/populators.ts` (`PopulatorIndex`: per context, each converter's
+  and populator list's populators in the order they run, each configurable populator's by
+  option, the modification beans and what they change; where a bean runs), the Spring XML parse
+  keeping `populators`, `list`, `add`, `remove`, `target`, `key` and `keyType` too, with a
+  `<map>`'s entries, the items of a `<util:list>`/`<util:set>` and whether a value is a list's
+  (cache format 12), `SpringIndex.definitionIn` (the definition a context has under a bean name,
+  as Spring's `getBeanDefinition` finds it), and in the server `features/populators.ts`: lines in
+  the hover of a bean name (`id`, `ref`, `@Resource` in Java, a process file's bean) for a
+  converter, list or configurable populator, and for a populator the ones it runs in. The rules,
+  read first in platformservices' sources on the ant project (`AbstractPopulatingConverter`,
+  `DefaultPopulatorList`, `ModifyPopulatorList`, `ModifyPopulatorListBeanPostProcessor`,
+  `ChildBeanPostProcessorStrategy`, `DefaultModifableConfigurablePopulator`,
+  `ConfigurablePopulatorModification`, `ModifableConfigurablePopulatorPostProcessor`; the
+  Gradle project's class files are the same bytes), in its two test Spring files with their
+  tests, and in Spring 6.2.17's `DefaultListableBeanFactory` (javap): the post processors are
+  beans of the core context (`converters-spring.xml`), so a web context's `modifyPopulatorList`
+  beans change nothing (unless that context declares the post processor, which neither project
+  does); each modification is applied when its bean is made, so in the order the context lists
+  its beans (extensions in load order, a replaced bean at its first place); it goes to every
+  PopulatorList bean of the same bean factory whose chain of parent names has the target's
+  name, the target itself included, so a child converter gets its parent's changes whether its
+  list merges or replaces the parent's; there it removes the first `remove` (by object) and then
+  appends `add`, without looking whether it's there already (the converter takes out duplicates
+  of its declared list only, when it's made, before any change), so an `add` can make a
+  populator run twice; a `ref` as `populators` is one populator unless it's a `<util:list>`; a
+  configurable populator's `add` sets the option (replacing its populator), `remove` takes the
+  option out only while it has that populator, and the caller decides which options run. The
+  chain of parent names is looked up with `getBeanDefinition`, which reads the definitions and
+  not the aliases: SAP's extensions register three aliases named `abstractPopulatingConverter`
+  over platformservices' bean, which take the name for `parent` but leave the definition, and
+  `liveBeans` now keeps such a definition too (Spring still makes it). Before that fix 726 core
+  chains seemed to end at an alias, where the platform would fail to start; after it none does,
+  on either project. Part 1's numbers stayed the same. When two extensions that don't require
+  each other both change a list (both add, or one takes out what the other adds, or both set the
+  same option), the hover says their order isn't certain rather than guess. Measured: the ant
+  project's core context has 787 converters and populator lists (406 own), 18 configurable
+  populators, 64 `modifyPopulatorList` beans (28 own, 2 that remove) and 1 configurable
+  populator modification; all apply, 51 lists change, 2 run a populator twice (an own extension
+  adds one the list already has), 5 have an order that isn't certain; its Backoffice web context
+  has 2 converters and no modifications. The Gradle project: 390 and 36 own, 6 configurable, 69
+  modifications (31 own, none removing) and 4 of configurable ones (1 own); 41 lists change, 14
+  with an order that isn't certain, none runs a populator twice. No class had to be taken by the
+  shape of its `populators` (all were read). Working out every context takes 26–41 ms on the ant
+  project (the core context 15–16 ms) and 11–30 ms on the Gradle project (9–10 ms), the first
+  time a hover asks after a Spring rebuild; where a bean runs, 0.02–0.05 ms a hover. Startup and
+  the Spring rebuild are unchanged (three runs each, before / after in the same sitting: the ant
+  project 1,077–1,086 / 1,080–1,100 ms cold, 576–592 / 563–584 ms warm, rebuild 100–102 /
+  100–101 ms; the Gradle project 608–612 / 607–614 ms, 277–280 / 280–283 ms, 35–36 / 35–36 ms);
+  the Spring cache grows by 0.2 MB and 0.1 MB, the heap by 2 MB and 1 MB. The Why's 71 / 369 were
+  lines naming converters and populators; the own converters and lists are 36 / 406. Checked on
+  the ant project for 9 converters (cart, order entry with a removal, product, customer, cart
+  RAO with a populator added twice, B2B order with an order that isn't certain, base site,
+  image, extended cart), a populator list and 2 configurable populators (one changed by a
+  modification) against a second reading written apart for the check (a Python script over the
+  core context's files that shares only their list with the index: its own XML parse, bean and
+  alias registration as Spring 6.2 does it, parent merge, the modifications applied as above):
+  the same lists, order included; then for every named converter, list and configurable
+  populator of the core context: 805 on the ant project, 396 on the Gradle project, the same.
+  **Not done: the comparison with a started server**, which wasn't available;
+  `docs/populators-per-converter.groovy` prints, in hAC's scripting console, the lines the smoke
+  script `server/smoke/populators.smoke.ts` prints for `CONVERTERS=a,b,c`, to compare with diff
+  when a server is at hand. The second reading shares the reading of the platform's rules with
+  the index, so it confirms the code, not the rules. Not checked against a server either: that
+  the modification beans are made in the context's order on a real start (a bean that something
+  else needs early would be made sooner), and the platform's load order of extensions that don't
+  require each other. Beyond the chunk: the hover says when a removal finds nothing, when a
+  populator runs twice and when a change does nothing in its context. Left out: Find References
+  from a populator to its modifications, a converter made by a `@Bean` method (none on either
+  project), prototype converters. For part 3: `definitionIn` and `liveBeans` follow Spring's
+  definitions under aliases now; the parse keeps a `<map>`'s entries for the properties in
+  `PROPERTIES_WITH_VALUES`; the hover lines come from `populatorsMarkdown`, added in
+  `resolutionMarkdown`, where a merge directive's target could add its own; the cache format is
+  at 12.
 
 **19.3 Review of type system changes against the base branch** (4–6 days). Needs: 6.1.
 - Why: the checks of 6.1–6.2 look at items.xml as it is. A review asks what changed, and whether
