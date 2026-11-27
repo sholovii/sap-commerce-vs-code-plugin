@@ -9,7 +9,7 @@ import { DefinitionRequest, FileChangeType, ReferencesRequest, WorkspaceSymbolRe
 import { URI } from 'vscode-uri';
 import { PROJECTS_CHANGED_NOTIFICATION, TYPES_METHOD, type TypeListEntry } from './protocol';
 import { startServer, type TestDocument, type TestServer } from './serverHarness';
-import { ProjectState } from './workspace';
+import { ProjectState, type LoadStats } from './workspace';
 
 const fixture = path.resolve(import.meta.dirname, '../../../fixtures/shop');
 
@@ -140,7 +140,33 @@ describe('files changed on disk', () => {
     expect(saves).not.toHaveBeenCalled();
     await server.stop();
     expect(saves).toHaveBeenCalledTimes(1);
-    expect(readFileSync(path.join(storage, 'spring-cache-0.json'), 'utf8')).toContain('savedBean');
+    expect(readFileSync(path.join(storage, 'spring-own-0.json'), 'utf8')).toContain('savedBean');
+    server = undefined as unknown as TestServer;
+  });
+
+  it('starts again from the caches it saved, and answers the same', async () => {
+    await server.stop();
+    const storage = path.join(root, 'storage');
+    const start = async () => {
+      const loads = vi.spyOn(steps, 'load');
+      server = await startServer({ initializationOptions: { layouts: findLayoutsInFolder(root), workspaceFolders: [root], storageDir: storage } });
+      await server.settled();
+      const stats = loads.mock.results[0]!.value as LoadStats;
+      loads.mockRestore();
+      const spring = await server.open(path.join(shopcore(), 'shopcore-spring.xml'));
+      const definition = await server.client.sendRequest(DefinitionRequest.type, { textDocument: spring.textDocument, position: spring.at('class="', 0, 8) });
+      const answers = { types: await server.client.sendRequest(TYPES_METHOD), symbols: await symbols('Product'), definition };
+      await server.stop();
+      return { stats, answers };
+    };
+    const first = await start();
+    expect(first.stats.cacheHits).toBe(0);
+    const second = await start();
+    // Every file parsed at the first start, and the jars without sources read after it.
+    expect(second.stats.cacheMisses).toBe(0);
+    expect(second.stats.cacheHits).toBeGreaterThan(first.stats.cacheMisses);
+    expect(second.answers).toEqual(first.answers);
+    expect([first.answers.symbols.length > 0, (first.answers.definition as Location[] | null)?.length]).toEqual([true, 1]);
     server = undefined as unknown as TestServer;
   });
 });

@@ -1,6 +1,6 @@
 // What the server knows about each SAP Commerce installation in the workspace,
 // kept up to date as files change.
-import { existsSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, rmSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   BeanIndex,
@@ -41,12 +41,12 @@ import {
   type SpringResources,
 } from '@vscode-hybris/core';
 import { ClassMembersIndex } from './classMembers';
-import { FileCache } from './fileCache';
+import { FileCache, parsedFileCodec, SplitCache, type Cache, type CacheCodec } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 import { ProcessIndex } from './processIndex';
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 9;
+const CACHE_FORMAT = 10;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -61,13 +61,13 @@ export interface LoadStats {
 }
 
 interface Caches {
-  items: FileCache<ItemsFile>;
-  beans: FileCache<BeansFile>;
-  spring: FileCache<SpringFile>;
+  items: Cache<ItemsFile>;
+  beans: Cache<BeansFile>;
+  spring: Cache<SpringFile>;
   /** What each Java file in a scanned package declares for component scanning. */
-  components: FileCache<JavaClassInfo | null>;
+  components: Cache<JavaClassInfo | null>;
   /** The same for the compiled classes of a jar or class folder without sources. */
-  compiled: FileCache<CompiledFacts>;
+  compiled: Cache<CompiledFacts>;
 }
 
 /** How a Java file changed: saved or changed on disk, added, removed, or edited in the editor (not saved). */
@@ -555,7 +555,7 @@ export class ProjectState {
     return spring;
   }
 
-  private parse<T>(cache: FileCache<T>, file: string, parse: (text: string) => T, empty: () => T): T {
+  private parse<T>(cache: Cache<T>, file: string, parse: (text: string) => T, empty: () => T): T {
     const open = this.openText(file);
     if (open !== undefined) return parse(open);
     try {
@@ -643,20 +643,20 @@ export class ProjectState {
 
   /** Whether a cache has changes not written to disk yet. */
   hasUnsavedCaches(): boolean {
-    return Object.values(this.caches).some((cache: FileCache<unknown>) => cache.unsaved);
+    return this.allCaches().some((cache) => cache.unsaved);
   }
 
-  /** Writes what changed in the caches to disk. */
+  /** Writes what changed in the caches to disk: only the files of the halves (SAP's, own) that changed. */
   saveCaches(): void {
-    this.caches.items.save();
-    this.caches.beans.save();
-    this.caches.spring.save();
-    this.caches.components.save();
-    this.caches.compiled.save();
+    for (const cache of this.allCaches()) cache.save();
+  }
+
+  private allCaches(): Cache<unknown>[] {
+    return [this.caches.items, this.caches.beans, this.caches.spring, this.caches.components, this.caches.compiled];
   }
 
   private cacheCounts() {
-    const all = [this.caches.items, this.caches.beans, this.caches.spring, this.caches.components, this.caches.compiled];
+    const all = this.allCaches();
     return { hits: all.reduce((n, c) => n + c.hits, 0), misses: all.reduce((n, c) => n + c.misses, 0) };
   }
 }
@@ -688,15 +688,52 @@ export class Workspace {
   readonly projects: ProjectState[];
 
   constructor(layouts: readonly HybrisLayout[], storageDir: string | undefined, version: string, openText: OpenDocumentText) {
+    if (storageDir) removeOldCaches(storageDir);
     this.projects = layouts.map((layout, i) => {
-      const cache = <T>(kind: string) =>
-        new FileCache<T>(storageDir ? path.join(storageDir, `${kind}-cache-${i}.json`) : undefined, `${version}:${CACHE_FORMAT}:${layout.hybrisDir}`);
-      return new ProjectState(layout, { items: cache('items'), beans: cache('beans'), spring: cache('spring'), components: cache('components'), compiled: cache('compiled') }, openText);
+      const sap = isSapFile(layout);
+      const format = `${version}:${CACHE_FORMAT}:${layout.hybrisDir}`;
+      // SAP's files and the project's own apart: `<kind>-sap-<i>.json` is written again only when SAP's files change.
+      const cache = <T>(kind: string, codec?: CacheCodec<T>) => {
+        const file = (owner: string) => (storageDir ? path.join(storageDir, `${kind}-${owner}-${i}.json`) : undefined);
+        return new SplitCache<T>(new FileCache(file('sap'), format, codec), new FileCache(file('own'), format, codec), sap);
+      };
+      return new ProjectState(layout, { items: cache('items', parsedFileCodec()), beans: cache('beans', parsedFileCodec()), spring: cache('spring', parsedFileCodec()), components: cache('components'), compiled: cache('compiled') }, openText);
     });
   }
 
   projectFor(file: string): ProjectState | undefined {
     return this.projects.find((p) => p.contains(file));
+  }
+}
+
+/**
+ * Whether a file is SAP's: in the platform or in bin/modules, as the area of an extension is told
+ * (`areaOf`). Everything else is the project's own, and so is a file whose owner can't be told
+ * (outside every extension): the own caches are the small ones written on every change.
+ */
+function isSapFile(layout: HybrisLayout): (file: string) => boolean {
+  const dirs = [path.join(layout.binDir, 'platform'), path.join(layout.binDir, 'modules'), ...(layout.platformDir ? [layout.platformDir] : [])];
+  return (file) => dirs.some((dir) => isInside(dir, file));
+}
+
+/** The caches' names before SAP's files and the project's own were kept apart, and their temporary files. */
+const OLD_CACHE_FILE = /^(items|beans|spring|components|compiled)-cache-\d+\.json(\.\d+\.tmp)?$/;
+
+/** Removes cache files under the old names; nothing else in the folder (the packed jars of the classpath live there too). */
+function removeOldCaches(storageDir: string): void {
+  let names: string[];
+  try {
+    names = readdirSync(storageDir);
+  } catch {
+    return;
+  }
+  for (const name of names) {
+    if (!OLD_CACHE_FILE.test(name)) continue;
+    try {
+      rmSync(path.join(storageDir, name), { force: true });
+    } catch {
+      // Left for the next start.
+    }
   }
 }
 

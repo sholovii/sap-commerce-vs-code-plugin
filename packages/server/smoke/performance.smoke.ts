@@ -15,7 +15,7 @@ import { beanSymbols, typeSymbols } from '../src/features/symbols';
 import { attributeCompletionItems, typeCompletionItems } from '../src/features/typeItems';
 import { springDiagnosticsByFile } from '../src/features/springChecks';
 import { CheckSettings } from '../src/checkSettings';
-import type { FileCache } from '../src/fileCache';
+import type { Cache } from '../src/fileCache';
 import { projectProblemsByFile } from '../src/projectProblems';
 import { Workspace } from '../src/workspace';
 
@@ -69,7 +69,7 @@ async function inBackground(run: () => Promise<unknown>): Promise<{ ms: number; 
 }
 
 /** Caches that only the smoke reaches into: forgetting an entry makes the next read parse the file again, as after a change on disk. */
-type CachesOf = { caches: Record<'items' | 'beans' | 'spring', FileCache<unknown>> };
+type CachesOf = { caches: Record<'items' | 'beans' | 'spring', Cache<unknown>> };
 
 describe(`performance on ${project}`, () => {
   it('measures', async () => {
@@ -89,8 +89,16 @@ async function measure(storage: string): Promise<void> {
   const before = heapMb();
   const [cold, coldMs] = time(() => new Workspace(findLayoutsInFolder(project), storage, 'perf', (file) => open.get(file)).projects.map((p) => (p.load(), p)));
   const afterLoad = heapMb();
-  const [, warmMs] = time(() => new Workspace(findLayoutsInFolder(project), storage, 'perf', () => undefined).projects.map((p) => p.load()));
-  lines.push(`  startup: ${coldMs} ms without cache, ${warmMs} ms with it; heap ${before} → ${afterLoad} MB`);
+  const [warm, warmMs] = time(() => new Workspace(findLayoutsInFolder(project), storage, 'perf', () => undefined).projects.map((p) => (p.load(), p)));
+  // What the projects loaded from the cache hold, besides the ones loaded without it; then let go.
+  const warmHeap = heapMb() - afterLoad;
+  warm.length = 0;
+  lines.push(`  startup: ${coldMs} ms without cache, ${warmMs} ms with it; heap ${before} → ${afterLoad} MB (${warmHeap} MB loaded from the cache)`);
+  // What a start reads: the cache files the load wrote.
+  const cacheFiles = () => readdirSync(storage).filter((name) => name.endsWith('.json')).sort().map((name) => ({ name, size: statSync(path.join(storage, name)).size, mtimeMs: statSync(path.join(storage, name)).mtimeMs }));
+  const sizes = cacheFiles();
+  const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`;
+  lines.push(`  caches on disk: ${mb(sizes.reduce((n, f) => n + f.size, 0))} (${sizes.map((f) => `${f.name} ${f.size < 1e5 ? `${Math.round(f.size / 1024)} KB` : mb(f.size)}`).join(', ')})`);
 
   for (const p of cold) {
     const types = p.types;
@@ -143,6 +151,21 @@ async function measure(storage: string): Promise<void> {
       const [, saveMs] = time(() => p.saveCaches());
       return `${ms} ms, then saving the caches ${saveMs} ms`;
     };
+    // One own Spring file changed, and the save that follows: which cache files it writes, and how long.
+    const one = ownSpring[0];
+    if (one) {
+      p.saveCaches();
+      const saves = Array.from({ length: 5 }, () => {
+        const files = cacheFiles();
+        caches.spring.forget(one.file);
+        p.takeChanges([{ file: one.file, change: 'changed' }]);
+        const [, ms] = time(() => p.saveCaches());
+        const written = cacheFiles().filter((f) => files.find((g) => g.name === f.name)?.mtimeMs !== f.mtimeMs);
+        return { ms, written };
+      });
+      const { written } = saves[0]!;
+      lines.push(`  one own Spring file changed (${path.basename(one.file)}): the save after it ${saves.map((s) => s.ms).sort((a, b) => a - b)[2]} ms, writing ${written.map((f) => `${f.name} (${mb(f.size)})`).join(', ') || 'nothing'}`);
+    }
     const springBatch = ownSpring.slice(0, 30).map((f) => f.file);
     lines.push(`  a batch of ${springBatch.length} changed Spring files on disk: ${await batch('spring', springBatch)}; same index after it: ${signature() === kept ? 'yes' : 'NO'}`);
     const itemsBatch = p.types.files.filter((f) => own.has(f.extension)).slice(0, 30).map((f) => f.file);

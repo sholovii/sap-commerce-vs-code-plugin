@@ -9,6 +9,10 @@ One minor version per phase of the plan.
   server's output.
 - After a branch switch or a pull, the language server takes in the changed files at once and
   keeps answering, instead of going quiet for seconds; typing in Spring XML is lighter.
+- The caches the extension keeps for a workspace take about a third of the space they did (36 MB
+  down to 11 MB on a standard 2211 project) and start a little faster; SAP's files are cached
+  apart from yours, so a change in your extensions rewrites only a small file. The old cache
+  files are removed.
 
 ## 0.16.1
 

@@ -165,7 +165,7 @@ docs/        spike results and decisions
 | 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | done |
 | 18.4 | One place publishes problems | 1 | 18.2 | done |
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | done |
-| 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | todo |
+| 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | done |
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | todo |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | todo |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | todo |
@@ -1742,6 +1742,62 @@ Needs: 18.4.
   out what the index doesn't need or can work out again cheaply. Old cache files are removed.
 - Done when measured: size on disk, startup with the cache, and the save after one own file
   changed, before and after.
+- Outcome: measured first, on a cache of the reference project written to a temp folder (401
+  Spring files cached, 127 items.xml, 115 beans.xml, 1,475 Java files of scanned packages, 65 jars
+  and class folders). 35.7 MB on disk: Spring 24.4 MB (read and parsed in 74 ms), items 5.6 MB
+  (20 ms), beans 5.2 MB (16 ms), components 0.5 MB, compiled 28 KB (written after the jars are
+  read). SAP's files (platform, modules) are 357 of the 401 Spring entries and 23.0 of 24.4 MB, 113
+  of 127 items.xml (5.3 MB), 96 of 115 beans.xml (4.7 MB), 1,439 of 1,475 Java files and every
+  compiled root. Where a Spring entry's bytes went: beans 12.9 MB (properties 4.4 MB of it),
+  references 6.5 MB, aliases 4.1 MB, imports and scans under 0.1 MB; across all of it the file's
+  own path, repeated in every location and declaration, was 13.2 MB (54%), and the ranges' field
+  names and numbers 5.0 MB (20%). items.xml and beans.xml the same: the path 40% and 47%, ranges
+  21% and 22%. So nothing is left out: what weighs is what repeats.
+- What: each of the five caches is two files, `<kind>-sap-<i>.json` and `<kind>-own-<i>.json`
+  (`SplitCache` over two `FileCache`s in `server/src/fileCache.ts`, behind a `Cache` interface
+  `ProjectState` takes). The line is drawn by path, as `areaOf` draws it: a file in `bin/platform`
+  (or the layout's platform folder) or `bin/modules` is SAP's, everything else own, including
+  what's in no extension (the own files are the small ones written on every change). So a path
+  never changes owner; an extension moved between areas has new paths, read once into the other
+  half, and `retainOnly` after the load drops the old ones (each half keeps only the listed files
+  that are its own, so an entry in the wrong half can't stay). `unsaved` is either half's; a save
+  writes only the halves that changed. items, beans and Spring entries are written by
+  `parsedFileCodec`: a location in the file is `[line, character, line, character]`, the file's
+  path and extension elsewhere `0`, and reading puts them back in place (equal values, same key
+  order, one copy of the path instead of one per location). Components and compiled stay plain
+  JSON (small). Old-named files (`<kind>-cache-<i>.json` and their temporary files) are removed at
+  startup, nothing else in the folder. `CACHE_FORMAT` 9 → 10.
+- Before → after (performance smoke, three runs each): on disk 35.7 → 10.7 MB (Spring 24.4 →
+  6.0 SAP + 0.4 own, items 5.6 → 2.1 + 0.1, beans 5.2 → 1.5 + 0.1, components 0.5 → 0.5 + 18
+  KB); startup with the cache 318–354 → 268–271 ms, without it 596–609 → 601–607 ms (it writes
+  the caches whole, as before); heap held by a project loaded from the cache 63 → 44 MB (loaded
+  without it, 56 MB both); the save after one own Spring file changed 46–49 ms writing 24.4 MB →
+  2.7–2.8 ms writing spring-own (0.4 MB); after the batch of 30 own Spring files 48–55 → 2.7 ms;
+  after 14 items.xml 10–12 → 1.2–1.3 ms. The smoke reports' counts are the same as before.
+- Not done: putting off reading SAP's half (a load parses every items.xml and beans.xml and every
+  Spring file of the contexts, and the scans read the Java files, so nothing at startup can go
+  without it); reading it off the main thread while discovery runs (the read is a few ms of the
+  28 ms, the rest is JSON.parse, which can't overlap); leaving out fields (what's left is names,
+  classes, references and the flags; the largest that could be worked out again, `id` as the first
+  of `names`, is 0.3 MB, not worth a change of shape); another container: at 6 MB for SAP's half,
+  written once per platform or extension version, one JSON document read with JSON.parse is still
+  the fastest thing node has without a dependency, and own halves under 0.5 MB make appending
+  pointless.
+- Tests: `fileCache.test.ts` (6): an own file's change rewrites only the own half (mtime of the
+  other unchanged) and the next start hits both; `retainOnly` drops from both halves and an entry
+  in the wrong half; a corrupt half starts empty while the other is read; nothing written without a
+  folder; the codec reads back equal values in the same order for the fixture's items.xml,
+  beans.xml and Spring files, and keeps a location in another file and another extension as they
+  are. `workspaceCaches.test.ts` (6, on a copy of the fixture): SAP's files written once and read
+  at the next start with no write, one own Spring file changed rewrites only `spring-own-0.json`;
+  shopfacades moved to `bin/modules` is read once into SAP's halves and gone from the own ones,
+  then all hits; an extension no longer loaded and a SAP file removed are dropped from both; old
+  names removed and `classpath/`, `other.json` and look-alike names kept; corrupt files start empty
+  and answer the same; the indexes from the cache answer the same as parsed afresh (every type and
+  bean declaration, every Spring file, what every name of every context resolves to).
+  `serverChanges.test.ts` (+1 over the protocol): start, stop, start again with a storage folder,
+  no misses the second time and the same types, symbols and definition. The 18.5 test that read
+  `spring-cache-0.json` reads `spring-own-0.json` now.
 
 **18.7 Requests with types; the Java classpath off the extension host** (1.5–2 days).
 Needs: 18.2.
