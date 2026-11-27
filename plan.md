@@ -1867,7 +1867,17 @@ Needs: 18.2.
   with its message, keeps the old jar and the server answers; two packs at once run one after the
   other. `javaSetup.test.ts` (5, injected steps): one class folder per turn with other work running
   between, 20 jars per turn, the same bundles as reading at once, a failed copy left out.
-  Not run: the `smoke-java` and `smoke-ant` profiles (Red Hat Java on the real project writes into it).
+- Run after the phase on the Gradle project (2211-jdk21.18), in a test VS Code with Red Hat Java
+  1.58: `smoke-java` set up in 3 s (74 source paths, 606 libraries, 203 with sources, 87 jars
+  packed, JDK 21 the default runtime, state `set-up`); on a clean import SAP's classes resolve from
+  `coreserver.jar`, `models.jar` and a packed module jar within 10 s, as do a Spring `class`, a bean
+  of a compiled class (a `@Bean` method opens its configuration class), the items.xml link in
+  the hover and the lens in the Model class, and Git's view of the index; a unit test class
+  passes on Red Hat Java's classpath (18 tests), the Java server at 1.9–3.2 GB. `smoke-ant` runs
+  the same class through ant from the test controller: 18 of 18 in 28 s.
+  Red Hat Java writes into the project only before the setup: on its first start it imports the
+  Gradle build, which rewrote 17 tracked `.project` files and added four Buildship settings
+  files. With the settings written, a clean import changed no file there.
 
 **18.8 Quick fixes from codes, not messages** (1 day). Needs: 18.2.
 - Why: `server/src/features/quickFixes.ts` recognises problems by the text of their messages
