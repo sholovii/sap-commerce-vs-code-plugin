@@ -1,7 +1,7 @@
 # Implementation plan
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Last updated 2026-11-27.
+on). Phase 19 is planned, nothing of it started. Last updated 2026-11-27.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -172,7 +172,19 @@ docs/        spike results and decisions
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
-| | **Total** | **about 162–213** | | |
+| **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
+| 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | todo |
+| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | todo |
+| 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
+| 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
+| 19.5 | Type localization files | 2–3 | 1.1 | todo |
+| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
+| 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | todo |
+| 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | todo |
+| 19.9 | Small additions | 5–6.5 | – | todo |
+| 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
+| 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
+| | **Total** | **about 197–265** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -184,6 +196,9 @@ is chunk 6.8.
 - The parsers in 4.1–4.2 and 5.1 need only the skeleton. They can be built alongside
   phases 1–3 by a second person.
 - 6.1, 6.6 and 3.3 only need the foundation and can be picked up whenever there's a gap.
+- Phase 19: the chunks don't depend on each other, with two exceptions. "Tests of what changed"
+  in 19.8 reads the base branch as 19.3 does, and 19.6 shows whatever checks exist when it's
+  built, so it gains from coming late. The pieces of 19.9 are independent of everything.
 
 ## Chunk details
 
@@ -1988,4 +2003,240 @@ Needs: 18.2.
   but opened it had no kind (no hover, navigation or fixes). The open-file test and `whileOpen`
   now take `.xml` in any case, like the closed-file test; `serverFeatures.test.ts` (+1, on a copy
   of the fixture) failed before the fix.
+
+### Phase 19: What the project's files don't answer yet
+
+From the analysis of 2026-11-27: what the extension does, set against the IntelliJ plugin's
+README and changelog (up to 2026.3.3), and how often each candidate's pattern occurs in the own
+extensions of the two reference projects. The counts are regular expressions over the files, so
+approximate; they're given as "Gradle project / ant project". Everything still works from the
+files on disk: where a chunk names a started server, it's only to confirm a rule or a result
+once, not to run the feature.
+
+Suggested order: 19.1, 19.2 and 19.3 first (two questions navigation can't answer yet, and the
+one feature made for reviews), then by what daily use asks for. The chunks above 5 days' upper
+estimate list their parts, each of which ends in a working state.
+
+Looked at and left out: JSP and tag files (about 1,560 files on the ant project with 4,500
+`<spring:theme code>` keys and 3,000 tag directory imports, 10 files on the Gradle project),
+out of scope for now; and everything that needs hAC or the Cloud Portal, as before.
+
+**19.1 Configuration properties** (3–5 days). Needs: 2.4, 6.4.
+- Why: `project.properties` and `local.properties` get links only. Where a property comes from
+  and which file wins is asked daily; 116 / 420 uses in Java and Spring XML, 219 / 940 keys
+  defined in own extensions.
+- A property index: every key with each place that defines it and its value, in the order the
+  platform reads them (the platform's `project.properties`, each loaded extension's in load
+  order, `local.properties`, then the files of `HYBRIS_OPT_CONFIG_DIR` from
+  `hybris.tests.environment`); the last one wins. Find out first what else the platform reads
+  (`advanced.properties`, tenant files). The three places that merge properties today (the
+  Spring index, the `$config-` keys of ImpEx, the debug port) read this index instead.
+- Uses: `Config.getParameter("…")` and its typed variants, `getConfiguration().getString("…")`
+  and its variants, `@Value("${…}")` in Java; `${…}` in Spring XML; `$config-…` in ImpEx (there
+  already). A key given by a constant of the same class is followed, other expressions aren't.
+- Go to Definition from a use to the definition that wins; the hover shows the value and the
+  chain of files that define the key, in order. In the properties files: the same hover on a
+  key, Find References (Java, Spring XML, ImpEx), and in `local.properties` completion of the
+  keys other files define, with their value.
+- Checks, a kind of their own (`properties`): a key defined twice in one file (the later one
+  wins); a key that is read with no default and defined nowhere, as information only, since
+  environment variables and the cloud's own configuration can't be seen from the files. Count
+  the second one on the real projects first and drop it if it's mostly noise. Off while the
+  platform isn't on disk.
+- Not in: properties from `manifest.json`, `y_` environment variables and runtime property
+  files.
+- Done when Go to Definition works from all three kinds of use on both reference projects, the
+  winning value of 20 keys picked on the ant project (which has an optional config folder) is
+  right, each checked by hand, and every reported key was looked at.
+
+**19.2 What Spring assembles: interceptors, populators, merge directives** (4–6 days). Needs: 15.1.
+- Why: the index knows every bean, but not what SAP Commerce builds out of them. "Which
+  populators run in this converter" and "what intercepts this type" need a search through every
+  extension today. 71 / 369 converter and populator beans, 23 / 58 merge directives, 11 / 105
+  interceptor mappings.
+- Part 1, interceptors (1.5–2 days): beans of `InterceptorMapping` with their `typeCode` and
+  `interceptor`. The `typeCode` value goes to the type in items.xml, completes, and is checked
+  (an unknown type). A type's hover in items.xml and its Model class list the interceptors of
+  the type and of its supertypes, by kind (prepare, validate, load, remove, init defaults, from
+  the interfaces of the interceptor's class where it can be read). Find References on a type
+  lists its mappings.
+- Part 2, converters and populators (2–3 days): a converter's hover lists its populators in the
+  order they run: its own `populators` list (through `parent` and `merge="true"`), then what
+  `modifyPopulatorList` beans of other extensions add or remove, in load order; each entry
+  links to its bean. A populator's hover names the converters it ends up in. Configurable
+  populators (`configurablePopulatorModification`) the same way, by option.
+- Part 3, merge directives (1–1.5 days): `listMergeDirective` and `mapMergeDirective` beans. The
+  target bean's hover shows what is merged into which property, and from which extension; the
+  directive's hover names its target and property.
+- Done when the populator lists of 10 converters and the interceptors of 10 types on the ant
+  project equal what a started server has (a Groovy script that prints them), order included.
+
+**19.3 Review of type system changes against the base branch** (4–6 days). Needs: 6.1.
+- Why: the checks of 6.1–6.2 look at items.xml as it is. A review asks what changed, and whether
+  `ant updatesystem` will apply it: it adds types and columns, but doesn't drop or alter them.
+  Neither the IntelliJ plugin nor the other VS Code extensions do this.
+- The base: the merge base of `HEAD` with the default branch (`origin/HEAD`, else `main`,
+  `master` or `develop`; a setting names another). The server reads it with git: the items.xml
+  files that differ, as they were at the base. Uncommitted changes count. No git, or no base:
+  the feature is off, and the server info says why.
+- The comparison is in `core`, from two sets of parsed items.xml files to a list of changes, so
+  it's tested without git. One server test runs against a temporary repository.
+- Reported on the changed line (for something removed: on its parent element), a kind of their
+  own (`typeSystemChanges`), each a setting like every check:
+  - an attribute or a type removed: the column or the table and its rows stay;
+  - an attribute's type, its `columntype` or its persistence changed, or `localized:` added or
+    removed: the existing column isn't altered;
+  - a deployment's table or typecode changed, or `extends` changed to a type with another
+    deployment: existing rows stay where they were;
+  - an attribute made mandatory with no default value (the check of 6.2 covers new attributes;
+    this one covers existing ones); a unique index added to an existing type;
+  - an enum value removed;
+  - a relation's cardinality or `ordered` changed, or an end's qualifier renamed;
+  - an attribute removed and another of the same type added in the same type: probably a
+    rename, and the data stays in the old column.
+- **SAP Commerce: Review Type System Changes**: a read-only summary of the branch per extension
+  (types, attributes, relations and enum values added, changed and removed, each a link), and
+  whether an update is enough.
+- Before coding, each rule is confirmed: from SAP's documentation, or by making the change on a
+  started server and running `ant updatesystem`. The rules and their sources go into
+  `docs/decisions`. A rule that can't be confirmed isn't built.
+- Done when each rule has a fixture case, and the reports for the last 10 merged branches that
+  touch items.xml on the two reference projects were each looked at (how many, how many real).
+
+**19.4 ImpEx: document ids, classes and bean names, script lines, columns** (4–6 days). Needs: 4.6, 15.2.
+- Why: the largest gap to the IntelliJ plugin, and the ant project has 2,056 ImpEx files.
+- Part 1, document ids (1.5–2 days): `&name` columns and their uses in reference columns. Go to
+  Definition from a use to the row that defines the id, Find References, rename (F2), the id in
+  the outline. Checks: an id no earlier row of the file defines, and one defined twice; count
+  them first on the ant project's 1,061 uses (222 files; 4 on the Gradle project), since ids can
+  come from a file imported before.
+- Part 2, classes and bean names (1–1.5 days): the classes of `translator`, `cellDecorator` and
+  `processor` go to their source (or into the jar, as a Spring `class` does) and are checked
+  against the class index of 15.2 (22 / 430 uses). `ServicelayerJob`'s `springId` values go to
+  the bean of the core context and are checked: a wrong name fails only when the job runs
+  (15 / 323 cron job, trigger and job headers). A trigger's `cronExpression` gets a hover that
+  reads it in words.
+- Part 3, script lines (0.5–1 day): Groovy and BeanShell in `#%` lines are highlighted as code
+  (VS Code's own Groovy grammar, embedded), with the markers `beforeEach:`, `afterEach:`, `if:`
+  and `endif:`. 1 / 792 lines (171 files).
+- Part 4, columns (1–1.5 days): a hover on a value names its column (the attribute and its
+  type), which a wide table hides. Commands on the block under the cursor: remove the column,
+  move it left or right, insert one; values move with their header, multi-line values stay
+  whole.
+- Done when both reference projects' ImpEx files parse as before (the smoke report), what the
+  new checks report there was each looked at, and the commands leave a formatted block
+  formatted.
+
+**19.5 Type localization files** (2–3 days). Needs: 1.1.
+- Why: `resources/localization/*-locales_*.properties` name types and attributes by key, and
+  nothing reads them: a typo leaves the type without its name, silently. 273 / 3,618 keys in
+  11 / 38 files.
+- A file kind for them. Keys `type.<Type>.name`, `type.<Type>.<attribute>.name`,
+  `type.<Enum>.<value>.name` and their `.description`: Go to Definition to items.xml, hover,
+  completion of types, attributes and enum values. Find out first how the platform matches the
+  keys' case. Find References on a type, attribute or enum value in items.xml lists its keys;
+  the type's hover shows its name in the languages found.
+- Checks, a kind of their own (`localization`): a key whose type, attribute or enum value
+  doesn't exist, and a key twice in one file. A type or attribute of your own items.xml with no
+  name in any language: information, and only if the count on the real projects shows that
+  projects do localize; else off by default.
+- Done when what both reference projects report was each looked at.
+
+**19.6 Without VS Code: the checks on a command line, the indexes as MCP tools** (5–7 days). Needs: 18.4.
+- Why: `core` has no VS Code imports and the smoke scripts already run every check on a whole
+  project, so the same answers can be had in a pipeline and by an agent. The IntelliJ plugin
+  got MCP tools in 2026, but they need the IDE running.
+- Part 1, command line (2–3 days): `hybris-check [folder]`, a second bundle beside the server's.
+  It loads the project as the server does and runs what `hybris.checks.scope: customExtensions`
+  runs, with the check settings of the project's `.vscode/settings.json`, so the editor and the
+  pipeline agree. Output as text (`file:line`, as compilers print it), JSON or SARIF; `--changed
+  <base>` keeps the problems of changed files only; the exit code says whether errors were
+  found.
+- Part 2, MCP server (3–4 days): over stdio, a third bundle, read-only tools: the loaded
+  extensions and why; a type as the extensions merge it; a DTO; the Spring bean a name means in
+  a context, with its alias chain; references of a type, attribute or bean; the problems of an
+  ImpEx text or a query; the project's problems. It sends nothing anywhere: the privacy note in
+  the README stays true. Setting it up for Claude Code goes into the user guide. Check first
+  whether VS Code's own registration of MCP servers (from 1.101, the version we need anyway)
+  can offer it without setup.
+- Done when the command line reports what the Problems view shows on both reference projects,
+  in a few seconds, and an agent answers "which bean wins for this alias in the storefront's
+  context" and checks an ImpEx snippet through the tools.
+
+**19.7 OCC field-level mappings** (2–3 days). Needs: 2.3, 15.1.
+- Why: `FieldSetLevelMapping` beans name a DTO's fields in strings, per level; a field with a
+  typo is found at the request, if at all. 52 / 550 uses.
+- Read these beans: `dtoClass` and the `levelMapping` entries (BASIC, DEFAULT, FULL), whose
+  values are field lists with nesting (`entries(product(code),quantity)`) and level names.
+- A field goes to its property in beans.xml (through `extends`; a nested field to the property
+  type's DTO, also the element type of a list), completes and has a hover. Find References on a
+  beans.xml property lists the mappings that name it. A DTO only SAP's jars have is read from
+  its class file, as the property check of 15.4 reads setters.
+- Check (in `springXml`): a field the DTO doesn't have. Confirm first, on a started server, what
+  OCC does with one; the message says that.
+- Done when both reference projects report only real ones, each looked at.
+
+**19.8 Tests: JUnit 5 and debugging through ant, tests of what changed** (2–4 days). Needs: 3.A2.
+- JUnit 5 through ant first (0.5 days): 25 test files of the Gradle project use
+  `org.junit.jupiter`, and the runs of 6.8 left them out. Run one through `ant unittests`: if
+  ant doesn't run it or the report lacks it, the Test Explorer says so instead of showing a run
+  with no result.
+- A debug profile for ant runs (1–1.5 days): today there is only a run profile, so integration
+  tests, which only ant runs, can't be debugged. Start the test JVM waiting for a debugger and
+  attach Debugger for Java when the port opens. A spike first, to find the property the
+  platform's test targets take JVM options from; dropped if the JVM can't be reached.
+- Tests of what changed (0.5–1 day): **Run Tests of Changed Classes** runs the test classes of
+  the files changed against the base (read as in 19.3; until that's there, against `HEAD`): a
+  changed test itself, and `FooTest`, `FooUnitTest` or `FooIntegrationTest` for a changed `Foo`.
+- Class and test (0.5 days): a command that goes from a class to its test and back, by the same
+  names, within the extension.
+- Done when a breakpoint in an integration test of the ant project is hit, and the changed-tests
+  run picks the right classes on a branch of each reference project.
+
+**19.9 Small additions** (5–6.5 days). Needs: –.
+Each piece stands alone; take them in any order, one commit each.
+- Type hierarchy (1 day): VS Code's Type Hierarchy view (supertypes and subtypes) for an item
+  type, from its name in items.xml, ImpEx, a query, Backoffice config or a Model class.
+- Queries in Groovy scripts (1–1.5 days): the checks, navigation and completion of 6.4–6.5 in
+  `.groovy` files, in single, double and triple-quoted strings; a `${…}` part is an unknown
+  part. 0 / 81 queries (61 files).
+- Rename of FlexibleSearch aliases (1 day): F2 on a table alias renames it throughout the
+  query, in files and in a Java string that holds the whole query.
+- A literal where a parameter belongs (0.5–1 day): a hint on a literal compared with an
+  attribute (`{code} = 'abc'`) in Java queries, and on a value joined into the query: a
+  `?parameter` keeps the query cacheable and safe. Count first; not in `.fxs` files, where
+  queries are tried out.
+- Spring references to extensions that aren't required (1.5–2 days): a `ref`, `parent`, alias
+  or `class` that only an extension the file's own doesn't require (directly or through others)
+  provides, a warning like `itemsXml.missingDependency`. Count on the 12 projects first, and
+  skip it if what it finds isn't real (as 16.3 was skipped).
+
+**19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
+- Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of
+  scope; this one is taken back in (scope.md), the type system and extension dependency diagrams
+  stay out.
+- **SAP Commerce: Show Process Flow**, also a button in the editor's title bar on a process
+  file: a view beside the editor with the nodes and their transitions. The start node is
+  marked; actions show their bean, transitions their name (`OK`, `NOK`), ends their state;
+  `onError` paths are dashed, and nodes nothing leads to are greyed, as the check of 8.1 greys
+  them. A click on a node goes to it in the XML; the view follows the file as it changes.
+- How it's drawn is decided first: Mermaid bundled into the view, or a layered layout of our
+  own into SVG. What counts: the size it adds to the package (3.4 MB today) and how the largest
+  real process reads. The view loads nothing from the network.
+- Done when the largest process of the ant project can be read and followed, and a click lands
+  on the right node.
+
+**19.11 Backoffice widgets.xml** (2–3 days). Needs: 6.6, 16.1.
+- Why: `*-backoffice-widgets.xml` has no support at all, not even its schema. The numbers are
+  small (3 / 2 files, 7 / 39 widget connections), so it stays with references and one check.
+- A file kind, with an outline of the widgets (nested as they are) and the connections, and the
+  platform's schema for Red Hat XML, as 1.3 did for the four others.
+- `sourceWidgetId` and `targetWidgetId` of a `widget-connection`, and the `widgetId` of a
+  `widget-extension`, go to the widget in any loaded Backoffice module's file, also SAP's in
+  jars (through the jar index of 16.1): Go to Definition, Find References, completion, hover.
+  `widgetDefinitionId` goes to the definition's `definition.xml` where it's on disk or in a jar.
+- Checks (in `backoffice`): a widget id no module declares, only while SAP's widgets can be
+  read; a widget id twice in one file. Socket names (`outputId`, `inputId`) only if the
+  definitions turn out easy to read; else left out.
+- Done when both reference projects' connections resolve, and what's reported was looked at.
 
