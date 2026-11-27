@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context" xmlns:p="http://www.springframework.org/schema/p"
-	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd">
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context" xmlns:p="http://www.springframework.org/schema/p" xmlns:util="http://www.springframework.org/schema/util"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd http://www.springframework.org/schema/util http://www.springframework.org/schema/util/spring-util.xsd">
 
 	<alias name="defaultWarrantyService" alias="warrantyService"/>
 	<bean id="defaultWarrantyService" class="com.example.shop.core.warranty.impl.DefaultWarrantyService"/>
@@ -74,5 +74,50 @@
 	<bean id="productDefaultsMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
 		<property name="interceptor" ref="shopProductDefaultsInterceptor"/>
 		<property name="typeCode" value="Product"/>
+	</bean>
+
+	<!-- Merge directives. A list registered under an alias, a map with a list as one value, a bean with a list property. -->
+	<alias name="defaultWarrantyChecks" alias="warrantyChecks"/>
+	<util:list id="defaultWarrantyChecks">
+		<ref bean="warrantyInterceptor"/>
+		<ref bean="productCodePrepareInterceptor"/>
+	</util:list>
+	<util:map id="warrantyChannels">
+		<entry key="EMAIL" value-ref="warrantyNotifier"/>
+		<entry key="LETTER">
+			<list>
+				<ref bean="warrantyInterceptor"/>
+			</list>
+		</entry>
+	</util:map>
+	<bean id="warrantyNotifier" class="com.example.shop.core.warranty.impl.WarrantyNotifier">
+		<property name="channels">
+			<list>
+				<value>email</value>
+			</list>
+		</property>
+	</bean>
+
+	<!-- By the list's own name: applied when the list is made, so before those that name it by its alias; moved in front of productCodePrepareInterceptor. -->
+	<bean id="shopWarrantyChecksDirective" depends-on="defaultWarrantyChecks" parent="listMergeDirective">
+		<property name="add" ref="shopProductPrepareInterceptor"/>
+		<property name="beforeBeanNames">
+			<list>
+				<value>productCodePrepareInterceptor</value>
+			</list>
+		</property>
+	</bean>
+	<!-- EMAIL gets another value; LETTER's value is a list, which gets one more. -->
+	<bean depends-on="warrantyChannels" parent="mapMergeDirective">
+		<property name="key" value="EMAIL"/>
+		<property name="value" ref="warrantyReminderSettings"/>
+	</bean>
+	<bean depends-on="warrantyChannels" parent="mapMergeDirective">
+		<property name="key" value="LETTER"/>
+		<property name="value" ref="shopProductValidator"/>
+	</bean>
+	<bean id="smsChannelDirective" depends-on="warrantyNotifier" parent="listMergeDirective">
+		<property name="listPropertyDescriptor" value="channels"/>
+		<property name="add" value="sms"/>
 	</bean>
 </beans>

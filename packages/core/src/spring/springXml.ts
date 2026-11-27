@@ -31,6 +31,12 @@ export interface SpringBean {
   resource?: string;
   /** For a `<util:list>` or `<util:set>`: its items, in order. */
   items?: SpringValue[];
+  /** For a `<util:map>`: its entries, in order. */
+  entries?: SpringEntry[];
+  /** For a `<util:map>` or `<util:list>`: its `map-class` or `list-class`. */
+  collectionClass?: string;
+  /** Its `depends-on` names, as written. */
+  dependsOn?: string[];
   /** Registered by component scanning: `element` is the stereotype, such as `@Controller`. */
   scanned?: boolean;
   /** Registered by a @Bean method (`element` is `@Bean`): `WebConfig.jmsTemplate`. */
@@ -47,8 +53,9 @@ export interface SpringProperty {
   name: string;
   location: Location;
   /**
-   * For the properties in PROPERTIES_WITH_VALUES: what it's set to, in order. One value for a
-   * `value`, `ref` or inner bean; each item for a `<list>`, `<set>` or `<array>`.
+   * For the properties in PROPERTIES_WITH_VALUES, and every property set to a `<list>`, `<set>`,
+   * `<array>` or `<map>`: what it's set to, in order. One value for a `value`, `ref` or inner
+   * bean; each item for a `<list>`, `<set>` or `<array>`.
    */
   values?: SpringValue[];
   /** The values are the items of a `<list>`, `<set>` or `<array>` (not one `value` or `ref`). */
@@ -67,13 +74,24 @@ export interface SpringEntry {
   location: Location;
 }
 
-/** A value of a property: text, a bean name, or an inner bean (its index in the file's `beans`, which survives the cache). */
-export type SpringValue = { kind: 'value'; value: string; location: Location } | { kind: 'ref'; name: string; location: Location } | { kind: 'bean'; bean: number };
+/**
+ * A value of a property: text, a bean name, an inner bean (its index in the file's `beans`, which
+ * survives the cache), a `<list>`, `<set>` or `<array>` inside a list or a map's entry, or a
+ * constant.
+ */
+export type SpringValue =
+  | { kind: 'value'; value: string; location: Location }
+  | { kind: 'ref'; name: string; location: Location }
+  | { kind: 'bean'; bean: number }
+  | { kind: 'list'; items: SpringValue[]; location: Location }
+  /** A `<util:constant static-field>`. */
+  | { kind: 'constant'; field: string; location: Location };
 
 /**
- * The properties whose values the parse keeps (it keeps only the names of the others, to stay
- * small): those of the platform's interceptor mappings, and of its converters, populator lists,
- * configurable populators and the beans that change them. Whatever reads more of what Spring
+ * The properties whose values the parse keeps however they're set (of the others it keeps only
+ * the names, unless they're set to a collection, to stay small): those of the platform's
+ * interceptor mappings, of its converters, populator lists, configurable populators and the beans
+ * that change them, and of its list and map merge directives. Whatever reads more of what Spring
  * assembles adds its properties here.
  */
 export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set([
@@ -88,7 +106,21 @@ export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set([
   'target',
   'key',
   'keyType',
+  'value',
+  'listPropertyDescriptor',
+  'mapPropertyDescriptor',
+  'fieldName',
+  'sourceMap',
+  'afterBeanNames',
+  'beforeBeanNames',
+  'afterValues',
+  'beforeValues',
+  'afterClasses',
+  'beforeClasses',
+  'targetMapClass',
 ]);
+
+const COLLECTIONS = new Set(['list', 'set', 'array', 'map']);
 
 export interface SpringAlias {
   /** The bean name the alias points to. */
@@ -264,6 +296,8 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     }
     const parent = attribute(element, 'parent');
     if (parent) bean.parent = parent;
+    const dependsOn = attribute(element, 'depends-on');
+    if (dependsOn && !dependsOn.includes('${')) bean.dependsOn = dependsOn.split(/[\s,;]+/).filter(Boolean);
     if (bean.className?.endsWith('.ProcessDefinitionResource')) {
       const property = element.children.find((c) => localName(c) === 'property' && attribute(c, 'name') === 'resource');
       const resource = property && (attribute(property, 'value') ?? property.children.find((c) => localName(c) === 'value')?.text);
@@ -277,7 +311,7 @@ export function parseSpringXml(text: string, file: string, extension: string): S
         const name = findAttribute(child, 'name');
         if (!name?.value) continue;
         const property: SpringProperty = { name: name.value, location: locate(name.valueRange.start, name.valueRange.end) };
-        if (PROPERTIES_WITH_VALUES.has(name.value)) readValues(child, property);
+        if (PROPERTIES_WITH_VALUES.has(name.value) || child.children.some((c) => COLLECTIONS.has(localName(c)))) readValues(child, property);
         properties.push(property);
       }
       for (const a of element.attributes) {
@@ -299,7 +333,12 @@ export function parseSpringXml(text: string, file: string, extension: string): S
       const items: SpringValue[] = [];
       for (const child of element.children) readItem(child, items);
       if (items.length) bean.items = items;
+    } else if (localName(element) === 'map' && element.name.includes(':')) {
+      const entries = readEntries(element);
+      if (entries.length) bean.entries = entries;
     }
+    const collectionClass = attribute(element, 'map-class') ?? attribute(element, 'list-class');
+    if (collectionClass && element.name.includes(':')) bean.collectionClass = collectionClass.trim();
     beanIndex.set(element, result.beans.length);
     result.beans.push(bean);
   };
@@ -315,6 +354,13 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     } else if (local === 'ref' || local === 'idref') {
       const bean = findAttribute(element, 'bean') ?? findAttribute(element, 'local');
       if (bean) values.push({ kind: 'ref', name: bean.value.trim(), location: locate(bean.valueRange.start, bean.valueRange.end) });
+    } else if (local === 'constant' && element.name.includes(':')) {
+      const field = findAttribute(element, 'static-field');
+      if (field?.value.trim()) values.push({ kind: 'constant', field: field.value.trim(), location: locate(field.valueRange.start, field.valueRange.end) });
+    } else if (local === 'list' || local === 'set' || local === 'array') {
+      const items: SpringValue[] = [];
+      for (const child of element.children) readItem(child, items);
+      values.push({ kind: 'list', items, location: locate(element.startTagRange.start, element.startTagRange.end) });
     } else if (local === 'bean') {
       // Read after the property's bean: its inner beans come later in `beans`.
       const placeholder: SpringValue = { kind: 'bean', bean: -1 };

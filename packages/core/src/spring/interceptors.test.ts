@@ -33,7 +33,7 @@ describe('the values of the properties an interceptor mapping sets', () => {
     expect(values(0, 'order')?.values?.[0]).toMatchObject({ kind: 'value', value: '5' });
     const replaced = values(0, 'replacedInterceptors')!;
     expect(replaced.merge).toBe(true);
-    expect(replaced.values?.map((v) => (v.kind === 'ref' ? v.name : v.kind === 'bean' ? parsed.beans[v.bean]!.className : v.value))).toEqual(['two', 'a.Inner', 'three']);
+    expect(replaced.values?.map((v) => (v.kind === 'ref' ? v.name : v.kind === 'bean' ? parsed.beans[v.bean]!.className : v.kind === 'value' ? v.value : v.kind))).toEqual(['two', 'a.Inner', 'three']);
     expect(values(0, 'other')?.values).toBeUndefined();
     // An inner bean in the property itself; a <value> element.
     const inner = values(2, 'interceptor')?.values?.[0];

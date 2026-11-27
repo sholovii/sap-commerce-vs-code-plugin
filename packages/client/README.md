@@ -16,8 +16,9 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 - **ImpEx and FlexibleSearch that know your type system:** completion, checks as you type with
   quick fixes, formatting, navigation.
 - **Spring as SAP Commerce assembles it:** the right context for every name, the interceptors
-  that run for a type, the populators a converter runs, in order, and checks of your own Spring
-  files (unknown beans, classes, properties, types, names defined twice).
+  that run for a type, the populators a converter runs, in order, what merge directives add to a
+  list or map, and checks of your own Spring files (unknown beans, classes, properties, types,
+  names defined twice).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
@@ -134,7 +135,8 @@ are. After an update, a note names what's new, with the changelog a click away.
   Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
 - Interceptors: the hover of a type in `items.xml` and of its Model class lists the interceptors
   that run for it, by kind (init defaults, load, prepare, validate, remove), in the order they
-  run; see Spring, Interceptors. **Find References** on a type lists its interceptor mappings.
+  run; see Spring, What the platform makes out of beans. **Find References** on a type lists
+  its interceptor mappings.
 - `beans.xml`: definition, references, hover and outline; links to the generated DTO; checks
   for duplicates, Java keywords, unescaped `<` and `>`, the `java.lang.` prefix and classes
   that exist nowhere.
@@ -183,37 +185,59 @@ are. After an update, a note names what's new, with the changelog a click away.
   controller that only a web context scans or declares (an OCC extension's controllers). An
   abstract base class that's no bean resolves where the scanned classes extending it do.
 
-- Interceptors: the beans of `InterceptorMapping` the core context has (the platform's
-  interceptor registry gets those of the core and global contexts, not of the web contexts).
-  The `typeCode` of a mapping (`<property name="typeCode" value="…">` or `p:typeCode`) goes to
-  the type in `items.xml`, completes type codes, and its hover shows the type with its
-  interceptors; **Find References** there lists the type's other mappings. A type's interceptors
-  are worked out as the registry does it: the mappings of the type and of each supertype, `Item`
-  first, those whose interceptor's class implements the kind's interface (one class can be
-  several kinds), sorted by `order` (equal ones keep that order; without an `order` a mapping
-  comes last), less every interceptor a mapping lists in `replacedInterceptors`, which the hover
-  names as not run. A mapping bean that a later file replaces by name isn't a mapping any more;
-  `T(….ProductModel)._TYPECODE` counts as `Product`, and `Ordered.HIGHEST_PRECEDENCE` or
-  `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
-  interceptor classes' sources and, once the project's jars are read in the background, their
-  class files.
-
-- Converters and populators: the hover of a converter or a populator list (on its `id`, a `ref`
-  to it, or a `@Resource` name in Java) lists its populators in the order they run, each linked to
-  its bean: its own `populators` list, with the parent's in front where the list has
-  `merge="true"` (one the list names twice runs once), then what the `modifyPopulatorList`
-  beans add and take out, in the order the context makes them: the extensions in load order. A
-  change made to a converter reaches the converters whose `parent` it is too, as the platform's
-  post processor does it, and `add` doesn't check whether the populator is there already: the
-  hover says when one runs twice. A configurable populator (`productConfiguredPopulator`)
-  lists its populator per option, with what the `configurablePopulatorModification` beans set
-  or take out; which options run, and in what order, the code that calls it decides. A
-  populator's hover names the converters, populator lists and configurable populators it's in,
-  and where. When two extensions that don't require each other both change a converter, the
-  hover says that their order isn't certain. It's the context of the file you're in: the post
-  processors are beans of the core context only, so a `modifyPopulatorList` bean in a web
-  context's file changes nothing (the hover says so), and a web context's own converter of a
-  name gets none of the core context's changes.
+- What the platform makes out of beans: the interceptors that run for a type, the populators a
+  converter runs, and what merge directives add to a list or a map. Each is worked out as the
+  platform's own code does it (its post processors and registries, read in its class files), in
+  the context of the file you're in. Their post processors are beans of the core context: a bean
+  in a web context's file that changes a converter or a list does nothing there unless that
+  context declares the post processor too, and the hover says so. Beans of different extensions
+  are applied in load order; where two extensions that don't require each other both change the
+  same thing and their order matters, the hover says the order isn't certain.
+  - Interceptors: the beans of `InterceptorMapping` the core context has (the platform's
+    interceptor registry gets those of the core and global contexts, not of the web contexts).
+    The `typeCode` of a mapping (`<property name="typeCode" value="…">` or `p:typeCode`) goes to
+    the type in `items.xml`, completes type codes, and its hover shows the type with its
+    interceptors; **Find References** there lists the type's other mappings. A type's
+    interceptors are the mappings of the type and of each supertype, `Item` first, those whose
+    interceptor's class implements the kind's interface (one class can be several kinds),
+    sorted by `order` (equal ones keep that order; without an `order` a mapping comes last), less
+    every interceptor a mapping lists in `replacedInterceptors`, which the hover names as not
+    run. A mapping bean that a later file replaces by name isn't a mapping any more;
+    `T(….ProductModel)._TYPECODE` counts as `Product`, and `Ordered.HIGHEST_PRECEDENCE` or
+    `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
+    interceptor classes' sources and, once the project's jars are read in the background, their
+    class files.
+  - Converters and populators: the hover of a converter or a populator list (on its `id`, a
+    `ref` to it, or a `@Resource` name in Java) lists its populators in the order they run, each
+    linked to its bean: its own `populators` list, with the parent's in front where the list has
+    `merge="true"` (one the list names twice runs once), then what list merge directives add to
+    its `populators` (when the converter is made, so first), then what the `modifyPopulatorList`
+    beans add and take out, in the order the context makes them. A change made to a converter
+    reaches the converters whose `parent` it is too, as the platform's post processor does it,
+    and `add` doesn't check whether the populator is there already: the hover says when one runs
+    twice. A configurable populator (`productConfiguredPopulator`) lists its populator per option,
+    with what the `configurablePopulatorModification` beans set or take out; which options run,
+    and in what order, the code that calls it decides. A populator's hover names the converters,
+    populator lists and configurable populators it's in, and where. A web context's own
+    converter of a name gets none of the core context's changes.
+  - Merge directives (beans whose parent is `listMergeDirective` or `mapMergeDirective`): the
+    hover of a list or map they change (on its `id`, a `ref` to it, or a name in Java) shows what
+    it holds, in order, each item or entry with the extension it comes from or the directive that
+    added it (and what a directive put in place of what). A directive's hover, on its `id` or, for
+    one without, on the name in its `depends-on`, says what it adds to which bean and where that
+    ends up. The bean is the one `depends-on` names; the list or map is that bean (a
+    `<util:list>` or `<util:map>`), or its property in `listPropertyDescriptor` or
+    `mapPropertyDescriptor`, or its field in `fieldName`. A list directive appends `add`, then
+    moves it behind the last of its `afterBeanNames` (or `afterValues`, `afterClasses`) and in
+    front of the first of its `beforeBeanNames`; when none of the before ones is in the list,
+    the platform puts it first. A map directive puts `key` and `value`, or adds `value` to the
+    key's value when that is a list, or else puts its `sourceMap`. Directives that name the bean
+    by its own name are applied when the bean is made; those that name it by an alias come
+    after them, when the directive bean itself is made. OCC and storefront web contexts often
+    declare the post processors: a directive there that names a core bean changes that bean
+    when the web application starts, which the core bean's hover shows apart. Where what a list
+    held before isn't in the XML (a property the class fills itself), the hover lists only what
+    the directives add; for a `HashMap` it says the order shown isn't the map's.
 
 - Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
   whole, again as they change, once the project's jars are read in the background (about a

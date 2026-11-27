@@ -30,4 +30,10 @@
 	<bean id="abstractPopulatorList" class="de.hybris.platform.converters.impl.DefaultPopulatorList" abstract="true"/>
 	<bean id="abstractConfigurablePopulator" class="de.hybris.platform.converters.impl.DefaultModifableConfigurablePopulator" abstract="true"/>
 	<bean id="configurablePopulatorModification" class="de.hybris.platform.converters.config.ConfigurablePopulatorModification" abstract="true"/>
+
+	<!-- Merge directives: the platform's two post processors that apply them, and the abstract beans directives name as parent. -->
+	<bean id="listMergeBeanPostProcessor" class="de.hybris.platform.spring.config.ListMergeDirectiveBeanPostProcessor"/>
+	<bean id="listMergeDirective" class="de.hybris.platform.spring.config.ListMergeDirective" abstract="true"/>
+	<bean id="mapMergeBeanPostProcessor" class="de.hybris.platform.spring.config.MapMergeDirectiveBeanPostProcessor"/>
+	<bean id="mapMergeDirective" class="de.hybris.platform.spring.config.MapMergeDirective" abstract="true"/>
 </beans>

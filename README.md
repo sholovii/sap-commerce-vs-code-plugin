@@ -44,7 +44,9 @@ modules), following aliases, imports (also from jars), component scans, Java con
 SAP's compiled classes. The hover of a type and of its Model class lists the interceptors that run
 for it, by kind and in the order they run, its supertypes' too. The hover of a converter lists
 its populators in the order they run, with what other extensions' `modifyPopulatorList` beans
-add and take out; a populator's names the converters it's in. Your own Spring files are
+and merge directives add and take out; a populator's names the converters it's in. The hover of
+a list or map that list and map merge directives change shows what it holds, in order, and which
+extension added what. Your own Spring files are
 checked: beans that don't exist, classes that aren't there, properties without a setter, names
 defined twice, interceptors mapped to a type no extension declares. The quick fixes offer the
 closest names.

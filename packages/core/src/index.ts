@@ -48,4 +48,5 @@ export * from './java/jarContents';
 export * from './spring/springChecks';
 export * from './spring/interceptors';
 export * from './spring/populators';
+export * from './spring/mergeDirectives';
 export * from './checks';

@@ -30,6 +30,14 @@ One minor version per phase of the plan.
   and when a change in a web context's file does nothing there. A configurable populator's hover
   lists its populator per option, with what `configurablePopulatorModification` beans change. A
   populator's hover names the converters it's in.
+- Merge directives: the hover of a list or map that `listMergeDirective` and
+  `mapMergeDirective` beans change shows what it holds, in order, with the extension each item
+  comes from or the directive that added it, `afterBeanNames` and `beforeBeanNames` applied as
+  the platform applies them; a directive's hover (on its `id`, or on the name in its
+  `depends-on`) says what it adds to which bean and where that ends up. Directives of a web
+  context that declares the post processors change a core bean when the web application starts;
+  the hover shows that apart, and says when a directive changes nothing. What a directive adds
+  to a converter's `populators` is in the converter's populators too.
 
 ## 0.17.0
 

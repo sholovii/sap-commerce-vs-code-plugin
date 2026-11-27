@@ -230,7 +230,7 @@ describe('requests by kind of file', () => {
     ]);
     expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
     const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
-    expect(await symbols(spring)).toHaveLength(19);
+    expect(await symbols(spring)).toHaveLength(27);
     await spring.close();
     expect(await symbols(await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`))).toBeNull();
     // Decided from the text alone: a Spring file outside every installation has an outline too.

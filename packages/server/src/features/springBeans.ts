@@ -4,6 +4,7 @@ import path from 'node:path';
 import { parseJavaOutline, readText, type JavaFiles, type Location as CoreLocation, type PopulatorIndex, type Registration, type SpringIndex } from '@vscode-hybris/core';
 import type { Location } from 'vscode-languageserver';
 import { fileLink, toLocation, toUri } from '../lsp';
+import { mergeDirectivesMarkdown } from './mergeDirectives';
 import { populatorsMarkdown } from './populators';
 import type { SpringTarget } from './springXml';
 
@@ -15,7 +16,8 @@ export function springReferences(spring: SpringIndex, target: SpringTarget, incl
 
 /**
  * Hover text explaining which bean a name resolves to; shared with Java @Resource names. With
- * `populators`, a converter's populators too, and the converters a populator is in.
+ * `populators`, a converter's populators too, the converters a populator is in, and what list
+ * and map merge directives add to the bean (or, on a directive, what it adds where).
  */
 export function resolutionMarkdown(spring: SpringIndex, contextId: string, name: string, populators?: PopulatorIndex): string {
   const contextLabel = spring.context(contextId)?.label ?? contextId;
@@ -41,6 +43,8 @@ export function resolutionMarkdown(spring: SpringIndex, contextId: string, name:
   }
   const assembled = populators ? populatorsMarkdown(populators, contextId, name) : [];
   if (assembled.length) lines.push('', ...assembled);
+  const merged = populators?.merges && bean ? mergeDirectivesMarkdown(populators.merges, contextId, bean, populators.forName(contextId, name)?.kind === 'list') : [];
+  if (merged.length) lines.push('', ...merged);
   lines.push('', `_${contextLabel}_`);
   return lines.join('\n');
 }

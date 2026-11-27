@@ -102,6 +102,14 @@ describe('outlines', () => {
       '(InterceptorMapping) (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
       'shopProductDefaultsInterceptor (com.example.shop.core.interceptors.ShopProductDefaultsInterceptor)',
       'productDefaultsMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      'warrantyChecks (→ defaultWarrantyChecks)',
+      'defaultWarrantyChecks (util:list)',
+      'warrantyChannels (util:map)',
+      'warrantyNotifier (com.example.shop.core.warranty.impl.WarrantyNotifier)',
+      'shopWarrantyChecksDirective (parent listMergeDirective)',
+      '(mapMergeDirective) (parent mapMergeDirective)',
+      '(mapMergeDirective) (parent mapMergeDirective)',
+      'smsChannelDirective (parent listMergeDirective)',
     ]);
   });
 

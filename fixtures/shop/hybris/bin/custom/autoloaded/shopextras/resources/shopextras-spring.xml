@@ -10,4 +10,9 @@
 		<property name="list" ref="productSearchConverter"/>
 		<property name="add" ref="extrasWarrantyPopulator"/>
 	</bean>
+
+	<!-- Neither shopextras nor shopfacades requires the other: which of their directives comes first isn't certain. -->
+	<bean id="extrasWarrantyChecksDirective" depends-on="warrantyChecks" parent="listMergeDirective">
+		<property name="add" ref="extrasWarrantyPopulator"/>
+	</bean>
 </beans>

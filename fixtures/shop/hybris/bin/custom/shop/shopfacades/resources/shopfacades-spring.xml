@@ -55,4 +55,18 @@
 		<property name="key" value="WARRANTY"/>
 		<property name="add" ref="shopWarrantyPopulator"/>
 	</bean>
+
+	<!-- Merge directives. By an alias: applied when this bean is made. -->
+	<bean id="facadesWarrantyChecksDirective" depends-on="warrantyChecks" parent="listMergeDirective">
+		<property name="add" ref="shopWarrantyPopulator"/>
+	</bean>
+	<!-- Into a converter's populators, by its own name: when the converter is made, so before the modifyPopulatorList above. -->
+	<bean depends-on="defaultProductConverter" parent="listMergeDirective">
+		<property name="listPropertyDescriptor" value="populators"/>
+		<property name="add" ref="productStockPopulator"/>
+	</bean>
+	<!-- Without depends-on: nothing applies it. -->
+	<bean id="unusedDirective" parent="listMergeDirective">
+		<property name="add" ref="shopPricePopulator"/>
+	</bean>
 </beans>

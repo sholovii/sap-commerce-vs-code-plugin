@@ -71,6 +71,17 @@ Cases it covers:
   converter; it doesn't require `shopfacades`, so the order of the two isn't certain. shopocc's
   web context has its own `productSearchConverter`, and a `modifyPopulatorList` that changes
   nothing there (no post processor in the web context).
+- **Merge directives.** `core-spring.xml` has the platform's list and map merge post processors
+  and the abstract `listMergeDirective` and `mapMergeDirective`, with stubs of their classes in
+  `bin/platform/ext/core/src/de/hybris/platform/spring/config`. `shopcore` has a `<util:list>`
+  under an alias (`warrantyChecks`), a `<util:map>` with a list as one value, and
+  `WarrantyNotifier` with a list property; its directives add by the list's own name with
+  `beforeBeanNames`, replace one map value, add to the list value, and add to the property. The
+  directives of `shopfacades` and `shopextras` name the list by its alias (applied after the one
+  by name; the two don't require each other, so their order isn't certain); `shopfacades` adds to
+  `defaultProductConverter`'s `populators` (before its `modifyPopulatorList`) and has one without
+  `depends-on`. shopocc's web context declares only the list post processor: its list directive
+  changes the core context's list, its map directive changes nothing.
 - **Spring XML checks.** The Spring files have no problems; the tests rely on that, and make
   their problems in the editor without saving. The classes the Spring files name exist: stubs
   of `WarrantyMapper` and `WarrantyCodeValidator` in `shopocc/web/src` (shopextras' web file is

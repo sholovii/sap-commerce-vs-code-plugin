@@ -69,7 +69,7 @@ describe('populators', () => {
     ]);
     // shopWarrantyPopulator: in two converters, a populator list (which is in the configurable populator) and the configurable populator, in the context's order.
     expect(section(await hover(document, 'id="shopWarrantyPopulator"', 0, 5), '**Runs in**')).toEqual([
-      '- `defaultProductConverter` (1 of 1)',
+      '- `defaultProductConverter` (2 of 2)',
       '- `defaultProductBasicPopulatorList` (2 of 2); that is in `defaultProductConfiguredPopulator` (option `BASIC`)',
       '- `defaultProductConfiguredPopulator` (option `WARRANTY`)',
       '- `shopProductSearchConverter` (2 of 5)',

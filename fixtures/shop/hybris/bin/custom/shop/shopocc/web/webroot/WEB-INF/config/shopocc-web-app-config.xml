@@ -19,6 +19,16 @@
 	<alias name="shopoccProductSearchConverter" alias="productSearchConverter"/>
 	<bean id="shopoccProductSearchConverter" parent="defaultProductSearchConverter"/>
 
+	<!-- The web context has the list merge post processor, not the map one. Its directive changes the core context's list when the web application starts. -->
+	<bean id="listMergeBeanPostProcessor" class="de.hybris.platform.spring.config.ListMergeDirectiveBeanPostProcessor"/>
+	<bean id="occWarrantyChecksDirective" depends-on="warrantyChecks" parent="listMergeDirective">
+		<property name="add" ref="warrantyController"/>
+	</bean>
+	<bean id="occWarrantyChannelsDirective" depends-on="warrantyChannels" parent="mapMergeDirective">
+		<property name="key" value="OCC"/>
+		<property name="value" ref="warrantyController"/>
+	</bean>
+
 	<!-- The web context has no ModifyPopulatorListBeanPostProcessor: this changes nothing. -->
 	<bean parent="modifyPopulatorList">
 		<property name="list" ref="productSearchConverter"/>

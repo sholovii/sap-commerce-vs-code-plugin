@@ -24,8 +24,20 @@ const by = (m: PopulatorModification) => fileLink(m.bean.extension, m.bean.locat
 
 /** What a modification does, in a few words. */
 function change(m: PopulatorModification): string {
+  if (m.kind === 'merge') return `list merge directive: add ${m.add ? populatorName(m.add) : 'nothing'}`;
   const parts = [m.key !== undefined ? `option \`${m.key}\`` : undefined, m.add ? `add ${populatorName(m.add)}` : undefined, m.remove ? `remove ${populatorName(m.remove)}` : undefined];
   return parts.filter(Boolean).join(', ');
+}
+
+/** Where a list merge directive put its populator, when it moved it. */
+function placed(m: PopulatorModification): string {
+  const a = m.merge;
+  if (!a) return '';
+  if (a.fails) return `; **the platform fails here**: ${a.fails}`;
+  if (a.placementUnknown) return `; where it ends up isn't certain: ${a.placementUnknown}`;
+  if (a.moved === 'first') return ', moved to the front';
+  const names = (a.moved === 'after' ? a.directive.after : a.directive.before)?.beanNames ?? [];
+  return a.moved ? `, moved ${a.moved === 'after' ? 'behind' : 'in front of'} ${names.map((n) => `\`${n}\``).join(', ') || 'what it names'}` : '';
 }
 
 /** Where a declared populator comes from: the bean's extension, and the parent whose list has it. */
@@ -44,7 +56,8 @@ function assembledLines(spring: SpringIndex, assembled: AssembledPopulators, not
     lines.push(`**Populators**, in the order they run (${where}):`, '');
     if (assembled.populators.length === 0) lines.push('_None._');
     assembled.populators.slice(0, SHOWN).forEach((e, i) => {
-      const source = e.addedBy ? `added by ${by(e.addedBy)}${e.again ? '; it was in the list already, so it runs twice' : ''}` : declared(e.populator, e.declaredIn, assembled.bean);
+      const merge = e.addedBy?.kind === 'merge' ? `, a list merge directive${placed(e.addedBy)}` : '';
+      const source = e.addedBy ? `added by ${by(e.addedBy)}${merge}${e.again ? '; it was in the list already, so it runs twice' : ''}` : declared(e.populator, e.declaredIn, assembled.bean);
       lines.push(`${i + 1}. ${populatorName(e.populator)} (${source})`);
     });
     if (assembled.populators.length > SHOWN) lines.push(`- and ${assembled.populators.length - SHOWN} more`);

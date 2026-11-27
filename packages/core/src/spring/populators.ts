@@ -20,7 +20,12 @@
 //   Which options run, and in what order, is up to the caller.
 // A bean post processor works in its own context only: a web context's ModifyPopulatorList beans
 // change nothing unless that context has the post processor too.
+// A ListMergeDirective into a converter's `populators` (a property or a field) adds to it too: when
+// the converter is made, so before every ModifyPopulatorList (each one's `list` makes it first),
+// unless its depends-on is an alias, when it's applied as the directive bean is made.
 import type { Location } from '../text';
+import { mergeIntoList } from './listMerge';
+import type { MergeApplication, MergeDirectiveIndex } from './mergeDirectives';
 import type { SpringIndex } from './springIndex';
 import type { SpringBean, SpringProperty, SpringValue } from './springXml';
 
@@ -74,10 +79,12 @@ export interface PopulatorRef {
   location: Location;
 }
 
-/** A ModifyPopulatorList or ConfigurablePopulatorModification bean. */
+/** A ModifyPopulatorList or ConfigurablePopulatorModification bean, or a ListMergeDirective into `populators`. */
 export interface PopulatorModification {
   bean: SpringBean;
-  kind: 'list' | 'configurable';
+  kind: 'list' | 'configurable' | 'merge';
+  /** For a merge directive: how it's applied. */
+  merge?: MergeApplication;
   context: string;
   /** Its place among the context's beans: they're applied in this order. */
   position: number;
@@ -179,6 +186,8 @@ export class PopulatorIndex {
   constructor(
     readonly spring: SpringIndex,
     private readonly supertypes: Supertypes,
+    /** The merge directives, which can add to a converter's `populators` too. */
+    readonly merges?: MergeDirectiveIndex,
   ) {}
 
   /** What a context assembles. */
@@ -289,40 +298,79 @@ export class PopulatorIndex {
       names.set(bean, chain.names);
       if (chain.broken) result.brokenChains.push({ bean, name: chain.broken });
     }
-    for (const modification of result.modifications) {
-      const target = modification.target?.bean;
-      const noEffect = (why: string) => {
-        modification.noEffect = why;
-        if (target) result.notApplied.set(target, [...(result.notApplied.get(target) ?? []), modification]);
-      };
-      const processor = modification.kind === 'list' ? 'ModifyPopulatorListBeanPostProcessor' : 'ModifableConfigurablePopulatorPostProcessor';
-      if (!(modification.kind === 'list' ? result.appliesLists : result.appliesConfigurable)) {
-        noEffect(`the ${spring.context(contextId)?.label ?? contextId} has no ${processor}`);
-        continue;
-      }
-      if (!target) {
-        noEffect(modification.target ? `no bean \`${modification.target.name}\`` : `it names no ${modification.kind === 'list' ? 'list' : 'target'}`);
-        continue;
-      }
-      const name = target.names[0];
-      if (!name || spring.definitionIn(contextId, name) !== target) {
-        const where = spring.contextsOf(target.file).map((c) => spring.context(c)?.label ?? c)[0];
-        noEffect(`its ${modification.kind === 'list' ? 'list' : 'target'} is a bean of the ${where ?? 'another context'}, which the ${processor} of this context doesn't change`);
-        continue;
-      }
-      const wanted = modification.kind === 'list' ? 'list' : 'configurable';
-      if (result.assembled.get(target)?.kind !== wanted) {
-        noEffect(`\`${name}\` isn't a ${modification.kind === 'list' ? 'converter or populator list' : 'configurable populator'}`);
-        continue;
-      }
-      for (const [bean, assembled] of result.assembled) {
-        if (assembled.kind !== wanted || !names.get(bean)?.has(name)) continue;
-        if (assembled.kind === 'list') applyToList(assembled, modification);
-        else applyToOptions(assembled, modification);
+    // Merge directives into `populators`: those applied when the converter is made come first; the others where the directive bean is.
+    const steps: { position: number; run: () => void }[] = [];
+    for (const [bean, assembled] of result.assembled) {
+      if (assembled.kind !== 'list' || !this.merges) continue;
+      for (const application of this.merges.applicationsTo(contextId, bean, 'populators')) {
+        const merge = this.mergeModification(application, contextId);
+        if (application.when === 'target') applyMerge(assembled, merge, this.mergeProbes(contextId));
+        else steps.push({ position: live.indexOf(application.directive.bean), run: () => applyMerge(assembled, merge, this.mergeProbes(contextId)) });
       }
     }
+    for (const modification of result.modifications) steps.push({ position: modification.position, run: () => this.apply(result, modification, contextId, names) });
+    for (const step of steps.sort((a, b) => a.position - b.position)) step.run();
     for (const assembled of result.assembled.values()) assembled.uncertain = this.uncertainOrders(assembled);
     return result;
+  }
+
+  /** A merge directive into `populators`, as a change of the list. */
+  private mergeModification(application: MergeApplication, contextId: string): PopulatorModification {
+    const { directive } = application;
+    const modification: PopulatorModification = { bean: directive.bean, kind: 'merge', merge: application, context: contextId, position: directive.position };
+    const add = directive.add;
+    if (add && !add.items && add.text === undefined) {
+      modification.add = { ...(add.name ? { name: add.name } : {}), ...(add.bean ? { bean: add.bean } : {}), ...(add.className ? { className: add.className } : {}), location: add.location ?? directive.bean.location };
+    }
+    return modification;
+  }
+
+  /** What SortListProcessor compares, for a converter's populators. */
+  private mergeProbes(contextId: string) {
+    return {
+      key: (e: PopulatorEntry) => identity(e.populator),
+      bean: (name: string) => this.spring.resolve(contextId, name)?.bean,
+      value: (text: string) => `value:${text}`,
+      isA: (e: PopulatorEntry, className: string) => {
+        const own = e.populator.className;
+        return own ? isClassOf(own, className, this.supertypes) : undefined;
+      },
+    };
+  }
+
+  /** A ModifyPopulatorList or ConfigurablePopulatorModification applied to its target and the beans whose parent chain names it. */
+  private apply(result: ContextPopulators, modification: PopulatorModification, contextId: string, names: Map<SpringBean, Set<string>>): void {
+    const spring = this.spring;
+    const target = modification.target?.bean;
+    const noEffect = (why: string) => {
+      modification.noEffect = why;
+      if (target) result.notApplied.set(target, [...(result.notApplied.get(target) ?? []), modification]);
+    };
+    const processor = modification.kind === 'list' ? 'ModifyPopulatorListBeanPostProcessor' : 'ModifableConfigurablePopulatorPostProcessor';
+    if (!(modification.kind === 'list' ? result.appliesLists : result.appliesConfigurable)) {
+      noEffect(`the ${spring.context(contextId)?.label ?? contextId} has no ${processor}`);
+      return;
+    }
+    if (!target) {
+      noEffect(modification.target ? `no bean \`${modification.target.name}\`` : `it names no ${modification.kind === 'list' ? 'list' : 'target'}`);
+      return;
+    }
+    const name = target.names[0];
+    if (!name || spring.definitionIn(contextId, name) !== target) {
+      const where = spring.contextsOf(target.file).map((c) => spring.context(c)?.label ?? c)[0];
+      noEffect(`its ${modification.kind === 'list' ? 'list' : 'target'} is a bean of the ${where ?? 'another context'}, which the ${processor} of this context doesn't change`);
+      return;
+    }
+    const wanted = modification.kind === 'list' ? 'list' : 'configurable';
+    if (result.assembled.get(target)?.kind !== wanted) {
+      noEffect(`\`${name}\` isn't a ${modification.kind === 'list' ? 'converter or populator list' : 'configurable populator'}`);
+      return;
+    }
+    for (const [bean, assembled] of result.assembled) {
+      if (assembled.kind !== wanted || !names.get(bean)?.has(name)) continue;
+      if (assembled.kind === 'list') applyToList(assembled, modification);
+      else applyToOptions(assembled, modification);
+    }
   }
 
   /** A list or a configurable populator: by the class, else by the shape of `populators` (a list or a map). */
@@ -484,6 +532,9 @@ export class PopulatorIndex {
         const first = applied[i]!;
         const second = applied[j]!;
         if (!independent(first.bean.extension, second.bean.extension)) continue;
+        // A merge directive applied when the converter is made comes before every other change, whatever the load order.
+        const early = (m: PopulatorModification) => m.kind === 'merge' && m.merge?.when === 'target';
+        if (early(first) !== early(second)) continue;
         const matters =
           assembled.kind === 'list'
             ? (first.add && second.add) || same(first.add, second.remove) || same(first.remove, second.add)
@@ -493,6 +544,17 @@ export class PopulatorIndex {
     }
     return found;
   }
+}
+
+/** A ListMergeDirective into `populators`: append `add` and place it as the directive says. */
+function applyMerge(list: ConverterPopulators, modification: PopulatorModification, probes: Parameters<typeof mergeIntoList<PopulatorEntry>>[4]): void {
+  list.applied.push(modification);
+  const { add, merge } = modification;
+  const directive = merge!.directive;
+  if (!add) return;
+  const again = list.populators.some((e) => identity(e.populator) === identity(add));
+  const entry: PopulatorEntry = { populator: add, addedBy: modification, ...(again ? { again } : {}) };
+  Object.assign(merge!, mergeIntoList(list.populators, entry, directive.after, directive.before, probes));
 }
 
 /** ModifyPopulatorListBeanPostProcessor: remove the first one that is `remove`, then append `add`. */

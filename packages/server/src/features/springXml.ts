@@ -31,11 +31,13 @@ import { propertyFeatures } from './properties';
 import { classLocation, registrationLocation, resolutionMarkdown, springReferences } from './springBeans';
 import { interceptorMappingLocations, type InterceptorSource } from './interceptors';
 import { withInterceptors } from './itemsXml';
+import { mergeDirectivesMarkdown } from './mergeDirectives';
 import { typeMarkdown } from './typeMarkdown';
 
 export type SpringTarget =
   | { kind: 'class'; className: string; start: number; end: number }
-  | { kind: 'reference'; name: string; start: number; end: number }
+  /** `dependsOnOf`: for a name in `depends-on`, the start tag of the bean that has it (a merge directive names its bean there). */
+  | { kind: 'reference'; name: string; start: number; end: number; dependsOnOf?: Range }
   | { kind: 'definition'; name: string; start: number; end: number }
   | { kind: 'import'; resource: string; start: number; end: number }
   /** An interceptor mapping's typeCode; `parent` when the bean takes its class from a parent, which the index tells. */
@@ -69,7 +71,8 @@ export function springTargetAt(text: string, offset: number, java: JavaFiles): S
     /^[pc]:.+-ref$/.test(name);
   if (isReference && !value.value.includes('#{') && !value.value.includes('${')) {
     const token = tokenAt(text, value.valueRange.start, value.valueRange.end, offset);
-    return token && { kind: 'reference', name: token.text, start: token.start, end: token.end };
+    const dependsOnOf = name === 'depends-on' ? new LineIndex(text).range({ start: element.startTagRange.start, end: element.startTagRange.end }) : undefined;
+    return token && { kind: 'reference', name: token.text, start: token.start, end: token.end, ...(dependsOnOf ? { dependsOnOf } : {}) };
   }
   // <property name="targetClass" value="a.b.C"/> and similar.
   if (name === 'value' && /^[a-z_$][\w$]*(\.[\w$]+)+$/.test(value.value) && java.find(value.value)) {
@@ -143,13 +146,26 @@ export function springHover(
 ): Hover | undefined {
   const value =
     target.kind === 'reference' || target.kind === 'definition'
-      ? resolutionMarkdown(project.spring, project.spring.contextFor(file), target.name, project.populators?.())
+      ? directiveMarkdown(project, target, file) + resolutionMarkdown(project.spring, project.spring.contextFor(file), target.name, project.populators?.())
       : target.kind === 'class'
         ? classMarkdown(project, target.className)
         : target.kind === 'typeCode'
           ? typeCodeMarkdown(project, target, file)
           : undefined;
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
+}
+
+/** On a name in a merge directive's `depends-on`: what the directive does, before the bean the name stands for. */
+function directiveMarkdown(project: { spring: SpringIndex; populators?(): PopulatorIndex }, target: SpringTarget, file: string): string {
+  if (target.kind !== 'reference' || !target.dependsOnOf) return '';
+  const merges = project.populators?.().merges;
+  const tag = target.dependsOnOf;
+  const after = (a: { line: number; character: number }, b: { line: number; character: number }) => a.line > b.line || (a.line === b.line && a.character >= b.character);
+  const bean = project.spring.files.get(file)?.beans.find((b) => b.topLevel && after(b.location.range.start, tag.start) && after(tag.end, b.location.range.end));
+  const context = project.spring.contextFor(file);
+  const directive = bean && merges?.directive(bean, context);
+  if (!directive || !merges) return '';
+  return `${mergeDirectivesMarkdown(merges, context, bean, false).join('\n')}\n\n---\n\n`;
 }
 
 /** A typeCode's type, with its interceptors. */

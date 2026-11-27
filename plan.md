@@ -1,7 +1,8 @@
 # Implementation plan
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Phase 19: 19.1 done, 19.2 parts 1–2 of 3 (interceptors, converters and populators) done.
+on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, merge directives;
+not compared with a started server).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -175,7 +176,7 @@ docs/        spike results and decisions
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
-| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | parts 1–2 of 3 done |
+| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
@@ -2232,6 +2233,95 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   `PROPERTIES_WITH_VALUES`; the hover lines come from `populatorsMarkdown`, added in
   `resolutionMarkdown`, where a merge directive's target could add its own; the cache format is
   at 12.
+- Outcome, part 3: `core/spring/mergeDirectives.ts` (`MergeDirectiveIndex`: per context, each
+  directive with what it does to each bean its `depends-on` names, and each list or map the
+  directives change, with what it held before, what each added or replaced and where, in the
+  order they're applied), `listMerge.ts` (the platform's placing of a list directive's `add`,
+  which the populator index uses too), the Spring XML parse keeping `depends-on`, a
+  `<util:map>`'s entries and class, a list as a map entry's value, `<util:constant>` values, the
+  directives' properties, and the values of every property set to a list, set, array or map
+  (cache format 13), and in the server `features/mergeDirectives.ts`: lines in the hover of a
+  bean name (`id`, `ref`, a Java name) for a bean directives change and for a directive, and on
+  a name in a directive's `depends-on`, which is the only place a directive without an id has.
+  The rules, read first in the class files of `de.hybris.platform.spring.config` in the ant
+  project's `coreserver.jar` (javap: `ListMergeDirective`, `MapMergeDirective`, their two post
+  processors, `AddListProcessor`, `SortListProcessor`, `BeanDefinitionValueResolver`; the
+  Gradle project's are the same bytes; commerceservices' classes of the same names only extend
+  them, as its sources show); the cases of commerceservices' own test (`ListMergeDirectiveTest`
+  with its Spring file), worked through by hand with these rules, give what its assertions
+  expect, and a unit test has the one between two classes: the post processors are beans of the core
+  context (`core-spring.xml`, an extension that declares one of the same name replaces it), so
+  a web context's directives change something only when that context declares the post
+  processor too, which OCC and storefront web contexts often do (the Backoffice's the list one
+  only); on its first bean the post processor takes every bean definition of its own factory
+  whose merged class is a directive and that has a `depends-on` (abstract and lazy ones too; the
+  depends-on isn't inherited, as Spring takes it from the child) and keeps it under each name the
+  depends-on has, as written; when a bean is made under that name (for a `<util:list>`, the list
+  it makes, not the factory) the directives are applied to it in the order of the definitions,
+  built from their definitions, so before anything else can change the bean. A depends-on that
+  names an alias or a bean of a parent context never matches: such a directive is applied when
+  the directive bean itself is made (getBean of the name; never for an abstract one), so after
+  the ones by the bean's own name, and from a web context it changes the core context's bean.
+  The list or map is the bean, or the getter of `listPropertyDescriptor`/`mapPropertyDescriptor`,
+  or the field `fieldName` (a descriptor wins). A list directive appends `add` and then, when any
+  after or before property is set, places it: from the first place the list has `add` (equals),
+  behind the highest index of `afterBeanNames` (getBean), `afterValues` and instances of
+  `afterClasses` (searched from the end, and a class found replaces what the names found), then
+  in front of the lowest of the before ones, where an old place that isn't `add` any more makes
+  the platform fail, and none of the before ones in the list puts it first. A map directive with
+  a `key` the map has whose value is a collection adds `value` to it (all of it when `value` is a
+  collection); else a `sourceMap` is put whole; else `key` and `value` are put. A directive into a
+  converter's `populators` is applied when the converter is made: after its @PostConstruct (so
+  not taken out as a duplicate) and before every `modifyPopulatorList`, whose `list` makes the
+  converter first; part 2's lists now have them (the ant project: one more list changes, 52;
+  the Gradle project has none).
+  Where the order can't be known the hover says so: two directives of extensions that don't
+  require each other on one list (or one map key), a list whose contents before aren't in the XML
+  (a property the class fills, or set by a ref other than to a list bean, which the parse doesn't
+  keep), a class that can't be read for `afterClasses`, and a map that isn't a `LinkedHashMap`
+  (a `MapFactoryBean` with `targetMapClass`, `map-class`). Measured (three runs each): the ant
+  project's core context has 101 list and 69 map directives (27 own), all applied, 91 of them by
+  an alias; they change 78 lists and maps (48 lists), 4 with an order that isn't certain, 2
+  directives with after or before properties, neither of which moves its `add`; 3 directives into
+  properties (2 by descriptor, 1 by field, into `cancelDenialStrategies` and a populator list's
+  `populators`); none changes nothing, no list is one whose contents before aren't read. Its web
+  contexts: the Backoffice's has the list post processor and no directive; two storefronts have
+  14 and 28 directives (25 own), the two OCC web contexts 2 and 4, 6 web context lists of the core
+  context changed, 3 `add`s moved in front of a filter, 2 orders not certain. The Gradle project:
+  76 list and 56 map directives in the core context (6 own), 75 by an alias, 67 lists and maps
+  (41 lists), 3 orders not certain; the Backoffice 2, its OCC web context 19 (16 own, 15 into
+  properties), its storefront 1. The own directives are 23 / 54 (the Why's 58 counted files that
+  aren't loaded). Working out every context takes 9–20 ms on the ant project (the core context
+  6–8 ms) and 6–16 ms on the Gradle project (4–5 ms), the first time a hover asks after a Spring
+  rebuild; the hovers on every changed bean and directive of the core context 3–7 ms and 2–5 ms in
+  all. Startup and the Spring rebuild are unchanged (three runs each, before / after in the same
+  sitting: the ant project 1,085–1,118 / 1,101–1,131 ms cold, 575–598 / 587–593 ms warm, rebuild
+  101–103 / 102 ms; the Gradle project 612–723 / 614–623 ms, 281–287 / 280–284 ms, 35–36 /
+  35–36 ms); the Spring cache grows by 0.6 MB and 0.4 MB, the heap by 2 MB on both. Checked on
+  the ant project against a second reading written apart for the check (a Python script over each
+  context's files that shares only their list with the index: its own XML parse, bean and alias
+  registration as Spring 6.2 does it, merged definitions, directives found and applied as above):
+  every list and map directives change in the core context (78, among them more than 10 of each
+  kind, the two with after properties and the one into `cancelDenialStrategies`) and in the four
+  web contexts with directives (15, among them the three moved by `beforeBeanNames` and the core
+  lists the OCC contexts change), the same contents in the same order; on the Gradle project the
+  same, for every context. (The second reading leaves out the Spring files inside jars, the
+  Backoffice's cockpit files, which have no directive.) **Not done: the comparison with a started server**, which wasn't
+  available; `docs/merge-directives.groovy` prints, in hAC's scripting console, the lines the
+  smoke script `server/smoke/mergeDirectives.smoke.ts` prints for `TARGETS=a,b.property,c`, to
+  compare with diff (the core context only: hAC's console has that one). The second reading
+  shares the reading of the platform's rules with the index, so it confirms the code, not the
+  rules; not checked against a server either: that a directive bean by an alias is made at its
+  place among the context's beans (one something else needs early would be made sooner, and a
+  context that makes beans lazily, as the Backoffice's does with some, might not make it), that a
+  getter returns the list it was given, and `${…}` and `#{…}` values, which the hover shows as
+  written (the server works them out). Beyond the chunk: the hover on a name in `depends-on`;
+  directives into a converter's populators in part 2's lists; a web context's directives on a
+  core bean shown on the core bean; what a directive put in place of what in a map. Left out: a
+  directive made by a `@Bean` method (none on either project), keys that are beans (shown by the
+  bean's name; a server shows them by their `toString`), and the property index for `${…}`
+  values. The chunk as a whole: the three parts share the user guide's section on what the
+  platform makes out of beans.
 
 **19.3 Review of type system changes against the base branch** (4–6 days). Needs: 6.1.
 - Why: the checks of 6.1–6.2 look at items.xml as it is. A review asks what changed, and whether

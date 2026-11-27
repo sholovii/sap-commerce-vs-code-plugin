@@ -32,6 +32,7 @@ import {
   InterceptorIndex,
   interceptorKinds,
   PopulatorIndex,
+  MergeDirectiveIndex,
   type InterceptorKinds,
   type BeansFile,
   type HybrisLayout,
@@ -55,7 +56,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 12;
+const CACHE_FORMAT = 13;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -534,8 +535,16 @@ export class ProjectState {
 
   /** What the converters, populator lists and configurable populators run, from the current Spring index. */
   populators(): PopulatorIndex {
-    if (this.populatorIndex?.spring !== this.spring) this.populatorIndex = new PopulatorIndex(this.spring, (name) => this.classMembers.supertypesOf(name));
+    if (this.populatorIndex?.spring !== this.spring) {
+      const supertypes = (name: string) => this.classMembers.supertypesOf(name);
+      this.populatorIndex = new PopulatorIndex(this.spring, supertypes, new MergeDirectiveIndex(this.spring, supertypes));
+    }
     return this.populatorIndex;
+  }
+
+  /** What the list and map merge directives add, from the current Spring index (the populator index's, which applies them to converters too). */
+  mergeDirectives(): MergeDirectiveIndex {
+    return this.populators().merges!;
   }
 
   /** The kinds of an interceptor class, from its interfaces and its supertypes'. */
