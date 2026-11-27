@@ -56,7 +56,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 13;
+const CACHE_FORMAT = 14;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;

@@ -33,12 +33,13 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Running tests through ant is turned off until the workspace is trusted.",
+      "description": "Running tests through ant, and the review of type system changes against the base branch (which runs git), are turned off until the workspace is trusted.",
       "restrictedConfigurations": [
         "hybris.tests.javaHome",
         "hybris.tests.environment",
         "hybris.tests.antArguments",
-        "hybris.java.sourcesRepository"
+        "hybris.java.sourcesRepository",
+        "hybris.review.baseBranch"
       ]
     },
     "virtualWorkspaces": false
@@ -230,6 +231,11 @@
             ],
             "default": "openFiles",
             "markdownDescription": "Which ImpEx, FlexibleSearch, Polyglot Query and business process files are checked. items.xml, beans.xml, Backoffice config and the configuration files are always checked whole."
+          },
+          "hybris.review.baseBranch": {
+            "type": "string",
+            "default": "",
+            "markdownDescription": "The branch **Review Type System Changes** and the `typeSystemChanges` checks compare with, from where this branch left it (the merge base), for example `develop` or `origin/release/2026.1` (a name without `origin/` is tried locally, then on origin). Empty: `origin/HEAD`, else `main`, `master` or `develop`. Read with git, only in a trusted workspace."
           }
         }
       },
@@ -2235,6 +2241,319 @@
             "order": 1
           }
         }
+      },
+      {
+        "title": "SAP Commerce: Type system changes against the base branch checks",
+        "properties": {
+          "hybris.checks.typeSystemChanges.typeRemoved": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type or relation removed: `ant updatesystem` deletes nothing, its table, items and type stay. Usually a information.",
+            "order": 0
+          },
+          "hybris.checks.typeSystemChanges.attributeRemoved": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute removed: its column and values stay in the database. Usually a information.",
+            "order": 1
+          },
+          "hybris.checks.typeSystemChanges.attributeTypeChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute's type changed: the existing column isn't altered. Usually a warning.",
+            "order": 2
+          },
+          "hybris.checks.typeSystemChanges.columnTypeChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute's `columntype` changed: the existing column isn't altered. Usually a warning.",
+            "order": 3
+          },
+          "hybris.checks.typeSystemChanges.persistenceChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute's persistence changed: the database keeps the old one (only a change to dynamic is taken). Usually a warning.",
+            "order": 4
+          },
+          "hybris.checks.typeSystemChanges.localizedChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "`localized:` added or removed: the existing values aren't moved to the other table. Usually a warning.",
+            "order": 5
+          },
+          "hybris.checks.typeSystemChanges.deploymentChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A type stored in another table or typecode (its deployment, or through `extends`): no rows are moved. Usually a warning.",
+            "order": 6
+          },
+          "hybris.checks.typeSystemChanges.madeMandatory": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An existing attribute made mandatory: existing items keep no value. Usually a information.",
+            "order": 7
+          },
+          "hybris.checks.typeSystemChanges.madeUnique": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An existing attribute made unique: `ant updatesystem` keeps it as not unique. Usually a warning.",
+            "order": 8
+          },
+          "hybris.checks.typeSystemChanges.uniqueIndexAdded": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A unique index added to an existing type: creating it fails when items share the values. Usually a warning.",
+            "order": 9
+          },
+          "hybris.checks.typeSystemChanges.enumValueRemoved": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An enum value removed: it stays in the database, and items keep it. Usually a information.",
+            "order": 10
+          },
+          "hybris.checks.typeSystemChanges.cardinalityChanged": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A relation's cardinality changed: the stored links aren't moved. Usually a warning.",
+            "order": 11
+          },
+          "hybris.checks.typeSystemChanges.qualifierRenamed": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A relation end's qualifier renamed: a new attribute, the links stay under the old one. Usually a warning.",
+            "order": 12
+          },
+          "hybris.checks.typeSystemChanges.probableRename": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An attribute removed and one of the same type added to the type: probably a rename, and the data stays in the old column. Usually a warning.",
+            "order": 13
+          }
+        }
       }
     ],
     "configurationDefaults": {
@@ -2308,6 +2627,11 @@
       {
         "command": "hybris.java.goToDeclaration",
         "title": "Go to items.xml or beans.xml",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.review.typeSystemChanges",
+        "title": "Review Type System Changes",
         "category": "SAP Commerce"
       },
       {
@@ -2386,6 +2710,10 @@
         {
           "command": "hybris.java.goToDeclaration",
           "when": "hybris.active && editorLangId == java"
+        },
+        {
+          "command": "hybris.review.typeSystemChanges",
+          "when": "hybris.active"
         },
         {
           "command": "hybris.checks.open",

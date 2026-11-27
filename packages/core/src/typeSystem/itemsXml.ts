@@ -19,6 +19,17 @@ export interface RelationEnd {
   navigable: boolean;
   collectionType?: string;
   ordered: boolean;
+  /** As written; items.xsd's default is `many`. */
+  cardinality?: string;
+  location: Location;
+}
+
+export interface IndexDeclaration {
+  name: string;
+  unique: boolean;
+  /** The attributes of its keys, as written. */
+  keys: string[];
+  /** The `name` value. */
   location: Location;
 }
 
@@ -45,6 +56,8 @@ export interface TypeDeclaration {
   relation?: { localized: boolean; source: RelationEnd; target: RelationEnd };
   /** Set for types the platform generates, such as the collection type of a relation end. */
   generatedBy?: string;
+  /** The `<indexes>` of an item type. */
+  indexes?: IndexDeclaration[];
 }
 
 export interface AttributeDeclaration {
@@ -59,6 +72,8 @@ export interface AttributeDeclaration {
   /** The `qualifier` value. */
   location: Location;
   persistence?: string;
+  /** The `<columntype>` values of its persistence: `database: value`, or the value alone without a database. */
+  columnTypes?: string[];
   /** The bean that computes a dynamic attribute. */
   attributeHandler?: string;
   /** The `metatype`, for example ViewAttributeDescriptor on the attributes of a view type. */
@@ -212,6 +227,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
         jaloClass: attribute(element, 'jaloclass'),
         deployment: deploymentOf(element),
         description: description(element),
+        indexes: indexesOf(element),
       }),
     );
     reference(element, 'extends', 'extends');
@@ -233,6 +249,7 @@ export function parseItemsXml(text: string, file: string, extension: string): It
             extension,
             location: qualifierLocation,
             persistence: persistence && attribute(persistence, 'type'),
+            columnTypes: persistence ? columnTypesOf(persistence) : undefined,
             attributeHandler: persistence && attribute(persistence, 'attributeHandler'),
             metatype: attribute(a, 'metatype'),
             modifiers: Object.fromEntries((modifiers?.attributes ?? []).map((m) => [m.name, m.value])),
@@ -303,8 +320,31 @@ export function parseItemsXml(text: string, file: string, extension: string): It
       navigable: attribute(element, 'navigable') !== 'false',
       collectionType: attribute(element, 'collectiontype'),
       ordered: attribute(element, 'ordered') === 'true',
+      cardinality: attribute(element, 'cardinality'),
       location,
     });
+  }
+
+  function indexesOf(element: XmlElement): IndexDeclaration[] | undefined {
+    const indexes = childElements(element, 'indexes').flatMap((container) =>
+      childElements(container, 'index').flatMap((index) => {
+        const name = attribute(index, 'name')?.trim();
+        const location = locate(index, 'name');
+        if (!name || !location) return [];
+        const keys = childElements(index, 'key').flatMap((key) => attribute(key, 'attribute')?.trim() || []);
+        return [{ name, unique: attribute(index, 'unique') === 'true', keys, location }];
+      }),
+    );
+    return indexes.length ? indexes : undefined;
+  }
+
+  function columnTypesOf(persistence: XmlElement): string[] | undefined {
+    const values = childElements(persistence, 'columntype').map((c) => {
+      const database = attribute(c, 'database')?.trim();
+      const value = childElement(c, 'value')?.text.trim() ?? '';
+      return database ? `${database}: ${value}` : value;
+    });
+    return values.length ? values : undefined;
   }
 
   function deploymentOf(element: XmlElement): TypeDeclaration['deployment'] {

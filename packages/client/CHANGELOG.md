@@ -4,6 +4,16 @@ One minor version per phase of the plan.
 
 ## 0.18.0
 
+- Review of type system changes against the base branch: **SAP Commerce: Review Type System
+  Changes** lists per extension what the branch changes in items.xml (types, attributes,
+  relations, enum values and indexes added, changed and removed, each a link), uncommitted
+  changes included, and says whether `ant updatesystem` is enough. What it doesn't apply is in
+  the Problems view as the `typeSystemChanges` checks: a column it doesn't alter (type, column
+  type, persistence, localized), rows it doesn't move (deployment, cardinality), a probable
+  rename, a unique modifier it doesn't take, a unique index on existing rows, and, as information,
+  what removals leave in the database and an attribute made mandatory. The base comes from
+  `origin/HEAD` (else main, master, develop) or `hybris.review.baseBranch`; git runs only in a
+  trusted workspace.
 - Configuration properties: Go to Definition from `Config.getParameter("…")`,
   `getConfiguration().getString("…")`, `@Value("${…}")`, `${…}` in Spring XML and `$config-` in
   ImpEx to the value that wins, and a hover with every file that sets the key, in the order the

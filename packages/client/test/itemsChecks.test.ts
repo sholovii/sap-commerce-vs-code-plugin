@@ -29,7 +29,9 @@ const ours = (uri: vscode.Uri) => vscode.languages.getDiagnostics(uri).filter((d
   test('reports a problem while editing a custom items.xml, and drops it on revert', async () => {
     const document = await vscode.workspace.openTextDocument(shopcoreItems);
     await vscode.window.showTextDocument(document);
-    assert.deepEqual(ours(document.uri), []);
+    // A test before may have left an edit's problems (the review against the base branch reports
+    // a renamed type) that its revert clears a moment later.
+    await eventually(() => (ours(document.uri).length === 0 ? true : undefined), 'no problems before the edit');
     const anchor = document.positionAt(document.getText().indexOf('<attribute qualifier="years"'));
     const edit = new vscode.WorkspaceEdit();
     edit.insert(document.uri, anchor, '<attribute qualifier="Rating" type="java.lang.Integer"><persistence type="jalo"/></attribute>\n\t\t\t\t\t');

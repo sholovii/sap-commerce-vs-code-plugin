@@ -33,17 +33,21 @@ import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
   COMPILED_BEAN_CLASS_REQUEST,
   EXTENSIONS_REQUEST,
+  GIT_CHANGED,
   IMPEX_ROW_QUERY_REQUEST,
   JAVA_CLASSPATH_CURRENT_REQUEST,
   JAVA_CLASSPATH_REQUEST,
   JAVA_HOVER_LINKS_REQUEST,
   JAVA_PACK_REQUEST,
   PROJECTS_CHANGED,
+  REVIEW_CHANGED,
   SERVER_INFO_REQUEST,
   XML_LANGUAGES,
   SERVER_NAME,
   TESTS_REQUEST,
   TYPES_REQUEST,
+  TYPE_SYSTEM_REVIEW_REQUEST,
+  WORKSPACE_TRUSTED,
   type ExtensionListEntry,
   type InitializationOptions,
 } from './protocol';
@@ -53,6 +57,7 @@ import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps
 import { projectCheckFiles } from './projectChecks';
 import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
+import { reviewMarkdown, TypeSystemReview } from './typeSystemReview';
 import { Workspace, type DiskChange, type LoadStats, type ProjectState } from './workspace';
 
 export interface ServerOptions {
@@ -86,6 +91,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   const idleWaiters: (() => void)[] = [];
   /** Projects whose last load failed: the user is told once, not on every retry. */
   const failedLoads = new Set<ProjectState>();
+  /** The review against the base branch: git runs only once the client says the workspace is trusted. */
+  let gitAllowed = false;
+  let baseBranch: string | undefined;
+  const reviews = new Map<ProjectState, TypeSystemReview>();
 
   /**
    * Runs work nothing waits on the answer of (timers, background tasks, notifications, messages
@@ -165,6 +174,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     options = readInitializationOptions(params.initializationOptions);
     checks.update({ hybris: { checks: options.checks } });
     impexFormat = impexFormatOptions(options.impexFormat);
+    gitAllowed = options.review?.trusted ?? false;
+    baseBranch = options.review?.baseBranch;
     return {
       capabilities: {
         textDocumentSync: TextDocumentSyncKind.Incremental,
@@ -216,6 +227,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     }
     void guard('Publishing problems', publishDiagnostics);
     validateOpenScripts();
+    // git off the startup path: the review is read once the rest has started.
+    if (gitAllowed) scheduleReview(2000);
     // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks,
     // a few files at a time so requests are answered in between.
     warmUp = later('Indexing ImpEx files', 3000, () => {
@@ -367,8 +380,34 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   connection.onRequest(SERVER_INFO_REQUEST, async () => {
     await ready;
-    return createServerInfo(options, version, workspace?.projects.map((p) => p.model) ?? []);
+    const projects = workspace?.projects ?? [];
+    return createServerInfo(options, version, projects.map((p) => p.model), (model) => {
+      const project = projects.find((p) => p.model === model);
+      return project ? reviewOf(project).state : undefined;
+    });
   });
+
+  // From what was read last: git never holds up a request. While it's being read the answer says
+  // so, and REVIEW_CHANGED follows once it's read.
+  connection.onRequest(TYPE_SYSTEM_REVIEW_REQUEST, async () => {
+    await ready;
+    const projects = workspace?.projects ?? [];
+    const reading = projects.some((p) => reviewOf(p).state.state === 'reading') || (gitAllowed && reviewRunning);
+    return {
+      state: reading ? 'reading' : 'ready',
+      markdown: reviewMarkdown(projects.map((p) => ({ hybrisDir: p.layout.hybrisDir, review: reviewOf(p), loadOrder: p.model.extensions.map((e) => e.name) }))),
+    };
+  });
+
+  connection.onNotification(WORKSPACE_TRUSTED, () =>
+    guard('Taking in the trust of the workspace', () => {
+      gitAllowed = true;
+      scheduleReview(0);
+    }),
+  );
+
+  // A commit, a switch of branch, a fetch: the client tells us (.git is outside the file watcher).
+  connection.onNotification(GIT_CHANGED, () => guard('Taking in a change in git', () => scheduleReview(1000)));
 
   // --- Set Up Java Navigation (javaSetup.ts) -------------------------------------------
 
@@ -454,7 +493,14 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     guard('Applying the changed settings', async () => {
       checks.update(settings);
       scheduleProjectChecks(0);
-      const hybris = (settings as { hybris?: { impex?: { format?: unknown }; tests?: { environment?: unknown } } } | undefined)?.hybris;
+      const hybris = (settings as { hybris?: { impex?: { format?: unknown }; tests?: { environment?: unknown }; review?: { baseBranch?: unknown } } } | undefined)?.hybris;
+      if (hybris?.review) {
+        const configured = typeof hybris.review.baseBranch === 'string' ? hybris.review.baseBranch : undefined;
+        if (configured !== baseBranch) {
+          baseBranch = configured;
+          scheduleReview(0);
+        }
+      }
       impexFormat = impexFormatOptions(hybris?.impex?.format);
       await ready;
       // Another optional config folder: other properties, and maybe other Spring files.
@@ -520,6 +566,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     // Types or properties may have changed under the open ImpEx and query files.
     if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();
     // Saved, added or removed ImpEx, query and process files, or what they depend on, project-wide.
+    if (changes.some((c) => c.uri.endsWith('-items.xml')) || reload.size > 0) scheduleReview(1000);
     if (checksProjectWide()) scheduleProjectChecks(changes.some((c) => /-(items|beans)\.xml$|\.properties$/.test(c.uri)) ? 2000 : 500);
     scheduleCacheSave();
   }
@@ -606,6 +653,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         if (project.isItemsFile(file)) {
           publishDiagnostics();
           validateOpenScripts();
+          // The file may differ from the base now, or no longer.
+          scheduleReview(1000);
         }
       }),
     );
@@ -787,7 +836,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   function publishDiagnostics(): void {
     const byUri = new Map<string, Diagnostic[]>();
     for (const project of workspace?.projects ?? []) {
-      for (const [file, diagnostics] of projectProblemsByFile(project, checks, openText)) byUri.set(toUri(file), diagnostics);
+      for (const [file, diagnostics] of projectProblemsByFile(project, checks, openText, reviewOf(project))) byUri.set(toUri(file), diagnostics);
     }
     // Computed whole before anything changes: a throw above leaves the problems as they were.
     problems.replaceAll('project', byUri);
@@ -810,6 +859,60 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     // Open process files check their beans against the index, which now has the jars' beans too.
     validateOpenScripts();
     publishDiagnostics();
+  }
+
+  // --- Review of type system changes against the base branch ----------------------------
+
+  let pendingReview: ReturnType<typeof setTimeout> | undefined;
+  let reviewRunning = false;
+  let reviewAgain = false;
+
+  function reviewOf(project: ProjectState): TypeSystemReview {
+    let review = reviews.get(project);
+    if (!review) {
+      review = new TypeSystemReview(project, openText);
+      reviews.set(project, review);
+    }
+    return review;
+  }
+
+  /** Reads the base branch again a little later (changes come in bursts), in the background. */
+  function scheduleReview(delayMs: number): void {
+    if (disposed) return;
+    cancel(pendingReview);
+    pendingReview = later('Reading the base branch', delayMs, () => inBackground('Reading the base branch', refreshReviews));
+  }
+
+  /** One read at a time; a request for another meanwhile runs it once more afterwards. */
+  async function refreshReviews(): Promise<void> {
+    if (reviewRunning) {
+      reviewAgain = true;
+      return;
+    }
+    reviewRunning = true;
+    try {
+      do {
+        reviewAgain = false;
+        await ready;
+        let changed = false;
+        const openFiles = documents.all().flatMap((d) => (d.uri.endsWith('-items.xml') ? (fileOf(d.uri) ?? []) : []));
+        for (const project of workspace?.projects ?? []) {
+          const started = Date.now();
+          const review = reviewOf(project);
+          await guard(`Reading the base branch of ${project.layout.hybrisDir}`, async () => {
+            if (await review.refresh({ allowed: gitAllowed, ...(baseBranch ? { baseBranch } : {}), openFiles })) changed = true;
+          });
+          const state = review.state;
+          connection.console.info(
+            `${project.layout.hybrisDir}: type system review ${state.state === 'ready' ? `against ${state.ref} (${state.changedItemsFiles} items.xml files changed)` : state.state === 'off' ? `off: ${state.reason}` : 'being read'} in ${Date.now() - started} ms`,
+          );
+        }
+        if (changed) publishDiagnostics();
+      } while (reviewAgain && !disposed);
+    } finally {
+      reviewRunning = false;
+    }
+    void guard('Telling the client the review changed', () => connection.sendNotification(REVIEW_CHANGED));
   }
 
   // --- Problems of the whole project (hybris.checks.scope) ------------------------------
@@ -911,6 +1014,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       cancel(warmUp);
       cancel(pendingPublish);
       cancel(pendingProjectChecks);
+      cancel(pendingReview);
       flushCacheSave();
       for (const pending of [pendingUpdates, pendingValidations]) {
         for (const timer of pending.values()) cancel(timer);

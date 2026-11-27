@@ -34,6 +34,8 @@ export interface InitializationOptions {
   impexFormat?: unknown;
   /** The hybris.tests.environment setting at start, for HYBRIS_OPT_CONFIG_DIR; changes come as configuration changes. */
   testEnvironment?: unknown;
+  /** For the review against the base branch: whether git may run (the workspace is trusted), and hybris.review.baseBranch. */
+  review?: { trusted: boolean; baseBranch?: string };
 }
 
 /** The scheme of files inside jars (`hybris-jar:/path/x.jar!/META-INF/a-spring.xml`), which the client serves read-only. */
@@ -110,7 +112,26 @@ export interface ProjectSummary {
   availableCount: number;
   problemCount: number;
   durationMs: number;
+  /** The review of type system changes against the base branch. */
+  review?: ReviewStatus;
 }
+
+/** Where the review against the base branch stands: off (and why), being read, or read. */
+export type ReviewStatus =
+  | { state: 'off'; reason: string }
+  | { state: 'reading' }
+  | {
+      state: 'ready';
+      /** The repository's top folder. */
+      root: string;
+      /** The base branch, as found or configured. */
+      ref: string;
+      mergeBase: string;
+      head: string;
+      /** Files that differ from the merge base, untracked ones included. */
+      changedFiles: number;
+      changedItemsFiles: number;
+    };
 
 /** Custom request: returns what the server knows about itself and the workspace. */
 export const SERVER_INFO_METHOD = 'hybris/serverInfo';
@@ -204,3 +225,24 @@ export interface JavaPackAnswer {
  * once complete.
  */
 export const JAVA_PACK_REQUEST = new RequestType<JavaPackParams, JavaPackAnswer | null, void>('hybris/javaPack');
+
+// --- Review of type system changes against the base branch ------------------------------------
+
+/** Notification from the client: the workspace is trusted now, so git may run. */
+export const WORKSPACE_TRUSTED = new NotificationType0('hybris/workspaceTrusted');
+
+/** Notification from the client: git's state may have changed (a commit, a switch of branch, a fetch). */
+export const GIT_CHANGED = new NotificationType0('hybris/gitChanged');
+
+/** Notification from the server: the review against the base branch was read again. */
+export const REVIEW_CHANGED = new NotificationType0('hybris/reviewChanged');
+
+export interface TypeSystemReviewAnswer {
+  /** `ready` when every project's review is read (or off); `reading` while one is still being read. */
+  state: 'ready' | 'reading';
+  /** The summary, as Markdown with a link on each change. */
+  markdown: string;
+}
+
+/** Custom request: the summary of the type system changes against the base branch. Answers at once, from what was read last. */
+export const TYPE_SYSTEM_REVIEW_REQUEST = new RequestType0<TypeSystemReviewAnswer, void>('hybris/typeSystemReview');

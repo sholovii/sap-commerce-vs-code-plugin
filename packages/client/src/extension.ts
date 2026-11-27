@@ -30,6 +30,7 @@ import type { JavaNavigationState } from './javaSetupOffer';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
+import { registerTypeSystemReview } from './typeSystemReview';
 import { definitionFromWorkingCopy, hoverFromWorkingCopy, workingFileOf } from './workingCopy';
 import { registerXmlLanguages } from './xmlLanguages';
 import { connectSchemas } from './xmlSchemas';
@@ -53,6 +54,8 @@ export interface HybrisExtensionApi {
   readonly tests: SapCommerceTests;
   /** The state of Java navigation as the status bar shows it, worked out now; for tests. */
   javaNavigationState(): Promise<JavaNavigationState | 'no-platform'>;
+  /** Runs Review Type System Changes and returns the page it shows; for tests. */
+  reviewTypeSystemChanges(): Promise<vscode.TextDocument | undefined>;
 }
 
 let client: LanguageClient | undefined;
@@ -82,6 +85,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const tree = new ExtensionsTree(() => languageClient.sendRequest(EXTENSIONS_REQUEST));
   const tests = new SapCommerceTests(() => languageClient.sendRequest(TESTS_REQUEST));
   context.subscriptions.push(tests);
+  const review = registerTypeSystemReview(context, languageClient);
 
   context.subscriptions.push(
     vscode.window.createTreeView('hybris.extensions', { treeDataProvider: tree, showCollapseAll: true }),
@@ -105,11 +109,12 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     vscode.tasks.registerTaskProvider(ANT_TASK_TYPE, new AntTaskProvider(layouts)),
     vscode.commands.registerCommand('hybris.checks.set', setCheck),
     vscode.commands.registerCommand('hybris.checks.configure', configureCheck),
+    vscode.commands.registerCommand('hybris.review.typeSystemChanges', () => review.show()),
     vscode.commands.registerCommand('hybris.checks.open', () => vscode.commands.executeCommand('workbench.action.openSettings', 'hybris.checks')),
     vscode.commands.registerCommand(SHOW_SERVER_INFO, async () => {
       const info = await serverInfo();
       const found =
-        info.projects.map((p) => `${p.extensionCount} extensions loaded in ${p.hybrisDir}`).join('; ') ||
+        info.projects.map((p) => `${p.extensionCount} extensions loaded in ${p.hybrisDir}${reviewText(p)}`).join('; ') ||
         'no installation found';
       void vscode.window.showInformationMessage(`${info.name} ${info.version}: ${found}`);
     }),
@@ -150,6 +155,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     serverInfo,
     extensionTreeLabels: () => tree.rootLabels(),
     javaNavigationState: async () => (await java?.update()) ?? 'no-platform',
+    reviewTypeSystemChanges: () => review.show(),
     extensions: () => languageClient.sendRequest(EXTENSIONS_REQUEST),
     schemaAssociations,
     tests,
@@ -178,6 +184,8 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     impexFormat: vscode.workspace.getConfiguration('hybris.impex').get('format'),
     // HYBRIS_OPT_CONFIG_DIR: the optional config folder's properties.
     testEnvironment: vscode.workspace.getConfiguration('hybris.tests').get('environment'),
+    // git runs only in a trusted workspace (its config can name commands); trust granted later is sent then.
+    review: { trusted: vscode.workspace.isTrusted, baseBranch: vscode.workspace.getConfiguration('hybris.review').get<string>('baseBranch') ?? '' },
   };
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
@@ -197,7 +205,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     synchronize: {
       // Changes of the check settings go to the server, which publishes the problems again; of the
       // test environment too, for the optional config folder in HYBRIS_OPT_CONFIG_DIR.
-      configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests'],
+      configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests', 'hybris.review'],
       fileEvents: [
         vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq}'),
         // Generated classes, and classes component scans find.
@@ -307,6 +315,15 @@ async function findLayouts(): Promise<HybrisLayout[]> {
   if (direct.length > 0) return direct;
   const markers = await vscode.workspace.findFiles(MARKER_GLOB, '**/node_modules/**');
   return detectLayouts(markers.map((uri) => uri.fsPath));
+}
+
+/** The review against the base branch, for the server info. */
+function reviewText(project: ProjectSummary): string {
+  const review = project.review;
+  if (!review) return '';
+  if (review.state === 'off') return ` (type system review off: ${review.reason})`;
+  if (review.state === 'reading') return ' (type system review: reading the base branch)';
+  return ` (type system review against ${review.ref}: ${review.changedItemsFiles} items.xml files changed)`;
 }
 
 function describeProjects(projects: readonly ProjectSummary[]): string {

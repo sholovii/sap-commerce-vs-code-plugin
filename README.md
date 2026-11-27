@@ -86,6 +86,15 @@ errors in the Problems view.
 
 ![The Test Explorer with a test class run through ant](packages/client/images/screenshots/test-explorer.png)
 
+### Review what a branch does to the type system
+
+**SAP Commerce: Review Type System Changes** compares the branch's `items.xml` files, uncommitted
+changes included, with the base branch where the branch left it, and lists per extension the
+types, attributes, relations, enum values and indexes added, changed and removed, each a link,
+saying whether `ant updatesystem` is enough. What the update doesn't apply (a column it doesn't
+alter, a renamed attribute's data left in the old column, a unique index on existing rows) is in
+the Problems view on the changed line. It reads git, in a trusted workspace only.
+
 ### And more
 
 Checks for `items.xml`, `beans.xml`, Backoffice config, `localextensions.xml` and
@@ -122,7 +131,8 @@ extension's page in VS Code. It hasn't been tried on Windows yet.
 
 ## Privacy
 
-The extension reads your project's files and sends nothing anywhere. The one exception is
+The extension reads your project's files and sends nothing anywhere. In a trusted workspace it
+runs git, read-only and locally, for the review against the base branch. The one exception is
 **Download Library Sources**, which you start yourself: it asks Maven Central (or the mirror you
 configure) for the sources of open-source libraries. The screenshots above are of the synthetic
 test project in `fixtures/shop`.

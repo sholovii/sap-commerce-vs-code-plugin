@@ -3,7 +3,7 @@
 // and of the quick fixes that turn a check off or change its severity. Parser syntax errors
 // aren't here: they stay errors.
 
-export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml' | 'properties';
+export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml' | 'properties' | 'typeSystemChanges';
 
 export type CheckSeverity = 'error' | 'warning' | 'info' | 'hint';
 
@@ -28,6 +28,7 @@ export const CHECK_KINDS: Record<CheckKind, string> = {
   businessProcess: 'Business process',
   springXml: 'Spring XML',
   properties: 'Configuration properties',
+  typeSystemChanges: 'Type system changes against the base branch',
 };
 
 const check = (kind: CheckKind, code: string, severity: CheckSeverity, description: string): CheckInfo => ({ kind, code, severity, description });
@@ -122,6 +123,20 @@ export const CHECKS: readonly CheckInfo[] = [
 
   check('properties', 'duplicate-key', 'warning', 'A key defined twice in one properties file: the later one wins.'),
   check('properties', 'unknown-key', 'info', 'A key Java or Spring XML reads without a default that no properties file defines (it may come from the environment or the cloud\'s configuration; not checked while the platform isn\'t on disk).'),
+  check('typeSystemChanges', 'type-removed', 'info', 'A type or relation removed: `ant updatesystem` deletes nothing, its table, items and type stay.'),
+  check('typeSystemChanges', 'attribute-removed', 'info', 'An attribute removed: its column and values stay in the database.'),
+  check('typeSystemChanges', 'attribute-type-changed', 'warning', 'An attribute\'s type changed: the existing column isn\'t altered.'),
+  check('typeSystemChanges', 'column-type-changed', 'warning', 'An attribute\'s `columntype` changed: the existing column isn\'t altered.'),
+  check('typeSystemChanges', 'persistence-changed', 'warning', 'An attribute\'s persistence changed: the database keeps the old one (only a change to dynamic is taken).'),
+  check('typeSystemChanges', 'localized-changed', 'warning', '`localized:` added or removed: the existing values aren\'t moved to the other table.'),
+  check('typeSystemChanges', 'deployment-changed', 'warning', 'A type stored in another table or typecode (its deployment, or through `extends`): no rows are moved.'),
+  check('typeSystemChanges', 'made-mandatory', 'info', 'An existing attribute made mandatory: existing items keep no value.'),
+  check('typeSystemChanges', 'made-unique', 'warning', 'An existing attribute made unique: `ant updatesystem` keeps it as not unique.'),
+  check('typeSystemChanges', 'unique-index-added', 'warning', 'A unique index added to an existing type: creating it fails when items share the values.'),
+  check('typeSystemChanges', 'enum-value-removed', 'info', 'An enum value removed: it stays in the database, and items keep it.'),
+  check('typeSystemChanges', 'cardinality-changed', 'warning', 'A relation\'s cardinality changed: the stored links aren\'t moved.'),
+  check('typeSystemChanges', 'qualifier-renamed', 'warning', 'A relation end\'s qualifier renamed: a new attribute, the links stay under the old one.'),
+  check('typeSystemChanges', 'probable-rename', 'warning', 'An attribute removed and one of the same type added to the type: probably a rename, and the data stays in the old column.'),
 ];
 
 /** `unknown-type` → `unknownType`. */

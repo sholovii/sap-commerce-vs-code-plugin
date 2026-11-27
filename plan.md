@@ -2,7 +2,8 @@
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
 on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, merge directives;
-not compared with a started server).
+not compared with a started server), 19.3 done (rules read in SAP's classes, not tried on a
+started server; `ordered` left out).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -177,7 +178,7 @@ docs/        spike results and decisions
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
-| 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
+| 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
@@ -2354,6 +2355,69 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   `docs/decisions`. A rule that can't be confirmed isn't built.
 - Done when each rule has a fixture case, and the reports for the last 10 merged branches that
   touch items.xml on the two reference projects were each looked at (how many, how many real).
+- Outcome: `core/typeSystem/typeSystemChanges.ts` (`compareTypeSystems`: two whole type systems,
+  sharing the unchanged files as the same objects, to the types, relations, attributes, enum values
+  and indexes added, changed and removed, each with what changed and the problems of the rules;
+  problems only for the own extensions), the items.xml parse keeping `<indexes>`, `<columntype>`
+  and a relation end's `cardinality` as written (cache format 14), 14 checks of a kind of their own
+  (`typeSystemChanges`), and in the server `changedFiles.ts` (the base, the changed files and a
+  file at a commit, with git; nothing in it knows about items.xml, for 19.8) and
+  `typeSystemReview.ts` (per project: the base read in the background, the comparison against the
+  project's type system now, editor text included, the problems and the summary); the request
+  `hybris/typeSystemReview`, the notifications `hybris/workspaceTrusted`, `hybris/gitChanged` and
+  `hybris/reviewChanged`, and the review's state in the server info. The client: **SAP Commerce:
+  Review Type System Changes**, a Markdown preview of a read-only document of its own scheme
+  (`hybris-review:`), each change a link to its line, which follows the review while it's open;
+  the setting `hybris.review.baseBranch` (restricted). The rules, all read in the 2211 platform's
+  class files (javap; `ybootstrap.jar` and `coreserver.jar`, the same on both projects) and
+  written down with their sources in `docs/decisions/0005-type-system-update-rules.md`: the update
+  diffs the database's schema against a clone of it to which `DbModelAdjuster` only adds tables
+  and missing columns and changes indexes, so it drops no table or column and alters no column;
+  its DML is INSERT or UPDATE of type system rows, never DELETE and never the items;
+  `PatchedYTypeSystemLoader` keeps an existing type's deployment from the database (the platform
+  logs that a table or typecode change "won't be performed"), an existing attribute's column, its
+  not-unique flag and its persistence type (only property or jalo to dynamic is taken); and
+  `MandatoryAttributesValidator` checks an existing item's mandatory attribute only when it
+  changed. SAP's KBAs 3781823 (a column type change isn't applied) and 3305866 (removed attributes
+  stay) say the same; no help.sap.com page found lists what the update does. Built: a type or
+  relation, attribute or enum value removed (information), an attribute's type, column type (by
+  database), persistence or `localized:` changed, a deployment changed (own, added, or through
+  `extends`), an existing attribute made unique, a unique index added to an existing type (not
+  when it only gets more keys), a relation's cardinality (an end without one is `many`, as
+  items.xsd says) or an end's qualifier changed, a probable rename (warnings), and an existing
+  attribute made mandatory (information: with or without a default, since a default doesn't reach
+  existing items, a departure from the chunk's "with no default value"; and existing items don't
+  fail their next save, the validator skips unchanged attributes). Severities: none is an error,
+  since they stay for the life of a branch and are notes for its reviewer; a warning where the
+  database ends up other than the file says or the update can fail, information where it applies
+  the change and only leaves data behind. Left out, as not confirmed: `ordered` changed (the
+  update adds the position column; what existing links get wasn't found), which table a type
+  reads after its typecode changed (the message says only that no rows move), and whether a
+  failed index creation stops the update. What reads git again: a moment after the start (2 s,
+  off the startup path), the client's notification when the built-in Git extension reports a
+  change in a repository (commit, switch of branch, fetch, index) or the window gets the focus
+  back, an edit or save of items.xml, a change of the setting, and trust granted; an edit also
+  recomputes the comparison at once. No request waits on git: the summary answers from the last
+  read and says while it's being read, and the client waits for `hybris/reviewChanged`. git runs
+  only in a trusted workspace, with an argument list, a checked branch name, and fsmonitor,
+  hooks, external diff and pager turned off. Measured (`server/smoke/typeSystemReview.smoke.ts`,
+  three runs each): the branch checked out, the Gradle project: base 37–42 ms, 177 changed files
+  51–66 ms, 2 items.xml at the base 9–11 ms, the comparison of 127 files 7–9 ms; the ant project:
+  43–47 ms, 25 files 192–226 ms, 1 file 11–12 ms, 161 files 38–45 ms. The last 10 merges that touch
+  items.xml: on the Gradle project, of `origin/main`'s first-parent history, 18 differences and 1
+  report, not real (a unique index given a third key, a new attribute: rows unique on two keys
+  stay unique on three), so a unique index that only gets more keys isn't reported any more, 0
+  reports after; on the ant project, the last 10 PR merges of its default branch's first-parent
+  history (the others are release merges), 22 reports, of which 2 were attributes moved up to a
+  supertype, which are listed and not reported now; of the 20 left, 19 are real (3 unique indexes
+  added to SAP's types, 7 column types, among them the PR made for it, 2 attributes made unique,
+  a rename, 6 attributes removed), 1 is true with nothing to do (an attribute moved down to three
+  subtypes). One merge of 40 moved files (a CCv2 restructuring) showed 0 differences: a moved
+  items.xml is compared with the file of the same name it was moved from (in the server too).
+  Beyond the chunk: the summary lists every extension's changes but reports problems in the own
+  extensions only (an upgrade changes SAP's files too); column types compared by database;
+  attributes moved up not reported; the page follows the review. **Not done: confirming the rules
+  on a started server**, which wasn't available.
 
 **19.4 ImpEx: document ids, classes and bean names, script lines, columns** (4–6 days). Needs: 4.6, 15.2.
 - Why: the largest gap to the IntelliJ plugin, and the ant project has 2,056 ImpEx files.

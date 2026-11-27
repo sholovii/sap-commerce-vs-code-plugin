@@ -131,3 +131,17 @@ Cases it covers:
 A CCv2-style repository: `core-customize/hybris/config` and one custom extension, with
 no platform and no modules. `shopcore` extends `Product` and `GenericItem`, which aren't
 on disk, and `localextensions.xml` lists `commercefacades`, which isn't either.
+
+## `review/`
+
+`shopcore-items.base.xml` is `shop`'s `shopcore-items.xml` as it was "on the base branch", for
+the review of type system changes: the core tests compare it with the fixture's file, and the
+server test commits it to `main` of a temporary git repository and puts the fixture's file on a
+branch. Against it the fixture's file does each thing a rule reports once: removes a type
+(`WarrantyClaim`), an attribute (`Warranty.registeredOn`) and an enum value
+(`WarrantyType.LIFETIME`); changes an attribute's type (`years`), column type (`aliases`),
+persistence (`terms`, from dynamic) and `localized:` (`name`); changes `Warranty`'s table and
+`ShopProduct`'s `extends` (from genericitems to Products); makes `ShopProduct.refurbished`
+mandatory and `Warranty.code` unique; adds a unique index (`warrantyCodeIdx`); makes
+`Product2WarrantyRelation` one-to-many and renames both its ends; and renames
+`Product.guaranteeYears` to `warrantyYears`.

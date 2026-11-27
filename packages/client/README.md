@@ -137,10 +137,47 @@ are. After an update, a note names what's new, with the changelog a click away.
   that run for it, by kind (init defaults, load, prepare, validate, remove), in the order they
   run; see Spring, What the platform makes out of beans. **Find References** on a type lists
   its interceptor mappings.
+- Review against the base branch: see Type system changes against the base branch below.
 - `beans.xml`: definition, references, hover and outline; links to the generated DTO; checks
   for duplicates, Java keywords, unescaped `<` and `>`, the `java.lang.` prefix and classes
   that exist nowhere.
 - **Ctrl+T** (workspace symbols) and **SAP Commerce: Find Type** find item types and DTO beans.
+
+### Type system changes against the base branch
+
+A review asks what a branch changes in the type system, and whether `ant updatesystem` will
+apply it: the update adds tables, columns and type system rows, and changes indexes, but drops
+nothing, alters no existing column and moves no data.
+
+- **SAP Commerce: Review Type System Changes** opens a page (Markdown, read-only) that compares
+  the `items.xml` files the branch changes with how they were where the branch left its base (the
+  merge base), uncommitted and untracked changes included. Per extension, in load order: the
+  types, relations, attributes, enum values and indexes added, changed (and what changed: type,
+  column type, persistence, localized, mandatory, unique, other modifiers, default, deployment,
+  `extends`, cardinality, qualifiers) and removed, each a link to the line. At the top: whether
+  an update is enough. The page follows the branch while it's open.
+- The same review in the Problems view, on the changed line (for something removed, on the type
+  or the file's `<items>`), for your own extensions, under the `typeSystemChanges` checks:
+  - warnings, where the database ends up other than the file says, or the update can fail: an
+    attribute's type, `columntype` (by database) or persistence changed (only a change to
+    `dynamic` is taken), `localized:` added or removed, a type stored in another table or
+    typecode (its deployment, or through `extends`), a relation's cardinality or an end's
+    qualifier changed, an existing attribute made `unique` (the update doesn't take it), a unique
+    index added to an existing type, and an attribute removed and one of the same type added to
+    the same type (probably a rename: the data stays in the old column);
+  - information, where the update applies the change and leaves data behind: a type, relation,
+    attribute or enum value removed (its table, column or value stays), an existing attribute
+    made mandatory (existing items keep no value).
+  An attribute moved up to a supertype is listed, not reported. Each rule, and where it was
+  confirmed in SAP's classes, is in `docs/decisions/0005-type-system-update-rules.md` of the
+  repository.
+- The base: the branch `hybris.review.baseBranch` names (tried locally, then on origin), else
+  `origin/HEAD`, else `main`, `master` or `develop`. **SAP Commerce: Show Language Server Info**
+  says which one, or why the review is off (no git, no repository, no base).
+- It's read with git, in the background a moment after the start, and again after a commit, a
+  switch of branch or a fetch (from the built-in Git extension's events, or when the window gets
+  the focus back), a save or an edit of `items.xml` (an unsaved edit counts) and a change of the
+  setting. git runs only in a trusted workspace: its configuration can name commands to run.
 
 ### Spring
 
@@ -429,6 +466,7 @@ published there at all.
 | `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. `HYBRIS_OPT_CONFIG_DIR` is also the optional config folder the configuration properties read last. |
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
+| `hybris.review.baseBranch` | empty | The branch the review of type system changes compares with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
 
 ### Checks
@@ -514,6 +552,7 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
 | SAP Commerce: Download Library Sources | Sources for the libraries Red Hat Java opens decompiled, from Maven Central or a mirror |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
+| SAP Commerce: Review Type System Changes | What the branch changes in items.xml against its base, and whether `ant updatesystem` is enough |
 | SAP Commerce: Configure Checks | Open the settings of the checks |
 | SAP Commerce: Get Started | Open the walkthrough |
 
@@ -546,5 +585,11 @@ Click **SAP Commerce** in the status bar to see what was found.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.
+- The review against the base branch compares items.xml files, not a database: what an update
+  does was read from SAP's classes, not tried on a started server. It doesn't see a database
+  that differs from the base branch (an update never run, a column altered by hand), types other
+  extensions change in SAP's files, or `ordered` (listed, not reported). Only `items.xml` files of
+  extensions on disk are compared; a file renamed or moved counts as removed and added. In an
+  untrusted workspace it's off.
 - On the first start (no cache yet), the components and configuration classes in SAP's jars
   are read after the project loads; beans from them resolve a moment later.

@@ -22,6 +22,7 @@ describe('the checks', () => {
       businessProcess: 'processes/processXml.ts',
       springXml: 'spring/springChecks.ts',
       properties: 'project/propertyChecks.ts',
+      typeSystemChanges: 'typeSystem/typeSystemChanges.ts',
     };
     for (const [kind, file] of Object.entries(sources) as [CheckKind, string][]) {
       expect(CHECKS.filter((c) => c.kind === kind).map((c) => c.code).sort(), kind).toEqual(codesIn(file).sort());

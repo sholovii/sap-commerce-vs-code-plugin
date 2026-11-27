@@ -1,5 +1,5 @@
 import type { ExtensionArea, HybrisLayout, ProjectModel } from '@vscode-hybris/core';
-import { SERVER_NAME, type InitializationOptions, type ProjectSummary, type ServerInfo } from './protocol';
+import { SERVER_NAME, type InitializationOptions, type ProjectSummary, type ReviewStatus, type ServerInfo } from './protocol';
 
 /** Validates the client's initialization options. Anything malformed is dropped. */
 export function readInitializationOptions(raw: unknown): InitializationOptions {
@@ -12,10 +12,14 @@ export function readInitializationOptions(raw: unknown): InitializationOptions {
   if (isRecord(raw) && isRecord(raw.checks)) options.checks = raw.checks;
   if (isRecord(raw) && isRecord(raw.impexFormat)) options.impexFormat = raw.impexFormat;
   if (isRecord(raw) && isRecord(raw.testEnvironment)) options.testEnvironment = raw.testEnvironment;
+  if (isRecord(raw) && isRecord(raw.review)) {
+    options.review = { trusted: raw.review.trusted === true };
+    if (typeof raw.review.baseBranch === 'string') options.review.baseBranch = raw.review.baseBranch;
+  }
   return options;
 }
 
-export function summarizeProject(model: ProjectModel): ProjectSummary {
+export function summarizeProject(model: ProjectModel, review?: ReviewStatus): ProjectSummary {
   const byArea: Record<ExtensionArea, number> = { platform: 0, modules: 0, custom: 0, other: 0 };
   for (const extension of model.extensions) byArea[extension.area]++;
   return {
@@ -26,6 +30,7 @@ export function summarizeProject(model: ProjectModel): ProjectSummary {
     availableCount: model.availableCount,
     problemCount: model.problems.length,
     durationMs: model.durationMs,
+    ...(review ? { review } : {}),
   };
 }
 
@@ -33,8 +38,9 @@ export function createServerInfo(
   options: InitializationOptions,
   version: string,
   projects: readonly ProjectModel[],
+  review?: (model: ProjectModel) => ReviewStatus | undefined,
 ): ServerInfo {
-  return { name: SERVER_NAME, version, layouts: options.layouts, projects: projects.map(summarizeProject) };
+  return { name: SERVER_NAME, version, layouts: options.layouts, projects: projects.map((p) => summarizeProject(p, review?.(p))) };
 }
 
 function isLayout(value: unknown): value is HybrisLayout {

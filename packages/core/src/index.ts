@@ -31,6 +31,7 @@ export * from './flexibleSearch/format';
 export * from './flexibleSearch/analysis';
 export * from './flexibleSearch/javaQueries';
 export * from './typeSystem/itemsChecks';
+export * from './typeSystem/typeSystemChanges';
 export * from './typeSystem/beansChecks';
 export * from './backoffice/backofficeConfig';
 export * from './backoffice/backofficeChecks';
