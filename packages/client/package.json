@@ -11,7 +11,7 @@
     "spring",
     "backoffice"
   ],
-  "version": "0.16.1",
+  "version": "0.17.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",

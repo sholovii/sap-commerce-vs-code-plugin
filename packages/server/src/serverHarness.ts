@@ -17,6 +17,7 @@ import {
   ProposedFeatures,
   PublishDiagnosticsNotification,
   RegistrationRequest,
+  ShowMessageRequest,
   ShutdownRequest,
   UnregistrationRequest,
   type Diagnostic,
@@ -61,6 +62,10 @@ export interface TestServer {
   initializeResult: InitializeResult;
   /** Messages of the server's log (window/logMessage). */
   logs: string[];
+  /** Messages the server showed the user (window/showMessageRequest). */
+  shown: string[];
+  /** The first line of the server's log, so far or to come, that contains `text`. */
+  log(text: string): Promise<string>;
   /** Opens a file of the fixture (absolute, or relative to its hybris folder) with its text on disk, or `text`. */
   open(file: string, options?: { languageId?: string; text?: string }): Promise<TestDocument>;
   /** The problems last published for `uri` once `until` holds for them (by default: once any are published). */
@@ -86,12 +91,20 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
 
   const client = createProtocolConnection(toClient, toServer);
   const logs: string[] = [];
+  const logWaiters = new Set<{ text: string; resolve: (line: string) => void }>();
+  const shown: string[] = [];
   const published = new Map<string, Diagnostic[]>();
   const waiters = new Set<{ uri: string; until: (d: Diagnostic[]) => boolean; resolve: (d: Diagnostic[]) => void }>();
   client.onRequest(RegistrationRequest.type, () => {});
   client.onRequest(UnregistrationRequest.type, () => {});
   client.onNotification(LogMessageNotification.type, ({ message }) => {
     logs.push(message);
+    for (const waiter of logWaiters) if (message.includes(waiter.text)) waiter.resolve(message);
+  });
+  // As VS Code does once the message is dismissed, with no action picked.
+  client.onRequest(ShowMessageRequest.type, ({ message }) => {
+    shown.push(message);
+    return null;
   });
   client.onNotification(PublishDiagnosticsNotification.type, ({ uri, diagnostics }) => {
     published.set(uri, diagnostics);
@@ -131,6 +144,16 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
     client,
     initializeResult,
     logs,
+    shown,
+    log(text) {
+      const line = logs.find((l) => l.includes(text));
+      if (line !== undefined) return Promise.resolve(line);
+      return waitFor(`a log line with ${text}`, (resolve) => {
+        const waiter = { text, resolve };
+        logWaiters.add(waiter);
+        return () => logWaiters.delete(waiter);
+      });
+    },
     async open(file, { languageId, text } = {}) {
       const absolute = path.resolve(HYBRIS_DIR, file);
       const uri = URI.file(absolute).toString();

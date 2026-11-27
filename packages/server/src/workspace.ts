@@ -107,10 +107,35 @@ export class ProjectState {
     private readonly openText: OpenDocumentText,
   ) {}
 
-  /** Discovers extensions and builds every index. Also used after extension configuration changes. */
+  /**
+   * Discovers extensions and builds every index. Also used after extension configuration changes.
+   * If that throws, the project is left with no extensions and empty indexes (so requests on its
+   * files answer nothing) and the error is thrown on; a later load can bring it back.
+   */
   load(): LoadStats {
     const before = this.cacheCounts();
-    this.model = discoverProject(this.layout);
+    let stats;
+    try {
+      stats = this.build(discoverProject(this.layout));
+    } catch (error) {
+      // The caches are left as they were, for the next load.
+      this.jarContents = undefined;
+      this.build({ layout: this.layout, extensions: [], available: [], availableCount: 0, problems: [], durationMs: 0 });
+      throw error;
+    }
+    this.caches.items.retainOnly(new Set(this.itemsFileOrder.map((f) => f.file)));
+    this.caches.beans.retainOnly(new Set(this.beansFileOrder.map((f) => f.file)));
+    this.caches.spring.retainOnly(new Set(this.springFiles.keys()));
+    this.caches.components.retainOnly(this.scanner.seen);
+    this.caches.compiled.retainOnly(this.scanner.compiledRootsRead);
+    this.saveCaches();
+    const after = this.cacheCounts();
+    return { ...stats, cacheHits: after.hits - before.hits, cacheMisses: after.misses - before.misses };
+  }
+
+  /** Every index of a project model. */
+  private build(model: ProjectModel): Omit<LoadStats, 'cacheHits' | 'cacheMisses'> {
+    this.model = model;
     this.java = new JavaFiles(this.model);
     this.sourceClasses = undefined;
     this.classMembers = new ClassMembersIndex(this.java, () => this.jarContents, () => this.sourceClassIndex().names);
@@ -153,22 +178,7 @@ export class ProjectState {
       this.springFiles.clear();
       this.rebuildSpring();
     });
-
-    this.caches.items.retainOnly(new Set(this.itemsFileOrder.map((f) => f.file)));
-    this.caches.beans.retainOnly(new Set(this.beansFileOrder.map((f) => f.file)));
-    this.caches.spring.retainOnly(new Set(this.springFiles.keys()));
-    this.caches.components.retainOnly(this.scanner.seen);
-    this.caches.compiled.retainOnly(this.scanner.compiledRootsRead);
-    this.saveCaches();
-    const after = this.cacheCounts();
-    return {
-      discoveryMs: this.model.durationMs,
-      typesMs,
-      beansMs,
-      springMs,
-      cacheHits: after.hits - before.hits,
-      cacheMisses: after.misses - before.misses,
-    };
+    return { discoveryMs: model.durationMs, typesMs, beansMs, springMs };
   }
 
   contains(file: string): boolean {

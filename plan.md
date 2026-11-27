@@ -162,7 +162,7 @@ docs/        spike results and decisions
 | **18** | **Architecture (from the review of 2026-11-27)** | **10–13** | | |
 | 18.1 | The server as a factory, and tests over the protocol | 1.5–2 | – | done |
 | 18.2 | One table of features per file kind | 1.5–2 | 18.1 | done |
-| 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | todo |
+| 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | done |
 | 18.4 | One place publishes problems | 1 | 18.2 | todo |
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | todo |
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | todo |
@@ -1603,6 +1603,24 @@ two real workspaces the caches are 31 and 49 MB of JSON (the Spring cache alone 
   one guard that logs to the server's output and carries on.
 - Tests over the protocol: a load that throws still answers requests; a background task that
   throws leaves the server answering.
+- Outcome: `guard(what, work)` in `createServer.ts` runs work and logs a throw or rejection to
+  the server's output (`<what> failed:` and the stack); a timer (`later`) and a background task
+  (`inBackground`) take a name and go through it, so do the timers after edits, publishing,
+  validation (one per document), the project checks and the warm-up (one guard per project), the
+  jar readers, the four notification handlers that do work, the registrations, and every
+  problems and notification sent. `ProjectState.load()` builds the indexes of a model with no
+  extensions when discovery or an index throws, leaving the caches as they were, and throws on;
+  `loadProject` logs it, shows an error message (`window/showMessageRequest`, pointing to the
+  Output panel) the first time it fails until it loads again, and skips the background reads.
+  `onInitialized` marks the server ready in a `finally`. A changed localextensions.xml or
+  extensioninfo.xml loads the project again as before, which brings it back. No seam in the
+  server: `serverFailures.test.ts` (3 tests) mocks `discoverProject` with `vi.mock` and spies on
+  `readJarsInBackground` and the ImpEx check; a failed load answers serverInfo and a null hover,
+  is shown once over two failures and comes back on the third load; a rejected jar read and a
+  throwing check of one of two open ImpEx files are logged while the other file and the next
+  check of the same one are answered. The harness records shown messages and waits for log
+  lines. Notification handlers and document events never ended the process (vscode-jsonrpc
+  catches them, logging the message without the stack); they're guarded for the stack.
 
 **18.4 One place publishes problems** (1 day). Needs: 18.2.
 - Why: three paths send problems on their own: the project's configuration, items.xml,

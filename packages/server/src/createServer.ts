@@ -15,6 +15,7 @@ import {
   TextDocumentSyncKind,
   type Connection,
   type Diagnostic,
+  type FileEvent,
   type InitializeResult,
   type Position,
   type Range,
@@ -79,10 +80,46 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   let disposed = false;
   let warmUp: ReturnType<typeof setTimeout> | undefined;
   const background = new Set<Promise<void>>();
+  /** Projects whose last load failed: the user is told once, not on every retry. */
+  const failedLoads = new Set<ProjectState>();
 
-  function inBackground(task: Promise<void>): void {
+  /**
+   * Runs work nothing waits on the answer of (timers, background tasks, notifications, messages
+   * sent): a throw or rejection is logged and the server carries on. Nothing else catches it, and
+   * an uncaught one would end the process.
+   */
+  async function guard(what: string, work: () => unknown): Promise<void> {
+    try {
+      await work();
+    } catch (error) {
+      logFailure(what, error);
+    }
+  }
+
+  function logFailure(what: string, error: unknown): void {
+    const text = `${what} failed: ${error instanceof Error ? (error.stack ?? error.message) : String(error)}`;
+    try {
+      connection.console.error(text);
+    } catch {
+      // The connection is gone: stderr is all that's left.
+      console.error(text);
+    }
+  }
+
+  /** A guarded timer. */
+  function later(what: string, delayMs: number, work: () => unknown): ReturnType<typeof setTimeout> {
+    return setTimeout(() => void guard(what, work), delayMs);
+  }
+
+  /** A guarded task dispose() waits for. */
+  function inBackground(what: string, work: () => Promise<void>): void {
+    const task = guard(what, work);
     background.add(task);
     void task.finally(() => background.delete(task));
+  }
+
+  function sendProblems(uri: string, diagnostics: Diagnostic[]): void {
+    void guard(`Sending the problems of ${uri}`, () => connection.sendDiagnostics({ uri, diagnostics }));
   }
 
   connection.onInitialize((params): InitializeResult => {
@@ -109,38 +146,49 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   connection.onInitialized(() => {
     // Formatting only for our languages: registered statically it would compete with the XML and Java formatters.
     const selector = { documentSelector: [{ language: 'impex' }, { language: 'flexiblesearch' }, { language: 'polyglotquery' }] };
-    void connection.client.register(DocumentFormattingRequest.type, selector);
-    void connection.client.register(DocumentRangeFormattingRequest.type, selector);
     // Outlines of ImpEx, and of the XML files we name things better in than the generic XML outline
     // (for other XML files the handler answers nothing).
     const xml = XML_LANGUAGES.map((language) => ({ language }));
-    void connection.client.register(DocumentSymbolRequest.type, { documentSelector: [...xml, { language: 'impex' }] });
-    // Folding of ImpEx (XML and Java fold by their own extensions); highlights of names in our
-    // files; links on the files Spring XML and properties name.
-    void connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] });
-    void connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, ...xml] });
-    void connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }] });
-    // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
-    void connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true });
-    workspace = new Workspace(options.layouts, options.storageDir, version, openText);
-    for (const project of workspace.projects) logProject(project, project.load());
-    for (const project of workspace.projects) inBackground(readCompiledInBackground(project));
-    publishDiagnostics();
-    markReady();
+    void guard('Registering the formatting, outline, folding, highlight, link and rename handlers', () =>
+      Promise.all([
+        connection.client.register(DocumentFormattingRequest.type, selector),
+        connection.client.register(DocumentRangeFormattingRequest.type, selector),
+        connection.client.register(DocumentSymbolRequest.type, { documentSelector: [...xml, { language: 'impex' }] }),
+        // Folding of ImpEx (XML and Java fold by their own extensions); highlights of names in our
+        // files; links on the files Spring XML and properties name.
+        connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] }),
+        connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, ...xml] }),
+        connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }] }),
+        // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
+        connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true }),
+      ]),
+    );
+    // Ready whatever happens here: every request waits for it.
+    try {
+      workspace = new Workspace(options.layouts, options.storageDir, version, openText);
+      const loaded = workspace.projects.filter(loadProject);
+      for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
+    } catch (error) {
+      logFailure('Loading the projects', error);
+    } finally {
+      markReady();
+    }
+    void guard('Publishing problems', publishDiagnostics);
     validateOpenScripts();
     // Reading the ImpEx files of a large project takes a few seconds; do it before anyone asks,
     // a few files at a time so requests are answered in between.
-    warmUp = setTimeout(() => {
-      inBackground(
-        (async () => {
-          for (const project of workspace?.projects ?? []) {
+    warmUp = later('Indexing ImpEx files', 3000, () => {
+      inBackground('Indexing ImpEx files', async () => {
+        for (const project of workspace?.projects ?? []) {
+          // One project failing leaves the others indexed.
+          await guard(`Indexing the ImpEx files of ${project.layout.hybrisDir}`, async () => {
             await project.impex.warmInBackground(project.types);
             connection.console.info(`${project.layout.hybrisDir}: ${project.impex.impexFiles().length} ImpEx files indexed in ${project.impex.lastRefreshMs} ms`);
-          }
-          inBackground(checkProject());
-        })(),
-      );
-    }, 3000);
+          });
+        }
+        inBackground('The project-wide checks', checkProject);
+      });
+    });
   });
 
   // --- Requests -----------------------------------------------------------------------
@@ -285,37 +333,45 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   // The client sends the hybris.checks and hybris.impex.format settings when they change: publish
   // the problems again (the formatter reads its options when asked).
-  connection.onDidChangeConfiguration(async ({ settings }) => {
-    checks.update(settings);
-    scheduleProjectChecks(0);
-    impexFormat = impexFormatOptions((settings as { hybris?: { impex?: { format?: unknown } } } | undefined)?.hybris?.impex?.format);
-    await ready;
-    publishDiagnostics();
-    validateOpenScripts();
-  });
+  connection.onDidChangeConfiguration(({ settings }) =>
+    guard('Applying the changed settings', async () => {
+      checks.update(settings);
+      scheduleProjectChecks(0);
+      impexFormat = impexFormatOptions((settings as { hybris?: { impex?: { format?: unknown } } } | undefined)?.hybris?.impex?.format);
+      await ready;
+      publishDiagnostics();
+      validateOpenScripts();
+    }),
+  );
 
   const pendingUpdates = new Map<string, ReturnType<typeof setTimeout>>();
 
-  documents.onDidChangeContent(({ document }) => {
-    scheduleUpdate(document.uri, 300);
-    // Backoffice config problems are published with the other configuration problems.
-    if (document.uri.endsWith('-backoffice-config.xml')) schedulePublish(300);
-    if (isValidated(document)) scheduleScriptValidation(document.uri, 300);
-  });
-  documents.onDidClose(({ document }) => {
-    scheduleUpdate(document.uri, 0);
-    parsedDocuments.forget(document.uri);
-    if (isValidated(document)) {
-      clearTimeout(pendingValidations.get(document.uri));
-      pendingValidations.delete(document.uri);
-      // Checked project-wide: its problems as saved on disk; else none once closed.
-      const file = fileOf(document.uri);
-      const project = file && projectChecked.has(document.uri) ? workspace?.projectFor(file) : undefined;
-      void connection.sendDiagnostics({ uri: document.uri, diagnostics: (project && file && checkFile(project, file)) || [] });
-    }
-  });
+  documents.onDidChangeContent(({ document }) =>
+    guard(`Taking in the edit of ${document.uri}`, () => {
+      scheduleUpdate(document.uri, 300);
+      // Backoffice config problems are published with the other configuration problems.
+      if (document.uri.endsWith('-backoffice-config.xml')) schedulePublish(300);
+      if (isValidated(document)) scheduleScriptValidation(document.uri, 300);
+    }),
+  );
+  documents.onDidClose(({ document }) =>
+    guard(`Closing ${document.uri}`, () => {
+      scheduleUpdate(document.uri, 0);
+      parsedDocuments.forget(document.uri);
+      if (isValidated(document)) {
+        clearTimeout(pendingValidations.get(document.uri));
+        pendingValidations.delete(document.uri);
+        // Checked project-wide: its problems as saved on disk; else none once closed.
+        const file = fileOf(document.uri);
+        const project = file && projectChecked.has(document.uri) ? workspace?.projectFor(file) : undefined;
+        sendProblems(document.uri, (project && file && checkFile(project, file)) || []);
+      }
+    }),
+  );
 
-  connection.onDidChangeWatchedFiles(async ({ changes }) => {
+  connection.onDidChangeWatchedFiles(({ changes }) => guard('Taking in the files changed on disk', () => filesChanged(changes)));
+
+  async function filesChanged(changes: FileEvent[]): Promise<void> {
     await ready;
     const reload = new Set<ProjectState>();
     const springChanged = new Set<ProjectState>();
@@ -337,18 +393,18 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         if (project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file) || file.endsWith('-backoffice-config.xml')) itemsChanged = true;
       }
     }
-    for (const project of reload) logProject(project, project.load());
-    for (const project of reload) inBackground(readCompiledInBackground(project));
+    const loaded = [...reload].filter(loadProject);
+    for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
     for (const project of springChanged) if (!reload.has(project)) project.rebuildSpringIndex();
     if (reload.size > 0 || itemsChanged || springChanged.size > 0) publishDiagnostics();
     if (reload.size > 0) {
-      void connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION);
+      void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION));
     }
     // Types or properties may have changed under the open ImpEx and query files.
     if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();
     // Saved, added or removed ImpEx, query and process files, or what they depend on, project-wide.
     if (checksProjectWide()) scheduleProjectChecks(changes.some((c) => /-(items|beans)\.xml$|\.properties$/.test(c.uri)) ? 2000 : 500);
-  });
+  }
 
   function scheduleUpdate(uri: string, delayMs: number): void {
     if (disposed) return;
@@ -360,14 +416,14 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       clearTimeout(pendingUpdates.get(file));
       pendingUpdates.set(
         file,
-        setTimeout(() => {
+        later(`Updating the Spring index after an edit of ${file}`, delayMs, () => {
           pendingUpdates.delete(file);
           if (project.javaFileChanged(file, 'edited')) {
             project.rebuildSpringIndex();
             validateOpenScripts();
             publishDiagnostics();
           }
-        }, delayMs),
+        }),
       );
       return;
     }
@@ -375,7 +431,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     clearTimeout(pendingUpdates.get(file));
     pendingUpdates.set(
       file,
-      setTimeout(() => {
+      later(`Updating the indexes after an edit of ${file}`, delayMs, () => {
         pendingUpdates.delete(file);
         project.updateFile(file);
         // Open process files check their beans against the Spring index; Spring files are checked whole.
@@ -388,7 +444,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
           publishDiagnostics();
           validateOpenScripts();
         }
-      }, delayMs),
+      }),
     );
   }
 
@@ -403,7 +459,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   function schedulePublish(delayMs: number): void {
     if (disposed) return;
     clearTimeout(pendingPublish);
-    pendingPublish = setTimeout(publishDiagnostics, delayMs);
+    pendingPublish = later('Publishing problems', delayMs, publishDiagnostics);
   }
 
   function scheduleScriptValidation(uri: string, delayMs: number): void {
@@ -411,10 +467,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     clearTimeout(pendingValidations.get(uri));
     pendingValidations.set(
       uri,
-      setTimeout(() => {
+      later(`Checking ${uri}`, delayMs, () => {
         pendingValidations.delete(uri);
-        inBackground(validateScript(uri));
-      }, delayMs),
+        inBackground(`Checking ${uri}`, () => validateScript(uri));
+      }),
     );
   }
 
@@ -422,7 +478,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   async function validateScript(uri: string): Promise<void> {
     const here = await locate(uri, { line: 0, character: 0 });
     const problems = here?.kind.problems;
-    if (here && problems) void connection.sendDiagnostics({ uri, diagnostics: checks.apply(problems.checks, problems.open(here)) });
+    if (here && problems) sendProblems(uri, checks.apply(problems.checks, problems.open(here)));
   }
 
   function validateOpenScripts(): void {
@@ -543,10 +599,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       for (const [file, diagnostics] of byFile) {
         const uri = toUri(file);
         current.add(uri);
-        void connection.sendDiagnostics({ uri, diagnostics });
+        sendProblems(uri, diagnostics);
       }
     }
-    for (const uri of publishedDiagnostics) if (!current.has(uri)) void connection.sendDiagnostics({ uri, diagnostics: [] });
+    for (const uri of publishedDiagnostics) if (!current.has(uri)) sendProblems(uri, []);
     publishedDiagnostics.clear();
     for (const uri of current) publishedDiagnostics.add(uri);
   }
@@ -584,7 +640,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   function scheduleProjectChecks(delayMs: number): void {
     if (disposed) return;
     clearTimeout(pendingProjectChecks);
-    pendingProjectChecks = setTimeout(() => inBackground(checkProject()), delayMs);
+    pendingProjectChecks = later('The project-wide checks', delayMs, () => inBackground('The project-wide checks', checkProject));
   }
 
   /** The problems of one ImpEx, query or process file, read from disk (or the editor). */
@@ -616,7 +672,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
           const uri = toUri(file);
           seen.add(uri);
           if (documents.get(uri)) continue;
-          void connection.sendDiagnostics({ uri, diagnostics: checkFile(project, file) ?? [] });
+          sendProblems(uri, checkFile(project, file) ?? []);
           projectChecked.add(uri);
           if (performance.now() - slice >= 40) {
             await new Promise((resolve) => setImmediate(resolve));
@@ -628,7 +684,28 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     for (const uri of projectChecked) {
       if (seen.has(uri)) continue;
       projectChecked.delete(uri);
-      if (!documents.get(uri)) void connection.sendDiagnostics({ uri, diagnostics: [] });
+      if (!documents.get(uri)) sendProblems(uri, []);
+    }
+  }
+
+  /**
+   * Loads a project (again); returns whether it loaded. One that fails is left empty (see
+   * ProjectState.load), logged with its error, and told to the user once until it loads again.
+   */
+  function loadProject(project: ProjectState): boolean {
+    const dir = project.layout.hybrisDir;
+    try {
+      logProject(project, project.load());
+      failedLoads.delete(project);
+      return true;
+    } catch (error) {
+      logFailure(`Loading the installation in ${dir}`, error);
+      if (!failedLoads.has(project)) {
+        failedLoads.add(project);
+        const message = `SAP Commerce: the installation in ${dir} couldn't be loaded, so its files get no navigation or checks. The error is in the Output panel, under "${SERVER_NAME}". It's loaded again when localextensions.xml or an extensioninfo.xml changes.`;
+        void guard('Showing that a project failed to load', () => connection.window.showErrorMessage(message));
+      }
+      return false;
     }
   }
 

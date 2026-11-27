@@ -2,6 +2,12 @@
 
 One minor version per phase of the plan.
 
+## 0.17.0
+
+- A project that fails to load no longer keeps the extension starting forever (you're told once),
+  and an error in background work no longer stops the language server; both errors are in the
+  server's output.
+
 ## 0.16.1
 
 - Go to Definition and hover work in Git's read-only views of a Java file (a staged file, `HEAD`,
