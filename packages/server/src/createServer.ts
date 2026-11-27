@@ -24,13 +24,9 @@ import {
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
 import { DocumentCache } from './documentCache';
-import { backofficeDiagnosticsByFile } from './features/backoffice';
-import { diagnosticsByFile } from './features/extensionConfig';
 import type { Answer, DocumentHere, FileKind, Here } from './features/fileKind';
 import { isValidated, kindInProject, kindWithoutProject, linksOf, savedProblemsOf, scriptKindOf } from './features/fileKinds';
-import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
 import { quickFixes } from './features/quickFixes';
-import { springDiagnosticsByFile } from './features/springChecks';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
@@ -54,8 +50,9 @@ import {
 import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
 import { ProblemHub } from './problemHub';
 import { projectCheckFiles } from './projectChecks';
+import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
-import { isExtensionConfigFile, Workspace, type JavaChange, type LoadStats, type ProjectState } from './workspace';
+import { Workspace, type DiskChange, type LoadStats, type ProjectState } from './workspace';
 
 export interface ServerOptions {
   /** The extension version: shown in serverInfo, and part of the cache key. */
@@ -415,30 +412,25 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   async function filesChanged(changes: FileEvent[]): Promise<void> {
     await ready;
-    const reload = new Set<ProjectState>();
-    const springChanged = new Set<ProjectState>();
-    let itemsChanged = false;
+    // Each project takes its changes in one go: each index it changed rebuilt once.
+    const byProject = new Map<ProjectState, DiskChange[]>();
     for (const change of changes) {
       const file = fileOf(change.uri);
       const project = file ? workspace?.projectFor(file) : undefined;
       if (!file || !project) continue;
-      const addedOrRemoved = change.type !== FileChangeType.Changed;
-      if (file.endsWith('.java')) {
-        // A component scan may find a new class, lose one, or see a bean renamed.
-        const kind: JavaChange = change.type === FileChangeType.Created ? 'created' : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
-        if (project.javaFileChanged(file, kind)) springChanged.add(project);
-      } else if (isExtensionConfigFile(file) || (addedOrRemoved && /-(items|beans)\.xml$/.test(file))) reload.add(project);
-      else if (file.endsWith('.impex')) {
-        if (addedOrRemoved) project.impex.forgetFileList();
-      } else if (!documents.get(change.uri)) {
-        project.updateFile(file);
-        if (project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file) || file.endsWith('-backoffice-config.xml')) itemsChanged = true;
-      }
+      const kind = change.type === FileChangeType.Created ? 'created' : change.type === FileChangeType.Deleted ? 'deleted' : 'changed';
+      byProject.set(project, [...(byProject.get(project) ?? []), { file, change: kind, open: Boolean(documents.get(change.uri)) }]);
+    }
+    const reload = new Set<ProjectState>();
+    let problemsChanged = false;
+    for (const [project, list] of byProject) {
+      const taken = project.takeChanges(list);
+      if (taken.reload) reload.add(project);
+      if (taken.problems) problemsChanged = true;
     }
     const loaded = [...reload].filter(loadProject);
     for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
-    for (const project of springChanged) if (!reload.has(project)) project.rebuildSpringIndex();
-    if (reload.size > 0 || itemsChanged || springChanged.size > 0) publishDiagnostics();
+    if (reload.size > 0 || problemsChanged) publishDiagnostics();
     if (reload.size > 0) {
       void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION));
     }
@@ -446,6 +438,35 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();
     // Saved, added or removed ImpEx, query and process files, or what they depend on, project-wide.
     if (checksProjectWide()) scheduleProjectChecks(changes.some((c) => /-(items|beans)\.xml$|\.properties$/.test(c.uri)) ? 2000 : 500);
+    scheduleCacheSave();
+  }
+
+  let pendingSave: ReturnType<typeof setTimeout> | undefined;
+
+  /**
+   * Writes the caches a little after the changes, off the path that answers requests (a Spring
+   * cache is tens of MB): changes that come in a row are written once. A save lost because the
+   * process ended costs a parse of those files at the next start.
+   */
+  function scheduleCacheSave(): void {
+    if (disposed || !workspace?.projects.some((p) => p.hasUnsavedCaches())) return;
+    cancel(pendingSave);
+    pendingSave = later('Saving the caches', 2000, saveCaches);
+  }
+
+  /** A save that is waiting, now. */
+  function flushCacheSave(): void {
+    if (pendingSave === undefined) return;
+    cancel(pendingSave);
+    saveCaches();
+  }
+
+  // VS Code asks before it ends the server.
+  connection.onShutdown(() => flushCacheSave());
+
+  function saveCaches(): void {
+    pendingSave = undefined;
+    for (const project of workspace?.projects ?? []) void guard(`Saving the caches of ${project.layout.hybrisDir}`, () => project.saveCaches());
   }
 
   function scheduleUpdate(uri: string, delayMs: number): void {
@@ -476,6 +497,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       later(`Updating the indexes after an edit of ${file}`, delayMs, () => {
         pendingUpdates.delete(file);
         project.updateFile(file);
+        scheduleCacheSave();
         // Open process files check their beans against the Spring index; Spring files are checked whole.
         if (project.isSpringFile(file)) {
           validateOpenScripts();
@@ -626,19 +648,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   function publishDiagnostics(): void {
     const byUri = new Map<string, Diagnostic[]>();
     for (const project of workspace?.projects ?? []) {
-      // Configuration problems and the items.xml checks, which can land in the same file; each kind
-      // as its settings want it.
-      const byFile = checks.applyByFile('configuration', diagnosticsByFile(project.model));
-      const kinds = [
-        checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
-        checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
-        checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
-        checks.applyByFile('springXml', springDiagnosticsByFile(project)),
-      ];
-      for (const kind of kinds) {
-        for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
-      }
-      for (const [file, diagnostics] of byFile) byUri.set(toUri(file), diagnostics);
+      for (const [file, diagnostics] of projectProblemsByFile(project, checks, openText)) byUri.set(toUri(file), diagnostics);
     }
     // Computed whole before anything changes: a throw above leaves the problems as they were.
     problems.replaceAll('project', byUri);
@@ -762,6 +772,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       cancel(warmUp);
       cancel(pendingPublish);
       cancel(pendingProjectChecks);
+      flushCacheSave();
       for (const pending of [pendingUpdates, pendingValidations]) {
         for (const timer of pending.values()) cancel(timer);
         pending.clear();

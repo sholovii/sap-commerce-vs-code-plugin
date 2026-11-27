@@ -83,6 +83,11 @@ export class FileCache<T> {
     }
   }
 
+  /** Whether there are changes that save() would write. */
+  get unsaved(): boolean {
+    return this.cacheFile !== undefined && this.dirty;
+  }
+
   save(): void {
     if (!this.cacheFile || !this.dirty) return;
     const data: CacheFile<T> = { version: this.version, entries: Object.fromEntries(this.entries) };

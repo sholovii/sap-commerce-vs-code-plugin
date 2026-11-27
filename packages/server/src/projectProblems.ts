@@ -1,0 +1,25 @@
+// The problems published for a project as a whole: its configuration, and the items.xml,
+// beans.xml, Backoffice and Spring checks, by file.
+import type { Diagnostic } from 'vscode-languageserver';
+import type { CheckSettings } from './checkSettings';
+import { backofficeDiagnosticsByFile } from './features/backoffice';
+import { diagnosticsByFile } from './features/extensionConfig';
+import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
+import { springDiagnosticsByFile } from './features/springChecks';
+import type { OpenDocumentText, ProjectState } from './workspace';
+
+export function projectProblemsByFile(project: ProjectState, checks: CheckSettings, openText: OpenDocumentText): Map<string, Diagnostic[]> {
+  // Configuration problems and the items.xml checks, which can land in the same file; each kind
+  // as its settings want it.
+  const byFile = checks.applyByFile('configuration', diagnosticsByFile(project.model));
+  const kinds = [
+    checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
+    checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
+    checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
+    checks.applyByFile('springXml', springDiagnosticsByFile(project)),
+  ];
+  for (const kind of kinds) {
+    for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
+  }
+  return byFile;
+}

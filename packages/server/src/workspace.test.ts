@@ -1,10 +1,10 @@
 import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findLayoutsInFolder } from '@vscode-hybris/core';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { findLayoutsInFolder, type SpringFile } from '@vscode-hybris/core';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { FileCache } from './fileCache';
-import { Workspace } from './workspace';
+import { sameImports, Workspace } from './workspace';
 
 const fixture = path.resolve(import.meta.dirname, '../../../fixtures/shop');
 
@@ -101,6 +101,76 @@ describe('Workspace', () => {
     writeFileSync(shopcoreItems, readFileSync(shopcoreItems, 'utf8') + '\n<!-- changed -->\n');
     const third = createWorkspace(storage).projects[0]!.load();
     expect(third).toMatchObject({ cacheHits: 25, cacheMisses: 1 });
+  });
+
+  it('keeps the files of the Spring contexts while no imports change, and lays them out again otherwise', () => {
+    const [project] = createWorkspace().projects;
+    project!.load();
+    const resources = path.join(root, 'hybris', 'bin', 'custom', 'shop', 'shopcore', 'resources');
+    const spring = path.join(resources, 'shopcore-spring.xml');
+    const facades = path.join(root, 'hybris', 'bin', 'custom', 'shop', 'shopfacades', 'resources', 'shopfacades-spring.xml');
+    const layouts = vi.spyOn(project as unknown as { laySpringContexts(): unknown }, 'laySpringContexts');
+    const core = () => project!.spring.context('core')!.files;
+
+    // A bean edited in, a batch with the file as it is: the same files, a new index each time.
+    const before = project!.spring;
+    open.set(spring, readFileSync(spring, 'utf8').replace('</beans>', '<bean id="editedBean" class="java.lang.Object"/></beans>'));
+    expect(project!.updateFile(spring)).toBe(true);
+    expect(project!.spring.resolve('core', 'editedBean')).toBeDefined();
+    open.delete(spring);
+    expect(project!.takeChanges([{ file: spring, change: 'changed' }, { file: facades, change: 'changed' }])).toEqual({ reload: false, problems: true });
+    expect(project!.spring.resolve('core', 'editedBean')).toBeUndefined();
+    expect(project!.spring).not.toBe(before);
+    expect(layouts).not.toHaveBeenCalled();
+
+    // An import, a properties file, a file added: laid out again.
+    const extra = path.join(resources, 'shopcore-extra-spring.xml');
+    writeFileSync(extra, '<beans><bean id="extraBean" class="java.lang.Object"/></beans>');
+    writeFileSync(spring, readFileSync(spring, 'utf8').replace('</beans>', '<import resource="shopcore-extra-spring.xml"/></beans>'));
+    project!.takeChanges([{ file: spring, change: 'changed' }]);
+    expect(layouts).toHaveBeenCalledTimes(1);
+    expect(core()).toContain(extra);
+    expect(project!.spring.resolve('core', 'extraBean')).toBeDefined();
+    project!.takeChanges([{ file: path.join(root, 'hybris', 'config', 'local.properties'), change: 'changed' }]);
+    expect(layouts).toHaveBeenCalledTimes(2);
+    project!.takeChanges([{ file: path.join(resources, 'other.xml'), change: 'created' }]);
+    project!.rebuildSpringIndex();
+    expect(layouts).toHaveBeenCalledTimes(3);
+
+    // A file of a context gone, with no event of its own (its folder removed, say).
+    rmSync(facades);
+    project!.rebuildSpringIndex();
+    expect(layouts).toHaveBeenCalledTimes(4);
+    expect(core()).not.toContain(facades);
+    // And with one.
+    rmSync(extra);
+    project!.takeChanges([{ file: extra, change: 'deleted' }]);
+    expect(layouts).toHaveBeenCalledTimes(5);
+    expect(core()).not.toContain(extra);
+    expect(project!.spring.resolve('core', 'extraBean')).toBeUndefined();
+  });
+
+  it('takes a batch with an extension configuration file as a reload, and leaves the rest to it', () => {
+    const [project] = createWorkspace().projects;
+    project!.load();
+    open.set(shopcoreItems, readFileSync(shopcoreItems, 'utf8').replace('code="Warranty"', 'code="Guarantee"'));
+    const changes = [
+      { file: shopcoreItems, change: 'changed' as const },
+      { file: path.join(root, 'hybris', 'config', 'localextensions.xml'), change: 'changed' as const },
+    ];
+    expect(project!.takeChanges(changes)).toEqual({ reload: true, problems: true });
+    expect(project!.types.get('Guarantee')).toBeUndefined();
+    // Added and removed items.xml and beans.xml files change the extensions' files: a reload too.
+    expect(project!.takeChanges([{ file: path.join(root, 'hybris', 'bin', 'custom', 'shop', 'shopcore', 'resources', 'more-items.xml'), change: 'created' }]).reload).toBe(true);
+  });
+
+  it('compares the imports of two parses of a Spring file', () => {
+    const file = (...resources: string[]) =>
+      ({ file: 'a.xml', extension: 'a', beans: [], aliases: [], references: [], scans: [], imports: resources.map((resource) => ({ resource })) }) as unknown as SpringFile;
+    expect(sameImports(file('a.xml', 'b.xml'), file('a.xml', 'b.xml'))).toBe(true);
+    expect(sameImports(file('a.xml', 'b.xml'), file('b.xml', 'a.xml'))).toBe(false);
+    expect(sameImports(file('a.xml'), file('a.xml', 'b.xml'))).toBe(false);
+    expect(sameImports(file(), file())).toBe(true);
   });
 
   it('finds the project a file belongs to', () => {

@@ -7,6 +7,8 @@ One minor version per phase of the plan.
 - A project that fails to load no longer keeps the extension starting forever (you're told once),
   and an error in background work no longer stops the language server; both errors are in the
   server's output.
+- After a branch switch or a pull, the language server takes in the changed files at once and
+  keeps answering, instead of going quiet for seconds; typing in Spring XML is lighter.
 
 ## 0.16.1
 

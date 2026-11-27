@@ -1,6 +1,6 @@
 // What the server knows about each SAP Commerce installation in the workspace,
 // kept up to date as files change.
-import { readdirSync, statSync } from 'node:fs';
+import { existsSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import {
   BeanIndex,
@@ -35,7 +35,9 @@ import {
   type JarListing,
   type JavaClassInfo,
   type ProjectModel,
+  type SpringContext,
   type SpringFile,
+  type SpringJava,
   type SpringResources,
 } from '@vscode-hybris/core';
 import { ClassMembersIndex } from './classMembers';
@@ -71,6 +73,53 @@ interface Caches {
 /** How a Java file changed: saved or changed on disk, added, removed, or edited in the editor (not saved). */
 export type JavaChange = 'changed' | 'created' | 'deleted' | 'edited';
 
+/** A file changed on disk, as the client's file watchers report it. */
+export interface DiskChange {
+  file: string;
+  change: 'created' | 'changed' | 'deleted';
+  /** Open in the editor: the editor's text counts, and its edits are taken in as they come. */
+  open?: boolean;
+}
+
+/** What a batch of changes on disk left to do for a project. */
+export interface ChangesTaken {
+  /** The extensions must be discovered again: load the project. */
+  reload: boolean;
+  /** What the project's checks (items.xml, beans.xml, Backoffice, Spring) look at may have changed. */
+  problems: boolean;
+}
+
+/** Where a rebuild of the Spring index spends its time, in ms. */
+export interface SpringRebuildProfile {
+  /** Finding the files of each context: properties, web.xml, imports, load order (and parsing what isn't parsed yet). */
+  contextsMs: number;
+  /** Component scans and configuration classes. */
+  scansMs: number;
+  /** Registering the beans and aliases of the files, in context order, and the lookups by class and name. */
+  registrationsMs: number;
+}
+
+/** Whether a change on disk means the extension list must be discovered again. */
+export function needsReload({ file, change }: DiskChange): boolean {
+  return isExtensionConfigFile(file) || (change !== 'changed' && /-(items|beans)\.xml$/.test(file));
+}
+
+/** The indexes a changed file can be in. */
+type IndexKind = 'types' | 'beans' | 'spring';
+
+/** How the Spring contexts were laid out, and from what. */
+interface SpringLayout {
+  model: ProjectModel;
+  jars: JarContents | undefined;
+  resources: SpringResources;
+  contexts: SpringContext[];
+}
+
+/** Whether two parses of a Spring file import the same locations, in the same order. */
+export function sameImports(before: SpringFile, after: SpringFile): boolean {
+  return before.imports.length === after.imports.length && before.imports.every((i, n) => i.resource === after.imports[n]!.resource);
+}
+
 const emptySpringFile = (file: string, extension: string): SpringFile => ({ file, extension, beans: [], aliases: [], references: [], imports: [], scans: [] });
 
 export class ProjectState {
@@ -90,6 +139,13 @@ export class ProjectState {
   private readonly itemsFiles = new Map<string, ItemsFile>();
   private readonly beansFiles = new Map<string, BeansFile>();
   private readonly springFiles = new Map<string, SpringFile>();
+  /** Spring files read again after a change, for the next rebuild to take (not to parse them twice). */
+  private readonly rereadSpring = new Map<string, SpringFile>();
+  /**
+   * The files of each context, kept from one Spring index to the next: they change only with the
+   * model, the jars' XML, the properties and web.xml, the imports of a file, or files coming or going.
+   */
+  private springLayout: SpringLayout | undefined;
   /** The classes and XML files of the project's jars: read after loading (readJarsInBackground). */
   jarContents: JarContents | undefined;
   /** The setters and supertypes of classes, for Spring XML's properties. */
@@ -176,6 +232,8 @@ export class ProjectState {
     });
     const springMs = timed(() => {
       this.springFiles.clear();
+      this.rereadSpring.clear();
+      this.springLayout = undefined;
       this.rebuildSpring();
     });
     return { discoveryMs: model.durationMs, typesMs, beansMs, springMs };
@@ -208,29 +266,82 @@ export class ProjectState {
 
   /**
    * Re-reads a changed file (from the editor if open) and rebuilds what depends on it.
-   * Returns false if the file doesn't matter to any index.
+   * Returns false if the file doesn't matter to any index. The caches are saved by saveCaches.
    */
   updateFile(file: string): boolean {
-    const name = path.basename(file);
+    const index = this.reread(file, 'changed');
+    if (!index) return false;
+    this.rebuild(new Set([index]));
+    return true;
+  }
+
+  /**
+   * Takes in a batch of files changed on disk: re-reads each, then rebuilds each index they
+   * change once. Open files are left to their edits. The caches are saved by saveCaches.
+   */
+  takeChanges(changes: readonly DiskChange[]): ChangesTaken {
+    // The project is built again from scratch: the other changes come with it.
+    if (changes.some(needsReload)) return { reload: true, problems: true };
+    const indexes = new Set<IndexKind>();
+    let problems = false;
+    for (const { file, change, open } of changes) {
+      if (file.endsWith('.java')) {
+        // A component scan may find a new class, lose one, or see a bean renamed.
+        if (this.javaFileChanged(file, change)) indexes.add('spring');
+        continue;
+      }
+      if (file.endsWith('.impex')) {
+        if (change !== 'changed') this.impex.forgetFileList();
+        continue;
+      }
+      // A file added or removed can change what a classpath location or a pattern stands for.
+      if (change !== 'changed' && file.endsWith('.xml')) this.springLayout = undefined;
+      if (open) continue;
+      const index = this.reread(file, change);
+      if (index) indexes.add(index);
+      if (this.isItemsFile(file) || this.isBeansFile(file) || this.isSpringFile(file) || file.endsWith('-backoffice-config.xml')) problems = true;
+    }
+    this.rebuild(indexes);
+    return { reload: false, problems: problems || indexes.has('spring') };
+  }
+
+  /** Reads a changed file again, without rebuilding; returns the index it belongs to. */
+  private reread(file: string, change: DiskChange['change']): IndexKind | undefined {
     const items = this.itemsFileOrder.find((f) => f.file === file);
     if (items) {
       this.itemsFiles.set(file, this.parseItems(file, items.extension));
-      this.rebuildTypes();
-    } else if (this.beansFileOrder.some((f) => f.file === file)) {
-      const entry = this.beansFileOrder.find((f) => f.file === file)!;
-      this.beansFiles.set(file, this.parseBeans(file, entry.extension));
-      this.rebuildBeans();
-    } else if (this.springFiles.has(file)) {
-      this.springFiles.delete(file);
-      this.rebuildSpring();
-    } else if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
-      this.properties = undefined;
-      this.rebuildSpring();
-    } else {
-      return false;
+      return 'types';
     }
-    this.saveCaches();
-    return true;
+    const beans = this.beansFileOrder.find((f) => f.file === file);
+    if (beans) {
+      this.beansFiles.set(file, this.parseBeans(file, beans.extension));
+      return 'beans';
+    }
+    const spring = this.springFiles.get(file);
+    if (spring) {
+      this.springFiles.delete(file);
+      // The contexts read the same files as long as no file's imports changed.
+      if (change === 'deleted') this.springLayout = undefined;
+      else {
+        const now = this.readSpring(file, spring.extension);
+        this.rereadSpring.set(file, now);
+        if (!sameImports(spring, now)) this.springLayout = undefined;
+      }
+      return 'spring';
+    }
+    const name = path.basename(file);
+    if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
+      this.properties = undefined;
+      this.springLayout = undefined;
+      return 'spring';
+    }
+    return undefined;
+  }
+
+  private rebuild(indexes: ReadonlySet<IndexKind>): void {
+    if (indexes.has('types')) this.rebuildTypes();
+    if (indexes.has('beans')) this.rebuildBeans();
+    if (indexes.has('spring')) this.rebuildSpring();
   }
 
   /** Whether a Java file is in a package a component scan looks at. */
@@ -416,10 +527,15 @@ export class ProjectState {
   private parseSpring(file: string, extension: string): SpringFile {
     let spring = this.springFiles.get(file);
     if (!spring) {
-      spring = jarEntryOf(file) ? this.parseJarSpring(file, extension) : this.parse(this.caches.spring, file, (text) => parseSpringXml(text, file, extension), () => emptySpringFile(file, extension));
+      spring = this.rereadSpring.get(file) ?? this.readSpring(file, extension);
       this.springFiles.set(file, spring);
     }
     return spring;
+  }
+
+  /** A Spring file as it is now: from the editor if open, a jar, or the cache. */
+  private readSpring(file: string, extension: string): SpringFile {
+    return jarEntryOf(file) ? this.parseJarSpring(file, extension) : this.parse(this.caches.spring, file, (text) => parseSpringXml(text, file, extension), () => emptySpringFile(file, extension));
   }
 
   /** A Spring file inside a jar, parsed again only when the jar changes. */
@@ -458,18 +574,59 @@ export class ProjectState {
     this.beans = new BeanIndex(this.beansFileOrder.flatMap((f) => this.beansFiles.get(f.file) ?? []));
   }
 
-  private rebuildSpring(): void {
-    const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
-    // Once the jars are read, classpath locations no resources folder has are looked for in them.
-    const resources = springResources(this.model, readImports, this.jarContents);
+  /** Rebuilds the Spring index and says where the time went (for the performance smoke). */
+  profileSpringRebuild(): SpringRebuildProfile {
+    const profile = { contextsMs: 0, scansMs: 0, registrationsMs: 0 };
+    this.rebuildSpring(profile);
+    return profile;
+  }
+
+  private rebuildSpring(profile?: SpringRebuildProfile): void {
+    const started = performance.now();
+    const { resources, contexts } = this.currentSpringLayout();
     this.springResources = resources;
-    const contexts = springContextsOf(this.model, readImports, resources);
+    const laidOut = performance.now();
     this.scanner.reset();
+    let java: SpringJava = this.scanner;
+    if (profile) {
+      const scanner = this.scanner;
+      const timed = <T>(work: () => T): T => {
+        const at = performance.now();
+        try {
+          return work();
+        } finally {
+          profile.scansMs += performance.now() - at;
+        }
+      };
+      java = { beans: (scan, context) => timed(() => scanner.beans(scan, context)), configuration: (name, context, extension) => timed(() => scanner.configuration(name, context, extension)) };
+    }
     this.spring = new SpringIndex(contexts, this.springFiles, dependencyChecker(this.model), {
-      java: this.scanner,
+      java,
       resources,
       parse: (file, extension) => this.parseSpring(file, extension),
     });
+    // What wasn't taken is no longer read by any context.
+    this.rereadSpring.clear();
+    if (profile) {
+      profile.contextsMs += laidOut - started;
+      profile.registrationsMs += performance.now() - laidOut - profile.scansMs;
+    }
+  }
+
+  /** The files of each context: the last layout while nothing it depends on changed, else laid out again. */
+  private currentSpringLayout(): SpringLayout {
+    const known = this.springLayout;
+    // A file gone without its own event (its folder removed, say) counts too.
+    const intact = (layout: SpringLayout) => layout.contexts.every((c) => c.files.every((f) => jarEntryOf(f) !== undefined || existsSync(f)));
+    if (known && known.model === this.model && known.jars === this.jarContents && intact(known)) return known;
+    return (this.springLayout = this.laySpringContexts());
+  }
+
+  private laySpringContexts(): SpringLayout {
+    const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
+    // Once the jars are read, classpath locations no resources folder has are looked for in them.
+    const resources = springResources(this.model, readImports, this.jarContents);
+    return { model: this.model, jars: this.jarContents, resources, contexts: springContextsOf(this.model, readImports, resources) };
   }
 
   /** What a Java file declares for component scanning: from the editor if open, else cached. */
@@ -484,7 +641,13 @@ export class ProjectState {
     }
   }
 
-  private saveCaches(): void {
+  /** Whether a cache has changes not written to disk yet. */
+  hasUnsavedCaches(): boolean {
+    return Object.values(this.caches).some((cache: FileCache<unknown>) => cache.unsaved);
+  }
+
+  /** Writes what changed in the caches to disk. */
+  saveCaches(): void {
     this.caches.items.save();
     this.caches.beans.save();
     this.caches.spring.save();

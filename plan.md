@@ -164,7 +164,7 @@ docs/        spike results and decisions
 | 18.2 | One table of features per file kind | 1.5–2 | 18.1 | done |
 | 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | done |
 | 18.4 | One place publishes problems | 1 | 18.2 | done |
-| 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | todo |
+| 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | done |
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | todo |
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | todo |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | todo |
@@ -1513,10 +1513,12 @@ they're done one at a time, in this order. 18.1 comes first because it gives tes
 the server over the protocol, which the later chunks use.
 
 Measured before the phase on the reference project (152 loaded extensions, 2,258 types, 401
-Spring files): startup 1.35 s without the cache and 0.75 s with it, 72 MB of heap; rebuilding
-the Spring index 182 ms; items.xml, beans.xml and Backoffice checks under 12 ms together. In
-two real workspaces the caches are 31 and 49 MB of JSON (the Spring cache alone 19 and 32 MB),
-120–240 ms to read and 40–100 ms to serialise.
+Spring files): startup 0.62–0.64 s without the cache and 0.36–0.41 s with it, 72 MB of heap;
+rebuilding the Spring index 81–83 ms; items.xml, beans.xml and Backoffice checks under 8 ms
+together. (The review's first run, on a busier machine, gave about twice that: 1.35 s, 0.75 s
+and 182 ms. The figures in the chunks' "Why" below come from that run; each Outcome has what
+was measured again.) In two real workspaces the caches are 31 and 49 MB of JSON (the Spring
+cache alone 19 and 32 MB), 120–240 ms to read and 40–100 ms to serialise.
 
 **18.1 The server as a factory, and tests over the protocol** (1.5–2 days). Needs: –.
 - Why: `server/src/server.ts` is 949 lines with 15 module-level variables and calls
@@ -1673,6 +1675,63 @@ Needs: 18.4.
   asks for it, whichever the profile supports. A request after an edit always sees the edit.
 - Done when a batch of 30 changed Spring files costs about one rebuild and one save, and the
   cost of an edit in a Spring file is measured and lower.
+- Outcome: measured first. `server/smoke/performance.smoke.ts` now also reports, on the
+  reference project once the jars are read (410 Spring files): the jar readers, the Spring
+  rebuild and its parts (`ProjectState.profileSpringRebuild`), the Spring checks and every check
+  of the project (`projectProblemsByFile` in `server/src/projectProblems.ts`, moved out of
+  `publishDiagnostics` so both call it), a batch of the 30 largest own Spring files and of the 14
+  own items.xml files through `ProjectState.takeChanges` (the watched-files path, moved out of
+  `filesChanged`; "changed" by forgetting their cache entries, so they're read and parsed again
+  and nothing is written into the project; caches in a temp folder), and an edit of the largest
+  own Spring file in an editor text. Median of five where repeated, three runs each; on this
+  machine the rebuild is 77 ms, not the 182 ms measured before the phase. Where the 77 ms went:
+  laying out the contexts (properties, web.xml, locations resolved against 152 resources folders,
+  imports followed) 44 ms, component scans and configuration classes 17 ms, registrations 15 ms.
+  Before → after: Spring rebuild (a Java change, a file changed with the same imports) 77 → 34 ms
+  (contexts 44 → 1 ms; scans and registrations unchanged); laid out again (a properties change,
+  an import) 77 → 78 ms; a batch of 30 Spring files 3,730–3,880 ms → 45–47 ms, then one save of
+  46–48 ms two seconds later; a batch of 14 items.xml files 200–216 ms → 7–8 ms, then a save of
+  10–12 ms; an edit of the largest own Spring file (79 beans) after the pause 78–80 → 34–36 ms,
+  with every check after it 105–111 → 62–63 ms. Unchanged and not worked on: the Spring checks
+  23 ms, every check 29 ms, the jar readers (jars without sources 410–460 ms with a longest
+  stretch of 130 ms; what the jars hold 750–790 ms, longest stretch 213 ms). The smoke checks the
+  index with the contexts kept is the same as laid out again (contexts, files, and the winner of
+  every name).
+- How: `filesChanged` groups the changes by project, and `takeChanges` re-reads each changed file
+  (`reread`), then rebuilds the types, beans and Spring index once each, at most; a
+  localextensions.xml, an extensioninfo.xml, or an items.xml or beans.xml added or removed makes
+  it return `reload` with nothing else done, and `filesChanged` loads the project once. The order
+  after it is as before: indexes, loads, problems, `projectsChanged`, open scripts, project-wide
+  checks. A properties or web.xml change now publishes problems too (it rebuilds the Spring
+  index, whose checks it can change). Saving left `updateFile` and the batch: `scheduleCacheSave`
+  writes the caches through `later` 2 s after the last change that left one unsaved (none in
+  memory-only tests), and `dispose()` and the shutdown request write a pending save at once; the
+  load and `rebuildSpringIndex` (after the jars without sources, after a Java edit) still save at
+  once.
+- The Spring index: rebuilt as before, at the same points and synchronously, so a request after
+  the pause or after the watcher event sees the change, and every reader that compares
+  `project.spring` by identity gets a new index each time; nothing is lazy, so completion pays
+  nothing new. What's kept is the layout of the contexts (`currentSpringLayout`): reused while the
+  model, the jars' XML and the properties and web.xml are the same, every file a context lists
+  still exists, no XML file came or went in a batch, and each changed Spring file imports the same
+  locations in the same order (`sameImports`); a deleted Spring file lays them out again. A
+  changed file is parsed once, for the comparison, and the rebuild takes that parse.
+  `CACHE_FORMAT` unchanged: nothing cached changed shape.
+- Tests: `serverChanges.test.ts` (5, over the protocol on a copy of the fixture in a temp
+  folder): a batch of 8 Spring files rebuilds once with the layout kept and answers the new beans;
+  an items.xml and a Spring file in one batch rebuild each index once and both answer; a batch
+  with localextensions.xml and extensioninfo.xml loads once with no rebuild before the load; an
+  open Spring file edited to import another file lays the contexts out once, then definition,
+  references and the Spring checks see the imported bean, and a later edit with the same imports
+  keeps them; with a storage folder, the save comes after the request is answered and once, at
+  shutdown. `workspace.test.ts` (3): when the layout is kept and when it's laid out again (an
+  edit, a batch, an import, local.properties, a file added, a context file gone with and without
+  its event), a batch with an extension configuration file taken as a reload only, and
+  `sameImports`. Counted with spies on `ProjectState`'s own steps.
+- For 18.6: the Spring cache save after a batch of 30 is 46–48 ms (the whole file, for one
+  changed own file); it now runs from a timer, so splitting the files makes that timer cheaper
+  rather than a request faster. `ProjectState.hasUnsavedCaches()` and `FileCache.unsaved` say
+  whether there is anything to write.
 
 **18.6 Caches: SAP's files apart from the project's** (1 day). Needs: 18.5.
 - Why: 31–49 MB per workspace, read whole at startup (120–240 ms of the 0.75 s) and written
