@@ -1,7 +1,7 @@
 # Implementation plan
 
-Status: phases 0–16 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Last updated 2026-11-26.
+Status: phases 0–17 done (16.3 skipped), phase 18 (architecture) in progress; 7.2 is out of
+scope (no Windows machine to run it on). Last updated 2026-11-27.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -159,7 +159,17 @@ docs/        spike results and decisions
 | 16.3 | Java-declared beans the index skips | 1.5–2 | 8.4 | skipped |
 | **17** | **Fixes from daily use (2)** | | | |
 | 17.1 | Navigation in Git's read-only views of Java files | 0.5 | 6.8 | done |
-| | **Total** | **about 151–200** | | |
+| **18** | **Architecture (from the review of 2026-11-27)** | **10–13** | | |
+| 18.1 | The server as a factory, and tests over the protocol | 1.5–2 | – | done |
+| 18.2 | One table of features per file kind | 1.5–2 | 18.1 | todo |
+| 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | todo |
+| 18.4 | One place publishes problems | 1 | 18.2 | todo |
+| 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | todo |
+| 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | todo |
+| 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | todo |
+| 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | todo |
+| 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | todo |
+| | **Total** | **about 162–213** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -1494,4 +1504,155 @@ after: beans in the index, references that resolve, and `@Resource` names that d
   unchanged, else the nearest identical line (indentation aside); nothing is forwarded where no
   line matches. Tested with a view of another scheme on the fixture, and with Git's index view
   of a controller on a real project with Red Hat Java.
+
+### Phase 18: Architecture (from the review of 2026-11-27)
+
+No new features: the structure of the server, how it reacts to changes, and what runs in the
+extension host. The chunks touch the same files (`server/src/server.ts`, `workspace.ts`), so
+they're done one at a time, in this order. 18.1 comes first because it gives tests that drive
+the server over the protocol, which the later chunks use.
+
+Measured before the phase on the reference project (152 loaded extensions, 2,258 types, 401
+Spring files): startup 1.35 s without the cache and 0.75 s with it, 72 MB of heap; rebuilding
+the Spring index 182 ms; items.xml, beans.xml and Backoffice checks under 12 ms together. In
+two real workspaces the caches are 31 and 49 MB of JSON (the Spring cache alone 19 and 32 MB),
+120–240 ms to read and 40–100 ms to serialise.
+
+**18.1 The server as a factory, and tests over the protocol** (1.5–2 days). Needs: –.
+- Why: `server/src/server.ts` is 949 lines with 15 module-level variables and calls
+  `connection.listen()` when loaded, so nothing can import it. How the handlers are wired is
+  only tested through VS Code (the slow extension tests).
+- What: `createServer(connection, options)` holds all the state (workspace, settings, document
+  caches, timers, published problems) and registers the handlers; `server.ts` stays as the
+  entry that creates the connection and calls it. The version comes in as an option (the
+  entry passes the `__EXTENSION_VERSION__` define, which vitest doesn't have). No change in
+  behaviour.
+- A test harness in `server/src` runs the server against a client connection in the same
+  process, on `fixtures/shop`: initialize, open a document, definition, hover and completion,
+  problems arriving, a watched file changing, a custom request, shutdown. The node entry of
+  `vscode-languageserver` ends the process when its stream ends or `exit` arrives: the harness
+  must shut a server down without ending the vitest worker.
+- Done when: every unit and extension test passes unchanged, and the harness has at least one
+  request for each kind of file (items.xml, beans.xml, Spring XML, ImpEx, FlexibleSearch,
+  Java, a business process, Backoffice config, localextensions.xml).
+- Outcome: `server/src/createServer.ts` holds what `server.ts` held: `createServer(connection,
+  { version })` keeps the state, registers the handlers and starts listening, and returns
+  `dispose()`, which stops the server's timers (edits, publishing, validation, project checks,
+  the ImpEx warm-up), lets nothing new be scheduled, and waits for the background work
+  (reading jars, the warm-up, project checks, validation). `server.ts` only creates the node
+  connection and calls it, with the `__EXTENSION_VERSION__` define. The handlers are
+  unchanged. `server/src/serverHarness.ts` starts a server over in-memory streams with the
+  common `createConnection` of `vscode-languageserver` and a watchdog of its own, so `exit`
+  and the parent-process check never end the vitest worker. Stopping sends shutdown and exit,
+  disposes the server, then waits for the answer to one more request, since the server writes
+  one message at a time: closing with problems or log lines still queued fails their writes
+  (seen as unhandled rejections under load). No `storageDir`, so caches stay in memory.
+  `server.test.ts` (16 tests, about 2.5 s, most of it the 300 ms pauses after edits):
+  initialize, definition or hover for each kind of file, completion in Spring XML, problems of
+  an ImpEx edit and of the Spring checks after an edit, a changed localextensions.xml
+  reloading the project, custom requests, two servers side by side stopped with none of their
+  timers left, and stopping right after a reload.
+
+**18.2 One table of features per file kind** (1.5–2 days). Needs: 18.1.
+- Why: definition, references, hover, completion, code lenses, highlights, symbols, rename,
+  formatting and validation each work out the kind of file and branch on it again. A new kind
+  of file means editing about eight handlers.
+- What: one interface with an optional member per request; each kind of file has one entry
+  (in its `features/*.ts`), and a handler finds the entry once and calls the member. The
+  per-document parse caches (ImpEx, queries, process, Backoffice, queries in Java) become one
+  cache by URI and text.
+- `features/itemsXml.ts` and `features/java.ts` import each other: what both need moves to a
+  module both import.
+- No change in behaviour; the tests of 18.1 guard it. Done when adding a kind of file is one
+  entry in the table, and `server/src` has no cycle between modules.
+
+**18.3 Nothing hangs, nothing takes the server down** (0.5 days). Needs: 18.1.
+- Why: `onInitialized` loads the projects before it marks the server ready, with nothing
+  around it. If a load throws, `ready` never resolves: every request waits forever and the
+  status bar keeps spinning. Timer callbacks and background tasks (updates after edits,
+  publishing, validation, project-wide checks, the ImpEx warm-up, reading jars) have no catch
+  either, and `vscode-languageserver` installs no handler for uncaught exceptions: a throw
+  there ends the process, and the client gives up restarting it after a few crashes. No input
+  that triggers either is known; the parsers are tolerant.
+- What: a project that fails to load is logged, told to the user once, and left with empty
+  indexes, and the server is ready whatever happened. Timers and background tasks run through
+  one guard that logs to the server's output and carries on.
+- Tests over the protocol: a load that throws still answers requests; a background task that
+  throws leaves the server answering.
+
+**18.4 One place publishes problems** (1 day). Needs: 18.2.
+- Why: three paths send problems on their own: the project's configuration, items.xml,
+  beans.xml, Backoffice and Spring checks; the open ImpEx, query, Java and process files; and
+  the project-wide checks of closed files. The protocol replaces all problems of a file on
+  each send, so they're only safe because no file is covered twice today. And the first path
+  sends every file again on every change.
+- What: one hub takes problems by file and source, merges them per file, and sends a file
+  only when its problems changed. Clearing a source clears only what it set.
+- Done when the three paths go through it, and a test shows two sources on one file both
+  staying, and nothing sent when nothing changed.
+
+**18.5 Changes on disk in one go; the Spring index rebuilt when needed** (1.5–2 days).
+Needs: 18.4.
+- Why: `onDidChangeWatchedFiles` calls `updateFile` for each changed file, and each call
+  rebuilds the whole index and saves the whole cache. A branch switch that touches 30 Spring
+  files is 30 rebuilds (182 ms each) and 30 saves of a 19–32 MB file: about 8 s of a server
+  that doesn't answer (worked out from the parts, not measured). Typing in a Spring XML pays
+  the rebuild on every pause of 300 ms, then every check of the project.
+- First, `server/smoke/performance.smoke.ts` measures what it doesn't yet: a batch of changed
+  Spring and items.xml files through the watched-files path, an edit of a Spring file with
+  what follows it, reading the jars, and the Spring checks. The numbers before and after go
+  into this chunk's outcome.
+- What: a batch of changes re-reads the changed files, rebuilds each index once and saves the
+  caches once. For the Spring index, find where the 182 ms goes (contexts, component scans,
+  registrations), then rebuild only what a change can affect, or rebuild when something next
+  asks for it, whichever the profile supports. A request after an edit always sees the edit.
+- Done when a batch of 30 changed Spring files costs about one rebuild and one save, and the
+  cost of an edit in a Spring file is measured and lower.
+
+**18.6 Caches: SAP's files apart from the project's** (1 day). Needs: 18.5.
+- Why: 31–49 MB per workspace, read whole at startup (120–240 ms of the 0.75 s) and written
+  whole when one file changes. Almost all of it is SAP's files, which change only with the
+  platform. A Spring entry is 44 KB on average.
+- What: SAP's files (platform, modules) and the project's own in separate cache files, so a
+  change in the project rewrites a small file. Look at what a Spring entry holds and leave
+  out what the index doesn't need or can work out again cheaply. Old cache files are removed.
+- Done when measured: size on disk, startup with the cache, and the save after one own file
+  changed, before and after.
+
+**18.7 Requests with types; the Java classpath off the extension host** (1.5–2 days).
+Needs: 18.2.
+- Why: custom requests are typed by convention (`sendRequest<T>(METHOD)` on one side, an
+  untyped handler on the other). And the client does project work in the extension host,
+  which every extension shares: `planFor` in `client/src/javaSetup.ts` discovers the project
+  again and builds the classpath (80–170 ms and 15–36 ms on the reference project), the
+  status check looks at every class file of SAP's module class folders (86 folders, 11,477
+  files, about 430 ms), and packing them into jars (47 MB) runs synchronously inside
+  `withProgress`, so the progress can't move and other extensions wait.
+  `client/src/librarySources.ts` discovers the project again too.
+- What: `protocol.ts` exports a typed request (parameters and result) for each custom method,
+  used by both sides. The server, which has the project model already, answers what the Java
+  setup needs (classpath, fingerprint, whether the packed jars are current) and does the
+  packing, reporting progress; the client keeps the questions, the settings and the status.
+- Done when the client no longer imports `discoverProject` or `javaClasspath`, and the Java
+  setup and its tests work as before (fixture and real project).
+
+**18.8 Quick fixes from codes, not messages** (1 day). Needs: 18.2.
+- Why: `server/src/features/quickFixes.ts` recognises problems by the text of their messages
+  (`/^Unknown type "/`), though every problem has a code. `goToDeclaration` in the client
+  picks a command by its title.
+- What: fixes are found by the kind of check and its code; what a fix needs (the type it
+  looked in, the enum, the Spring context) travels in the problem's `data`, set where the
+  check creates it. The client picks commands by a field. Messages can then be reworded
+  without breaking a fix.
+
+**18.9 Housekeeping: folders in core, test names, packaging** (1 day). Needs: 18.1–18.8.
+- `core/src` is 40 files in one folder behind one `export *`. Folders by area, as `impex/` and
+  `flexibleSearch/` already are: the project (layout, discovery, load order, properties), the
+  type system, Spring, Java (class files, jars, classpath, library sources), Backoffice,
+  business processes; moved with `git mv`. `index.ts` exports the same names.
+- The extension tests named after phases (`phase2.test.ts`, `phase8`, `phase10`, `phase15`,
+  `phase16`) are named after what they test.
+- `npm run package` builds with `--production`. The production build keeps identifiers
+  (whitespace and syntax only), so a stack trace from the Output panel stays readable.
+- A decision record for the phase in `docs/decisions`.
 

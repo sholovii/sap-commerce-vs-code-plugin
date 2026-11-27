@@ -1,0 +1,207 @@
+// Runs the language server in the test's process, against a client connection over in-memory
+// streams, so tests drive it over the protocol as VS Code does.
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { PassThrough } from 'node:stream';
+import { findLayoutsInFolder, LineIndex } from '@vscode-hybris/core';
+import {
+  createConnection,
+  DidChangeTextDocumentNotification,
+  DidChangeWatchedFilesNotification,
+  DidCloseTextDocumentNotification,
+  DidOpenTextDocumentNotification,
+  ExitNotification,
+  InitializedNotification,
+  InitializeRequest,
+  LogMessageNotification,
+  ProposedFeatures,
+  PublishDiagnosticsNotification,
+  RegistrationRequest,
+  ShutdownRequest,
+  UnregistrationRequest,
+  type Diagnostic,
+  type FileChangeType,
+  type InitializeResult,
+  type Position,
+  type WatchDog,
+} from 'vscode-languageserver';
+import { createProtocolConnection, type ProtocolConnection } from 'vscode-languageserver/node';
+import { URI } from 'vscode-uri';
+import { createServer } from './createServer';
+import type { InitializationOptions } from './protocol';
+
+/** The shop fixture's installation. */
+export const HYBRIS_DIR = path.resolve(import.meta.dirname, '../../../fixtures/shop/hybris');
+
+/** What a test waits for at most before it fails with a message naming what didn't arrive. */
+const WAIT_MS = 4000;
+
+export interface StartOptions {
+  /** Over the defaults: the shop fixture's layout and workspace folder, no storageDir (caches in memory). */
+  initializationOptions?: Partial<InitializationOptions>;
+  /** serverInfo's version; vitest has no __EXTENSION_VERSION__. */
+  version?: string;
+}
+
+export interface TestDocument {
+  uri: string;
+  file: string;
+  text: string;
+  textDocument: { uri: string };
+  /** The position inside the `nth` occurrence of `needle` (one character in, or `inside` characters). */
+  at(needle: string, nth?: number, inside?: number): Position;
+  /** Replaces the whole text, as an edit in the editor. */
+  change(text: string): Promise<void>;
+  close(): Promise<void>;
+}
+
+export interface TestServer {
+  /** The client's end, for any request or notification the helpers don't cover. */
+  client: ProtocolConnection;
+  initializeResult: InitializeResult;
+  /** Messages of the server's log (window/logMessage). */
+  logs: string[];
+  /** Opens a file of the fixture (absolute, or relative to its hybris folder) with its text on disk, or `text`. */
+  open(file: string, options?: { languageId?: string; text?: string }): Promise<TestDocument>;
+  /** The problems last published for `uri` once `until` holds for them (by default: once any are published). */
+  diagnostics(uri: string, until?: (diagnostics: Diagnostic[]) => boolean): Promise<Diagnostic[]>;
+  /** The next notification of `method` from the server. */
+  notification<P = unknown>(method: string): Promise<P>;
+  /** Tells the server files changed on disk, as the client's file watchers do. */
+  filesChanged(changes: { file: string; type: FileChangeType }[]): Promise<void>;
+  /** shutdown, exit, then stops the server's timers and background work and closes both ends. */
+  stop(): Promise<void>;
+}
+
+export async function startServer(options: StartOptions = {}): Promise<TestServer> {
+  const toServer = new PassThrough();
+  const toClient = new PassThrough();
+  let exited: () => void = () => {};
+  const exit = new Promise<void>((resolve) => (exited = resolve));
+  // The node entry's watchdog ends the process on exit and when the parent process is gone; here
+  // exit only ends the test's server.
+  const watchDog: WatchDog = { shutdownReceived: false, initialize: () => {}, exit: () => exited() };
+  const connection = createConnection((logger) => createProtocolConnection(toServer, toClient, logger), watchDog, ProposedFeatures.all);
+  const server = createServer(connection, { version: options.version ?? '0.0.0-test' });
+
+  const client = createProtocolConnection(toClient, toServer);
+  const logs: string[] = [];
+  const published = new Map<string, Diagnostic[]>();
+  const waiters = new Set<{ uri: string; until: (d: Diagnostic[]) => boolean; resolve: (d: Diagnostic[]) => void }>();
+  client.onRequest(RegistrationRequest.type, () => {});
+  client.onRequest(UnregistrationRequest.type, () => {});
+  client.onNotification(LogMessageNotification.type, ({ message }) => {
+    logs.push(message);
+  });
+  client.onNotification(PublishDiagnosticsNotification.type, ({ uri, diagnostics }) => {
+    published.set(uri, diagnostics);
+    for (const waiter of waiters) if (waiter.uri === uri && waiter.until(diagnostics)) waiter.resolve(diagnostics);
+  });
+  client.listen();
+
+  const initializeResult = await client.sendRequest(InitializeRequest.type, {
+    processId: null,
+    rootUri: null,
+    capabilities: {},
+    initializationOptions: {
+      layouts: findLayoutsInFolder(path.dirname(HYBRIS_DIR)),
+      workspaceFolders: [path.dirname(HYBRIS_DIR)],
+      ...options.initializationOptions,
+    } satisfies InitializationOptions,
+  });
+  await client.sendNotification(InitializedNotification.type, {});
+
+  /** Resolves with what `listen` gives, or fails after WAIT_MS saying what didn't come. */
+  function waitFor<T>(what: string, listen: (resolve: (value: T) => void) => () => void): Promise<T> {
+    return new Promise<T>((resolve, reject) => {
+      const timer = setTimeout(() => {
+        stopListening();
+        reject(new Error(`Timed out after ${WAIT_MS} ms waiting for ${what}`));
+      }, WAIT_MS);
+      const stopListening = listen((value) => {
+        clearTimeout(timer);
+        stopListening();
+        resolve(value);
+      });
+    });
+  }
+
+  let version = 0;
+  return {
+    client,
+    initializeResult,
+    logs,
+    async open(file, { languageId, text } = {}) {
+      const absolute = path.resolve(HYBRIS_DIR, file);
+      const uri = URI.file(absolute).toString();
+      const document: TestDocument = {
+        uri,
+        file: absolute,
+        text: text ?? readFileSync(absolute, 'utf8'),
+        textDocument: { uri },
+        at(needle, nth = 0, inside = 1) {
+          let offset = -1;
+          for (let i = 0; i <= nth; i++) offset = document.text.indexOf(needle, offset + 1);
+          if (offset < 0) throw new Error(`${needle} not found in ${file}`);
+          return new LineIndex(document.text).positionAt(offset + inside);
+        },
+        async change(newText) {
+          document.text = newText;
+          await client.sendNotification(DidChangeTextDocumentNotification.type, { textDocument: { uri, version: ++version }, contentChanges: [{ text: newText }] });
+        },
+        async close() {
+          await client.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } });
+        },
+      };
+      await client.sendNotification(DidOpenTextDocumentNotification.type, {
+        textDocument: { uri, languageId: languageId ?? languageOf(absolute), version: ++version, text: document.text },
+      });
+      return document;
+    },
+    diagnostics(uri, until = () => true) {
+      const latest = published.get(uri);
+      if (latest && until(latest)) return Promise.resolve(latest);
+      return waitFor(`problems of ${uri}`, (resolve) => {
+        const waiter = { uri, until, resolve };
+        waiters.add(waiter);
+        return () => waiters.delete(waiter);
+      });
+    },
+    notification<P>(method: string) {
+      return waitFor<P>(`the notification ${method}`, (resolve) => {
+        const listener = client.onNotification(method, (params: P) => resolve(params));
+        return () => listener.dispose();
+      });
+    },
+    async filesChanged(changes) {
+      await client.sendNotification(DidChangeWatchedFilesNotification.type, { changes: changes.map(({ file, type }) => ({ uri: URI.file(path.resolve(HYBRIS_DIR, file)).toString(), type })) });
+    },
+    async stop() {
+      await client.sendRequest(ShutdownRequest.type);
+      await client.sendNotification(ExitNotification.type);
+      await exit;
+      await server.dispose();
+      // The server writes one message at a time, in order: once the answer to a request sent now
+      // arrives (an error, as no handler has the method), the notifications it queued before
+      // (problems, log lines) are written too. Closing with them pending fails their writes.
+      await client.sendRequest('harness/flush').catch(() => {});
+      client.dispose();
+      connection.dispose();
+      toServer.destroy();
+      toClient.destroy();
+    },
+  };
+}
+
+/** The language VS Code gives a file of the fixture. */
+function languageOf(file: string): string {
+  const lower = file.toLowerCase();
+  if (lower.endsWith('.impex')) return 'impex';
+  if (lower.endsWith('.fxs') || lower.endsWith('.flexsearch')) return 'flexiblesearch';
+  if (lower.endsWith('.pgq')) return 'polyglotquery';
+  if (lower.endsWith('.java')) return 'java';
+  if (lower.endsWith('.properties')) return 'properties';
+  if (lower.endsWith('-items.xml')) return 'hybris-items-xml';
+  if (lower.endsWith('-beans.xml')) return 'hybris-beans-xml';
+  return 'xml';
+}
