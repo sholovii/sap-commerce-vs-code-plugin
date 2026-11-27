@@ -17,7 +17,9 @@ import {
 import { DiagnosticSeverity, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
-import { attributeMarkdown, typeMarkdown } from './itemsXml';
+import type { FileKind } from './fileKind';
+import { backofficeOutline } from './outline';
+import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
@@ -96,3 +98,17 @@ export function backofficeDiagnosticsByFile(project: ProjectState, openText: (fi
   }
   return result;
 }
+
+/** The parsed open file; the key of the document cache. */
+const parseOpenFile = (text: string, file: string): BackofficeFile => parseBackofficeConfig(text, file, '');
+
+/** *-backoffice-config.xml files. Their problems are published with the project's (backofficeDiagnosticsByFile). */
+export const backofficeFile: FileKind = {
+  name: 'backoffice',
+  inProject: (_project, file) => file.endsWith('-backoffice-config.xml'),
+  withoutProject: (path) => path.endsWith('-backoffice-config.xml'),
+  definition: (here) => backofficeDefinition(here.project, here.parsed(parseOpenFile), here.text, here.offset),
+  hover: (here) => backofficeHover(here.project, here.parsed(parseOpenFile), here.text, here.offset),
+  completion: (here) => backofficeCompletions(here.project, here.parsed(parseOpenFile), here.text, here.offset),
+  symbols: (here) => backofficeOutline(here.text),
+};

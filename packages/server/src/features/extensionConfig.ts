@@ -11,6 +11,8 @@ import {
 } from '@vscode-hybris/core';
 import { CompletionItemKind, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
 import { toDiagnostic, toUri } from '../lsp';
+import type { FileKind } from './fileKind';
+import { extensionConfigOutline } from './outline';
 
 export type ConfigFileKind = 'localextensions' | 'extensioninfo';
 
@@ -95,3 +97,29 @@ export function diagnosticsByFile(project: ProjectModel): Map<string, Diagnostic
 }
 
 const emptyRange = { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } };
+
+/** localextensions.xml or extensioninfo.xml. */
+function extensionConfigFile(kind: ConfigFileKind): FileKind {
+  return {
+    name: kind,
+    inProject: (_project, file) => configFileKind(file) === kind,
+    withoutProject: (path) => path.endsWith(`/${kind}.xml`),
+    definition(here) {
+      const target = extensionTargetAt(here.text, here.offset, kind);
+      return target ? extensionDefinition(here.project.model, target, here.file) : null;
+    },
+    hover(here) {
+      const target = extensionTargetAt(here.text, here.offset, kind);
+      const hover = target && extensionHover(here.project.model, target, here.file);
+      return hover && target ? { ...hover, range: here.range(target) } : null;
+    },
+    completion(here) {
+      const target = extensionTargetAt(here.text, here.offset, kind);
+      return target ? extensionCompletions(here.project.model, target, here.text) : null;
+    },
+    symbols: (here) => extensionConfigOutline(here.text),
+  };
+}
+
+export const localExtensionsFile = extensionConfigFile('localextensions');
+export const extensionInfoFile = extensionConfigFile('extensioninfo');

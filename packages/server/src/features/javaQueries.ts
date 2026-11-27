@@ -14,28 +14,42 @@ import {
   type TypeIndex,
 } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type CompletionItem, type Diagnostic, type Hover, type Location, type Range } from 'vscode-languageserver';
+import { DocumentCache } from '../documentCache';
 import type { ProjectState } from '../workspace';
 import { fxsCompletions, fxsContext, fxsDefinition, fxsHover, fxsReferences, type SpanPlacer } from './flexibleSearch';
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
 
-/** The queries of a Java text, found once per text and type system. */
+/** The queries of one Java text, found once per type system (the partial ones, for completion, when asked). */
+export class JavaQueries {
+  private readonly text: string;
+  private found?: { types: TypeIndex; complete: JavaQuery[]; partial?: JavaQuery[] };
+
+  constructor(text: string) {
+    this.text = text;
+  }
+
+  of(types: TypeIndex, partial = false): JavaQuery[] {
+    if (this.found?.types !== types) this.found = { types, complete: findJavaQueries(this.text, modelConstantResolver(types)) };
+    if (!partial) return this.found.complete;
+    this.found.partial ??= findJavaQueries(this.text, modelConstantResolver(types), { partial: true });
+    return this.found.partial;
+  }
+}
+
+/** The queries of a Java text; the key of the document cache. */
+export const javaQueriesIn = (text: string): JavaQueries => new JavaQueries(text);
+
+/** The queries of Java texts by URI (the server keeps them in its document cache). */
 export class JavaQueryCache {
-  private readonly entries = new Map<string, { text: string; types: TypeIndex; complete: JavaQuery[]; partial?: JavaQuery[] }>();
+  private readonly documents = new DocumentCache();
 
   queries(uri: string, text: string, types: TypeIndex, partial = false): JavaQuery[] {
-    let entry = this.entries.get(uri);
-    if (!entry || entry.text !== text || entry.types !== types) {
-      entry = { text, types, complete: findJavaQueries(text, modelConstantResolver(types)) };
-      this.entries.set(uri, entry);
-    }
-    if (!partial) return entry.complete;
-    entry.partial ??= findJavaQueries(text, modelConstantResolver(types), { partial: true });
-    return entry.partial;
+    return this.documents.get(uri, text, '', javaQueriesIn).of(types, partial);
   }
 
   forget(uri: string): void {
-    this.entries.delete(uri);
+    this.documents.forget(uri);
   }
 }
 

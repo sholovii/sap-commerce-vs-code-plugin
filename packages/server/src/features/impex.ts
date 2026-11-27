@@ -2,11 +2,16 @@
 import {
   ATTRIBUTE_MODIFIERS,
   attributeKey,
+  formatImpex,
+  impexCompletionAt,
+  impexTargetAt,
   LineIndex,
   macroUsagesOf,
   MODE_DOCS,
   MODE_VALUES,
   MODIFIER_DOCS,
+  parseImpex,
+  rowToFlexibleSearch,
   TYPE_MODIFIERS,
   validateImpex,
   type ImpexCompletion,
@@ -27,9 +32,14 @@ import {
   type Hover,
   type Location,
 } from 'vscode-languageserver';
+import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
-import { attributeMarkdown, typeMarkdown } from './itemsXml';
+import { impexFolding, impexHighlights } from './documentFeatures';
+import type { FileKind } from './fileKind';
+import { impexOutline } from './outline';
+import { prepareRename, rename } from './rename';
+import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 const SEVERITY: Record<ImpexProblem['severity'], DiagnosticSeverity> = {
@@ -222,3 +232,52 @@ function propertyLocations(project: ProjectState, key: string): CoreLocation[] {
     return [{ file, range: new LineIndex(text).range({ start, end: start + key.length }) }];
   });
 }
+
+/** The parsed document; the key of the document cache. */
+const parseDocument = (text: string): ImpexDocument => parseImpex(text);
+
+const isImpex = (document: TextDocument) => document.languageId === 'impex' || document.uri.toLowerCase().endsWith('.impex');
+
+/** ImpEx files. Highlights, rename, the outline and folding need no project. */
+export const impexFile: FileKind = {
+  name: 'impex',
+  script: isImpex,
+  definition(here) {
+    const doc = here.parsed(parseDocument);
+    const target = impexTargetAt(doc, here.project.types, here.offset);
+    return target ? impexDefinition(here.project, doc, target, here.uri) : null;
+  },
+  references(here, includeDeclaration) {
+    const doc = here.parsed(parseDocument);
+    const target = impexTargetAt(doc, here.project.types, here.offset);
+    return target ? impexReferences(here.project, doc, target, here.uri, includeDeclaration) : null;
+  },
+  hover(here) {
+    const target = impexTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+    const hover = target && impexHover(here.project, target);
+    return hover && target ? { ...hover, range: here.range(target.span) } : null;
+  },
+  completion(here) {
+    const doc = here.parsed(parseDocument);
+    const completion = impexCompletionAt(doc, here.project.types, here.offset);
+    return completion ? impexCompletions(here.project, doc, completion) : null;
+  },
+  highlights: { fromDocument: (here) => impexHighlights(here.parsed(parseDocument), here.offset) },
+  prepareRename: { fromDocument: (here) => prepareRename({ kind: 'impex', doc: here.parsed(parseDocument) }, here.offset) },
+  rename: { fromDocument: (here, newName) => rename({ kind: 'impex', doc: here.parsed(parseDocument) }, here.offset, newName) },
+  // The blocks in the range, or all of them.
+  formatting(here, range, settings) {
+    const doc = here.parsed(parseDocument);
+    const span = range && { start: doc.lines.offsetAt(range.start), end: doc.lines.offsetAt(range.end) };
+    return formatImpex(doc, span, settings.impex).map((edit) => ({ range: here.range(edit.span), newText: edit.newText }));
+  },
+  symbols: (here) => impexOutline(here.parsed(parseDocument)),
+  folding: (here) => impexFolding(here.parsed(parseDocument)),
+  rowQuery: (here) => rowToFlexibleSearch(here.parsed(parseDocument), here.project.types, here.offset, here.project.propertyMap()) ?? null,
+  problems: {
+    checks: 'impex',
+    whileOpen: isImpex,
+    open: (here) => impexDiagnostics(here.project, here.parsed(parseDocument)),
+    saved: { of: (file) => file.toLowerCase().endsWith('.impex'), check: (project, _file, text) => impexDiagnostics(project, parseImpex(text)) },
+  },
+};

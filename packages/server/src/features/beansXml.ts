@@ -11,7 +11,9 @@ import {
 import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
 import { fileLink, overlaps, toLocation } from '../lsp';
 import { showLocationsCommand } from './commands';
-import { classLocation } from './springXml';
+import type { FileKind } from './fileKind';
+import { beansOutline } from './outline';
+import { classLocation } from './springBeans';
 
 export type BeansTarget =
   | { kind: 'bean'; className: string; start: number; end: number }
@@ -114,3 +116,25 @@ export function beansCodeLenses(project: { beans: BeanIndex; java: JavaFiles }, 
     return [{ range: declaration.location.range, command: showLocationsCommand(`${simple}.java`, declaration.location, [generated]) }];
   });
 }
+
+/** *-beans.xml files. */
+export const beansFile: FileKind = {
+  name: 'beans',
+  inProject: (project, file) => project.isBeansFile(file),
+  withoutProject: (path) => path.endsWith('-beans.xml'),
+  definition(here) {
+    const target = beansTargetAt(here.text, here.offset);
+    return target ? beansDefinition(here.project, target, here.file, here.range(target)) : null;
+  },
+  references(here, includeDeclaration) {
+    const target = beansTargetAt(here.text, here.offset);
+    return target ? beansReferences(here.project.beans, target, includeDeclaration) : null;
+  },
+  hover(here) {
+    const target = beansTargetAt(here.text, here.offset);
+    const hover = target && beansHover(here.project.beans, target);
+    return hover && target ? { ...hover, range: here.range(target) } : null;
+  },
+  codeLenses: (here) => beansCodeLenses(here.project, here.file),
+  symbols: (here) => beansOutline(here.text),
+};

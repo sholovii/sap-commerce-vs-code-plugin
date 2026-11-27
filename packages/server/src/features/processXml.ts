@@ -3,7 +3,9 @@
 // completion, and the checks of the open file.
 import {
   checkProcess,
+  isProcessDefinition,
   LineIndex,
+  parseProcessXml,
   processLoading,
   processTargetAt,
   type ProcessDefinition,
@@ -13,8 +15,12 @@ import {
 import { CompletionItemKind, DiagnosticSeverity, DiagnosticTag, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
 import { beanLocation, toLocation, toUri } from '../lsp';
 import type { ProjectState } from '../workspace';
-import { typeMarkdown } from './itemsXml';
-import { classLocation, resolutionMarkdown, springReferences } from './springXml';
+import { processHighlights } from './documentFeatures';
+import type { FileKind, Here } from './fileKind';
+import { processOutline } from './outline';
+import { prepareRename, rename } from './rename';
+import { typeMarkdown } from './typeMarkdown';
+import { classLocation, resolutionMarkdown, springReferences } from './springBeans';
 
 /** The process engine looks action beans up in the core context. */
 const CONTEXT = 'core';
@@ -163,3 +169,36 @@ export function processDiagnostics(here: Omit<ProcessHere, 'offset'>): Diagnosti
     return diagnostic;
   });
 }
+
+/** The parsed process; the key of the document cache. */
+const parseDefinition = (text: string): ProcessDefinition => parseProcessXml(text) ?? { nodes: [], references: [] };
+
+const processHere = (here: Here): ProcessHere => ({ project: here.project, uri: here.uri, file: here.file, text: here.text, offset: here.offset, definition: here.parsed(parseDefinition) });
+
+/** Business process definitions: XML files known by their root element. */
+export const processFile: FileKind = {
+  name: 'process',
+  inProject: (_project, file, text) => file.endsWith('.xml') && isProcessDefinition(text),
+  withoutProject: (_path, text) => isProcessDefinition(text),
+  definition: (here) => processDefinition(processHere(here)),
+  references: (here, includeDeclaration) => processReferences(processHere(here), includeDeclaration),
+  hover: (here) => processHover(processHere(here)),
+  completion: (here) => processCompletions(processHere(here)),
+  highlights: { inProject: (here) => processHighlights(here.parsed(parseDefinition), here.text, here.offset) },
+  prepareRename: { inProject: (here) => prepareRename({ kind: 'process', definition: here.parsed(parseDefinition), text: here.text }, here.offset) },
+  rename: { inProject: (here, newName) => rename({ kind: 'process', definition: here.parsed(parseDefinition), text: here.text }, here.offset, newName) },
+  symbols: (here) => processOutline(here.text),
+  compiledBean: (here) => processBeanAt(processHere(here)),
+  problems: {
+    checks: 'businessProcess',
+    whileOpen: (document) => document.uri.endsWith('.xml') && isProcessDefinition(document.getText()),
+    open: (here) => processDiagnostics(processHere(here)),
+    saved: {
+      of: (file, text) => file.toLowerCase().endsWith('.xml') && isProcessDefinition(text),
+      check(project, file, text) {
+        const definition = parseProcessXml(text);
+        return definition ? processDiagnostics({ project, uri: toUri(file), file, text, definition }) : undefined;
+      },
+    },
+  },
+};

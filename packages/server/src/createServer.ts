@@ -1,30 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import {
-  beansXmlPath,
-  discoverTests,
-  formatImpex,
-  fxsCompletionAt,
-  fxsTargetAt,
-  impexCompletionAt,
-  impexTargetAt,
-  isProcessDefinition,
-  itemsXmlPath,
-  isInside,
-  normalizeDrive,
-  parseBackofficeConfig,
-  parseFlexibleSearch,
-  parseImpex,
-  parseProcessXml,
-  readText,
-  parseSpringXml,
-  rowToFlexibleSearch,
-  type BackofficeFile,
-  type FxsDocument,
-  type ImpexDocument,
-  type ProcessDefinition,
-  type SpringBean,
-} from '@vscode-hybris/core';
+import { beansXmlPath, discoverTests, itemsXmlPath, normalizeDrive, readText } from '@vscode-hybris/core';
 import {
   CodeActionKind,
   DocumentHighlightRequest,
@@ -41,58 +17,19 @@ import {
   type Diagnostic,
   type InitializeResult,
   type Position,
+  type Range,
   type TextDocumentPositionParams,
 } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
-import { backofficeCompletions, backofficeDefinition, backofficeDiagnosticsByFile, backofficeHover } from './features/backoffice';
-import { springDiagnosticsByFile } from './features/springChecks';
-import { impexFolding, impexHighlights, processHighlights, propertiesLinks, springHighlights, springLinks } from './features/documentFeatures';
-import { quickFixes } from './features/quickFixes';
-import { prepareRename, rename, type RenameSubject } from './features/rename';
-import { beansCodeLenses, beansDefinition, beansHover, beansReferences, beansTargetAt } from './features/beansXml';
-import {
-  configFileKind,
-  diagnosticsByFile,
-  extensionCompletions,
-  extensionDefinition,
-  extensionHover,
-  extensionTargetAt,
-} from './features/extensionConfig';
-import { fxsCompletions, fxsDefinition, fxsDiagnostics, fxsFormatting, fxsHover, fxsReferences, placeIn } from './features/flexibleSearch';
-import {
-  impexCompletions,
-  impexDefinition,
-  impexDiagnostics,
-  impexHover,
-  impexReferences,
-  impexUsagesOfAttribute,
-  impexUsagesOfType,
-} from './features/impex';
+import { DocumentCache } from './documentCache';
+import { backofficeDiagnosticsByFile } from './features/backoffice';
+import { diagnosticsByFile } from './features/extensionConfig';
+import type { Answer, DocumentHere, FileKind, Here } from './features/fileKind';
+import { isValidated, kindInProject, kindWithoutProject, linksOf, savedProblemsOf, scriptKindOf } from './features/fileKinds';
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
-import { backofficeOutline, beansOutline, extensionConfigOutline, impexOutline, isSpringXml, itemsOutline, processOutline, springOutline } from './features/outline';
-import { itemsCodeLenses, itemsDefinition, itemsHover, itemsReferences, itemsTargetAt } from './features/itemsXml';
-import { javaBeanAt, javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './features/java';
-import {
-  JavaQueryCache,
-  javaQueryCompletions,
-  javaQueryDefinition,
-  javaQueryDiagnostics,
-  javaQueryHover,
-  javaQueryReferences,
-  type JavaQueryHere,
-} from './features/javaQueries';
-import {
-  processBeanAt,
-  processCompletions,
-  processDefinition,
-  processDiagnostics,
-  processHover,
-  processReferences,
-  processUsagesOfBean,
-  type ProcessHere,
-} from './features/processXml';
-import { springCompletions, springDefinition, springHover, springReferences, springTargetAt } from './features/springXml';
+import { quickFixes } from './features/quickFixes';
+import { springDiagnosticsByFile } from './features/springChecks';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
@@ -207,209 +144,45 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   });
 
   // --- Requests -----------------------------------------------------------------------
-
-  /** What kind of file a document is to us. */
-  type FileKind = 'items' | 'beans' | 'spring' | 'backoffice' | 'process' | 'localextensions' | 'extensioninfo' | 'java' | ScriptKind;
-
-  function kindOf(project: ProjectState, file: string, text: string): FileKind | undefined {
-    if (project.isItemsFile(file)) return 'items';
-    if (file.endsWith('-backoffice-config.xml')) return 'backoffice';
-    if (project.isBeansFile(file)) return 'beans';
-    if (project.isSpringFile(file)) return 'spring';
-    if (file.endsWith('.java')) return 'java';
-    // Business process files have no fixed name: the root element tells.
-    if (file.endsWith('.xml') && isProcessDefinition(text)) return 'process';
-    return configFileKind(file);
-  }
+  // Each kind of file answers through its entry in the table (features/fileKinds.ts).
 
   connection.onDefinition(async ({ textDocument, position }) => {
-    const at = await locate(textDocument.uri, position);
-    if (!at) return null;
-    switch (at.kind) {
-      case 'items': {
-        const target = itemsTargetAt(at.text, at.offset);
-        return target ? itemsDefinition(at.project, target, at.file, at.range(target)) : null;
-      }
-      case 'beans': {
-        const target = beansTargetAt(at.text, at.offset);
-        return target ? beansDefinition(at.project, target, at.file, at.range(target)) : null;
-      }
-      case 'spring': {
-        const target = springTargetAt(at.text, at.offset, at.project.java);
-        if (!target) return null;
-        const loose = at.project.isLooseSpringFile(at.file) ? parseSpringXml(at.text, at.file, '') : undefined;
-        return springDefinition(at.project, target, at.file, at.range(target), loose);
-      }
-      case 'java': {
-        const inQuery = javaQueryDefinition(javaHere(at));
-        return inQuery?.length ? inQuery : javaDefinition(at.project, at.file, at.text, position);
-      }
-      case 'impex': {
-        const doc = impexDocument(at.uri, at.text);
-        const target = impexTargetAt(doc, at.project.types, at.offset);
-        return target ? impexDefinition(at.project, doc, target, at.uri) : null;
-      }
-      case 'flexibleSearch':
-      case 'polyglot': {
-        const doc = fxsDocument(at.uri, at.text);
-        const target = fxsTargetAt(doc, at.project.types, at.offset);
-        return target ? fxsDefinition(at.project, target, placeIn(doc, at.uri)) : null;
-      }
-      case 'backoffice':
-        return backofficeDefinition(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
-      case 'process':
-        return processDefinition(processHere(at));
-      case 'localextensions':
-      case 'extensioninfo': {
-        const target = extensionTargetAt(at.text, at.offset, at.kind);
-        return target ? extensionDefinition(at.project.model, target, at.file) : null;
-      }
-    }
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.definition?.(here) ?? null;
   });
 
   connection.onReferences(async ({ textDocument, position, context }) => {
-    const at = await locate(textDocument.uri, position);
-    if (!at) return null;
-    if (at.kind === 'items') {
-      const target = itemsTargetAt(at.text, at.offset);
-      if (!target) return null;
-      const inImpex =
-        target.kind === 'type'
-          ? impexUsagesOfType(at.project, target.code)
-          : target.kind === 'attribute'
-            ? impexUsagesOfAttribute(at.project, target.owner, target.qualifier)
-            : [];
-      return [...itemsReferences(at.project.types, target, context.includeDeclaration), ...inImpex];
-    }
-    if (at.kind === 'impex') {
-      const doc = impexDocument(at.uri, at.text);
-      const target = impexTargetAt(doc, at.project.types, at.offset);
-      return target ? impexReferences(at.project, doc, target, at.uri, context.includeDeclaration) : null;
-    }
-    if (at.kind === 'flexibleSearch' || at.kind === 'polyglot') {
-      const doc = fxsDocument(at.uri, at.text);
-      const target = fxsTargetAt(doc, at.project.types, at.offset);
-      return target ? fxsReferences(at.project, doc, target, placeIn(doc, at.uri), context.includeDeclaration) : null;
-    }
-    if (at.kind === 'beans') {
-      const target = beansTargetAt(at.text, at.offset);
-      return target ? beansReferences(at.project.beans, target, context.includeDeclaration) : null;
-    }
-    if (at.kind === 'java') return javaQueryReferences(javaHere(at), context.includeDeclaration) ?? null;
-    if (at.kind === 'process') return processReferences(processHere(at), context.includeDeclaration);
-    if (at.kind === 'spring') {
-      const target = springTargetAt(at.text, at.offset, at.project.java);
-      if (!target) return null;
-      // Business processes run beans by name too.
-      const inProcesses = target.kind === 'reference' || target.kind === 'definition' ? processUsagesOfBean(at.project, target.name) : [];
-      return [...springReferences(at.project.spring, target, context.includeDeclaration), ...inProcesses];
-    }
-    return null;
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.references?.(here, context.includeDeclaration) ?? null;
   });
 
   connection.onHover(async ({ textDocument, position }) => {
-    const at = await locate(textDocument.uri, position);
-    if (!at) return null;
-    switch (at.kind) {
-      case 'items': {
-        const target = itemsTargetAt(at.text, at.offset);
-        const hover = target && itemsHover(at.project.types, target);
-        return hover && target ? { ...hover, range: at.range(target) } : null;
-      }
-      case 'beans': {
-        const target = beansTargetAt(at.text, at.offset);
-        const hover = target && beansHover(at.project.beans, target);
-        return hover && target ? { ...hover, range: at.range(target) } : null;
-      }
-      case 'spring': {
-        const target = springTargetAt(at.text, at.offset, at.project.java);
-        const hover = target && springHover(at.project, target, at.file);
-        return hover && target ? { ...hover, range: at.range(target) } : null;
-      }
-      case 'java':
-        return javaQueryHover(javaHere(at)) ?? javaHover(at.project, at.file, at.text, position) ?? null;
-      case 'impex': {
-        const doc = impexDocument(at.uri, at.text);
-        const target = impexTargetAt(doc, at.project.types, at.offset);
-        const hover = target && impexHover(at.project, target);
-        return hover && target ? { ...hover, range: at.range(target.span) } : null;
-      }
-      case 'flexibleSearch':
-      case 'polyglot': {
-        const doc = fxsDocument(at.uri, at.text);
-        const target = fxsTargetAt(doc, at.project.types, at.offset);
-        const hover = target && fxsHover(at.project, target);
-        return hover && target ? { ...hover, range: at.range(target.span) } : null;
-      }
-      case 'backoffice':
-        return backofficeHover(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
-      case 'process':
-        return processHover(processHere(at));
-      case 'localextensions':
-      case 'extensioninfo': {
-        const target = extensionTargetAt(at.text, at.offset, at.kind);
-        const hover = target && extensionHover(at.project.model, target, at.file);
-        return hover && target ? { ...hover, range: at.range(target) } : null;
-      }
-    }
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.hover?.(here) ?? null;
   });
 
   connection.onCompletion(async ({ textDocument, position }) => {
-    const at = await locate(textDocument.uri, position);
-    if (!at) return null;
-    if (at.kind === 'localextensions' || at.kind === 'extensioninfo') {
-      const target = extensionTargetAt(at.text, at.offset, at.kind);
-      return target ? extensionCompletions(at.project.model, target, at.text) : null;
-    }
-    if (at.kind === 'spring') {
-      const target = springTargetAt(at.text, at.offset, at.project.java);
-      return target ? springCompletions(at.project.spring, target, at.text, at.file) : null;
-    }
-    if (at.kind === 'backoffice') return backofficeCompletions(at.project, backofficeDocument(at.uri, at.text, at.file), at.text, at.offset);
-    if (at.kind === 'process') return processCompletions(processHere(at));
-    if (at.kind === 'impex') {
-      const doc = impexDocument(at.uri, at.text);
-      const completion = impexCompletionAt(doc, at.project.types, at.offset);
-      return completion ? impexCompletions(at.project, doc, completion) : null;
-    }
-    if (at.kind === 'flexibleSearch' || at.kind === 'polyglot') {
-      const doc = fxsDocument(at.uri, at.text);
-      const completion = fxsCompletionAt(doc, at.project.types, at.offset);
-      return completion ? fxsCompletions(at.project, doc, completion) : null;
-    }
-    // In a Java string that holds a query, or is starting to.
-    if (at.kind === 'java') return javaQueryCompletions(javaHere(at, true), { start: position, end: position }) ?? null;
-    return null;
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.completion?.(here) ?? null;
   });
 
-  connection.onDocumentFormatting(async ({ textDocument }) => scriptFormatting(textDocument.uri));
+  connection.onDocumentFormatting(async ({ textDocument }) => formatting(textDocument.uri));
 
-  connection.onDocumentRangeFormatting(async ({ textDocument, range }) => scriptFormatting(textDocument.uri, range));
+  connection.onDocumentRangeFormatting(async ({ textDocument, range }) => formatting(textDocument.uri, range));
 
-  /** ImpEx formats the blocks in the range; a query file is formatted whole. */
-  async function scriptFormatting(uri: string, range?: { start: Position; end: Position }) {
-    const at = await locate(uri, { line: 0, character: 0 });
-    if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') return fxsFormatting(fxsDocument(uri, at.text));
-    if (at?.kind !== 'impex') return null;
-    const doc = impexDocument(uri, at.text);
-    const span = range && { start: doc.lines.offsetAt(range.start), end: doc.lines.offsetAt(range.end) };
-    return formatImpex(doc, span, impexFormat).map((edit) => ({ range: at.range(edit.span), newText: edit.newText }));
+  async function formatting(uri: string, range?: Range) {
+    const here = await locate(uri, { line: 0, character: 0 });
+    return here?.kind.formatting?.(here, range, { impex: impexFormat }) ?? null;
   }
 
   connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<ImpexRowQuery | null> => {
-    const at = await locate(textDocument.uri, position);
-    if (at?.kind !== 'impex') return null;
-    return rowToFlexibleSearch(impexDocument(at.uri, at.text), at.project.types, at.offset, at.project.propertyMap()) ?? null;
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.rowQuery?.(here) ?? null;
   });
 
   connection.onRequest(COMPILED_BEAN_CLASS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<string | null> => {
-    const at = await locate(textDocument.uri, position);
-    let bean: SpringBean | undefined;
-    if (at?.kind === 'spring') {
-      const target = springTargetAt(at.text, at.offset, at.project.java);
-      if (target?.kind === 'reference') bean = at.project.spring.resolve(at.project.spring.contextFor(at.file), target.name)?.bean;
-    } else if (at?.kind === 'java') bean = javaBeanAt(at.project, at.file, at.text, position);
-    else if (at?.kind === 'process') bean = processBeanAt(processHere(at));
+    const here = await locate(textDocument.uri, position);
+    const bean = here?.kind.compiledBean?.(here);
     // A @Bean method's bean opens its configuration class.
     return bean?.compiled ? (bean.declaringClass ?? bean.className ?? null) : null;
   });
@@ -434,78 +207,41 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     });
   });
 
-  /** What a rename at a document works on: an ImpEx file or a business process. */
-  async function renameSubject(uri: string): Promise<{ subject: RenameSubject; document: TextDocument } | undefined> {
-    const document = documents.get(uri);
-    if (!document) return undefined;
-    if (scriptKind(document) === 'impex') return { subject: { kind: 'impex', doc: impexDocument(uri, document.getText()) }, document };
-    const at = await locate(uri, { line: 0, character: 0 });
-    return at?.kind === 'process' ? { subject: { kind: 'process', definition: processHere(at).definition, text: at.text }, document } : undefined;
-  }
-
-  connection.onPrepareRename(async ({ textDocument, position }) => {
-    const found = await renameSubject(textDocument.uri);
-    return found ? prepareRename(found.subject, found.document.offsetAt(position)) : null;
-  });
+  // Rename of ImpEx macros (from the document alone) and process nodes.
+  connection.onPrepareRename(({ textDocument, position }) => ask(textDocument.uri, position, (kind) => kind.prepareRename));
 
   connection.onRenameRequest(async ({ textDocument, position, newName }) => {
-    const found = await renameSubject(textDocument.uri);
-    const edits = found && rename(found.subject, found.document.offsetAt(position), newName);
+    const edits = await ask(textDocument.uri, position, (kind) => kind.rename, newName);
     return edits ? { changes: { [textDocument.uri]: edits } } : null;
   });
 
+  // From the document alone: no project, nothing to wait for.
   connection.onDocumentSymbol(({ textDocument }) => {
     const document = documents.get(textDocument.uri);
     if (!document) return null;
-    const name = URI.parse(textDocument.uri).path;
-    const text = document.getText();
-    if (scriptKind(document) === 'impex') return impexOutline(impexDocument(textDocument.uri, text));
-    if (name.endsWith('-items.xml')) return itemsOutline(text);
-    if (name.endsWith('-beans.xml')) return beansOutline(text);
-    if (name.endsWith('-backoffice-config.xml')) return backofficeOutline(text);
-    if (name.endsWith('/localextensions.xml') || name.endsWith('/extensioninfo.xml')) return extensionConfigOutline(text);
-    if (isProcessDefinition(text)) return processOutline(text);
-    if (isSpringXml(text)) return springOutline(text);
-    return null;
+    return kindWithoutProject(document)?.symbols?.(documentHere(document, { line: 0, character: 0 })) ?? null;
   });
 
   connection.onFoldingRanges(({ textDocument }) => {
     const document = documents.get(textDocument.uri);
-    return document && scriptKind(document) === 'impex' ? impexFolding(impexDocument(textDocument.uri, document.getText())) : null;
-  });
-
-  connection.onDocumentHighlight(async ({ textDocument, position }) => {
-    const document = documents.get(textDocument.uri);
     if (!document) return null;
-    if (scriptKind(document) === 'impex') return impexHighlights(impexDocument(textDocument.uri, document.getText()), document.offsetAt(position));
-    const at = await locate(textDocument.uri, position);
-    if (at?.kind === 'process') return processHighlights(processHere(at).definition, at.text, at.offset);
-    if (at?.kind === 'spring') {
-      const target = springTargetAt(at.text, at.offset, at.project.java);
-      if (target?.kind === 'reference' || target?.kind === 'definition') return springHighlights(at.text, at.file, target.name);
-    }
-    return null;
+    return scriptKindOf(document)?.folding?.(documentHere(document, { line: 0, character: 0 })) ?? null;
   });
 
+  connection.onDocumentHighlight(({ textDocument, position }) => ask(textDocument.uri, position, (kind) => kind.highlights));
+
+  // Without waiting for the projects: a document opened before they're loaded has none yet.
   connection.onDocumentLinks(async ({ textDocument }) => {
     const document = documents.get(textDocument.uri);
     const file = document && fileOf(textDocument.uri);
     const project = file ? workspace?.projectFor(file) : undefined;
     if (!document || !file || !project) return null;
-    const name = path.basename(file);
-    if (name === 'project.properties' || name === 'local.properties') return propertiesLinks(project.springResources, project.model.extensions, document.getText());
-    if (!project.isSpringFile(file)) return null;
-    const extension = project.model.extensions.find((e) => isInside(e.dir, file));
-    return springLinks(project.springResources, extension, file, document.getText());
+    return linksOf(project, file)?.links(project, file, document.getText()) ?? null;
   });
 
   connection.onCodeLens(async ({ textDocument }) => {
-    const at = await locate(textDocument.uri, { line: 0, character: 0 });
-    if (!at) return null;
-    if (at.kind === 'items') return itemsCodeLenses(at.project, at.file);
-    if (at.kind === 'beans') return beansCodeLenses(at.project, at.file);
-    if (at.kind === 'java') return javaCodeLenses(at.project, at.file, at.text);
-    return null;
+    const here = await locate(textDocument.uri, { line: 0, character: 0 });
+    return here?.kind.codeLenses?.(here) ?? null;
   });
 
   connection.onWorkspaceSymbol(async ({ query }) => {
@@ -519,8 +255,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   });
 
   connection.onRequest(JAVA_HOVER_LINKS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams) => {
-    const at = await locate(textDocument.uri, position);
-    return at?.kind === 'java' ? javaHoverLinks(at.project, at.file, at.text, position) : [];
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.hoverLinks?.(here) ?? [];
   });
 
   connection.onRequest(TESTS_METHOD, async (): Promise<TestListEntry[]> => {
@@ -568,14 +304,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   });
   documents.onDidClose(({ document }) => {
     scheduleUpdate(document.uri, 0);
-    backofficeDocuments.delete(document.uri);
-    processDocuments.delete(document.uri);
+    parsedDocuments.forget(document.uri);
     if (isValidated(document)) {
       clearTimeout(pendingValidations.get(document.uri));
       pendingValidations.delete(document.uri);
-      impexDocuments.delete(document.uri);
-      fxsDocuments.delete(document.uri);
-      javaQueries.forget(document.uri);
       // Checked project-wide: its problems as saved on disk; else none once closed.
       const file = fileOf(document.uri);
       const project = file && projectChecked.has(document.uri) ? workspace?.projectFor(file) : undefined;
@@ -660,32 +392,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     );
   }
 
-  // --- ImpEx and query documents -------------------------------------------------------
+  // --- Open documents ----------------------------------------------------------------
 
-  /** Documents in our own languages, which work saved or not and outside the installation. */
-  type ScriptKind = 'impex' | 'flexibleSearch' | 'polyglot';
-
-  const impexDocuments = new Map<string, { text: string; doc: ImpexDocument }>();
-  const fxsDocuments = new Map<string, { text: string; doc: FxsDocument }>();
+  /** What the open documents parse to, for every kind of file. */
+  const parsedDocuments = new DocumentCache();
   const pendingValidations = new Map<string, ReturnType<typeof setTimeout>>();
-
-  function scriptKind(document: TextDocument): ScriptKind | undefined {
-    const uri = document.uri.toLowerCase();
-    if (document.languageId === 'impex' || uri.endsWith('.impex')) return 'impex';
-    if (document.languageId === 'polyglotquery' || uri.endsWith('.pgq')) return 'polyglot';
-    if (document.languageId === 'flexiblesearch' || uri.endsWith('.fxs') || uri.endsWith('.flexsearch')) return 'flexibleSearch';
-    return undefined;
-  }
-
-  const backofficeDocuments = new Map<string, { text: string; file: BackofficeFile }>();
-
-  function backofficeDocument(uri: string, text: string, file: string): BackofficeFile {
-    const cached = backofficeDocuments.get(uri);
-    if (cached?.text === text) return cached.file;
-    const parsed = parseBackofficeConfig(text, file, '');
-    backofficeDocuments.set(uri, { text, file: parsed });
-    return parsed;
-  }
 
   let pendingPublish: ReturnType<typeof setTimeout> | undefined;
 
@@ -693,54 +404,6 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     if (disposed) return;
     clearTimeout(pendingPublish);
     pendingPublish = setTimeout(publishDiagnostics, delayMs);
-  }
-
-  /**
-   * Documents whose problems we publish while they're open: ours, Java for the queries in it, and
-   * business process files.
-   */
-  function isValidated(document: TextDocument): boolean {
-    return Boolean(scriptKind(document)) || document.languageId === 'java' || document.uri.endsWith('.java') || isProcessDocument(document);
-  }
-
-  function isProcessDocument(document: TextDocument): boolean {
-    return document.uri.endsWith('.xml') && isProcessDefinition(document.getText());
-  }
-
-  const processDocuments = new Map<string, { text: string; definition: ProcessDefinition }>();
-
-  /** The parsed process file, reused while its text doesn't change. */
-  function processHere(at: { project: ProjectState; uri: string; file: string; text: string; offset: number }): ProcessHere {
-    const cached = processDocuments.get(at.uri);
-    let definition = cached?.text === at.text ? cached.definition : undefined;
-    if (!definition) {
-      definition = parseProcessXml(at.text) ?? { nodes: [], references: [] };
-      processDocuments.set(at.uri, { text: at.text, definition });
-    }
-    return { project: at.project, uri: at.uri, file: at.file, text: at.text, offset: at.offset, definition };
-  }
-
-  const javaQueries = new JavaQueryCache();
-
-  function javaHere(at: { project: ProjectState; uri: string; text: string; offset: number }, partial = false): JavaQueryHere {
-    return { project: at.project, uri: at.uri, text: at.text, offset: at.offset, queries: javaQueries.queries(at.uri, at.text, at.project.types, partial) };
-  }
-
-  function fxsDocument(uri: string, text: string): FxsDocument {
-    const cached = fxsDocuments.get(uri);
-    if (cached?.text === text) return cached.doc;
-    const doc = parseFlexibleSearch(text);
-    fxsDocuments.set(uri, { text, doc });
-    return doc;
-  }
-
-  /** The parsed document, reused while its text doesn't change. */
-  function impexDocument(uri: string, text: string): ImpexDocument {
-    const cached = impexDocuments.get(uri);
-    if (cached?.text === text) return cached.doc;
-    const doc = parseImpex(text);
-    impexDocuments.set(uri, { text, doc });
-    return doc;
   }
 
   function scheduleScriptValidation(uri: string, delayMs: number): void {
@@ -755,16 +418,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     );
   }
 
+  /** The problems of an open document whose kind publishes them while it's open. */
   async function validateScript(uri: string): Promise<void> {
-    const at = await locate(uri, { line: 0, character: 0 });
-    if (at?.kind === 'impex') void connection.sendDiagnostics({ uri, diagnostics: checks.apply('impex', impexDiagnostics(at.project, impexDocument(uri, at.text))) });
-    else if (at?.kind === 'flexibleSearch' || at?.kind === 'polyglot') {
-      void connection.sendDiagnostics({ uri, diagnostics: checks.apply('flexibleSearch', fxsDiagnostics(at.project, fxsDocument(uri, at.text), at.kind)) });
-    } else if (at?.kind === 'java') {
-      void connection.sendDiagnostics({ uri, diagnostics: checks.apply('flexibleSearch', javaQueryDiagnostics(at.project, javaQueries.queries(uri, at.text, at.project.types), at.text)) });
-    } else if (at?.kind === 'process') {
-      void connection.sendDiagnostics({ uri, diagnostics: checks.apply('businessProcess', processDiagnostics(processHere(at))) });
-    }
+    const here = await locate(uri, { line: 0, character: 0 });
+    const problems = here?.kind.problems;
+    if (here && problems) void connection.sendDiagnostics({ uri, diagnostics: checks.apply(problems.checks, problems.open(here)) });
   }
 
   function validateOpenScripts(): void {
@@ -796,31 +454,52 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     return candidates.find((candidate) => workspace?.projectFor(candidate) && existsSync(candidate));
   }
 
+  /** An open document at a position, for the requests that need no project. */
+  function documentHere(document: TextDocument, position: Position, file = ''): DocumentHere {
+    const { uri } = document;
+    const text = document.getText();
+    return {
+      uri,
+      text,
+      position,
+      offset: document.offsetAt(position),
+      range: (span) => ({ start: document.positionAt(span.start), end: document.positionAt(span.end) }),
+      parsed: (parse) => parsedDocuments.get(uri, text, file, parse),
+    };
+  }
+
   /**
-   * The project, text and cursor offset for a request; undefined outside SAP Commerce files. An
-   * ImpEx or query file outside the installation, or not saved yet, belongs to the only project if
-   * there's one.
+   * The project, kind, text and cursor offset for a request; undefined outside SAP Commerce files.
+   * An ImpEx or query file outside the installation, or not saved yet, belongs to the only project
+   * if there's one.
    */
-  async function locate(uri: string, position: Position) {
+  async function locate(uri: string, position: Position): Promise<Here | undefined> {
     await ready;
     const document = documents.get(uri);
     if (!document) return undefined;
     const file = fileOf(uri);
-    const script = scriptKind(document);
+    const script = scriptKindOf(document);
     const only = workspace?.projects.length === 1 ? workspace.projects[0] : undefined;
     const project = (file ? workspace?.projectFor(file) : undefined) ?? (script ? only : undefined);
-    const text = document.getText();
-    const kind: FileKind | undefined = script ?? (file && project ? kindOf(project, file, text) : undefined);
+    const kind = script ?? (file && project ? kindInProject(project, file, document.getText()) : undefined);
     if (!project || !kind || (!file && !script)) return undefined;
-    return {
-      uri,
-      file: file ?? '',
-      project,
-      kind,
-      text,
-      offset: document.offsetAt(position),
-      range: (span: { start: number; end: number }) => ({ start: document.positionAt(span.start), end: document.positionAt(span.end) }),
-    };
+    return { ...documentHere(document, position, file ?? ''), file: file ?? '', project, kind };
+  }
+
+  /**
+   * A request some kinds answer from the document alone (ImpEx highlights and rename): those
+   * don't wait for the projects; the others are answered in their project.
+   */
+  async function ask<R, A extends unknown[]>(uri: string, position: Position, member: (kind: FileKind) => Answer<R, A> | undefined, ...args: A): Promise<R | null> {
+    const document = documents.get(uri);
+    if (!document) return null;
+    const script = scriptKindOf(document);
+    const fromDocument = script && member(script);
+    if (fromDocument && 'fromDocument' in fromDocument) return fromDocument.fromDocument(documentHere(document, position), ...args);
+    const here = await locate(uri, position);
+    const answer = here && member(here.kind);
+    if (!here || !answer) return null;
+    return 'inProject' in answer ? answer.inProject(here, ...args) : answer.fromDocument(here, ...args);
   }
 
   function extensionList(project: ProjectState): ExtensionListEntry[] {
@@ -916,12 +595,9 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     } catch {
       return undefined;
     }
-    const lower = file.toLowerCase();
-    if (lower.endsWith('.impex')) return checks.apply('impex', impexDiagnostics(project, parseImpex(text)));
-    if (lower.endsWith('.pgq')) return checks.apply('flexibleSearch', fxsDiagnostics(project, parseFlexibleSearch(text), 'polyglot'));
-    if (lower.endsWith('.fxs') || lower.endsWith('.flexsearch')) return checks.apply('flexibleSearch', fxsDiagnostics(project, parseFlexibleSearch(text), 'flexibleSearch'));
-    const definition = lower.endsWith('.xml') && isProcessDefinition(text) ? parseProcessXml(text) : undefined;
-    return definition ? checks.apply('businessProcess', processDiagnostics({ project, uri: toUri(file), file, text, definition })) : undefined;
+    const problems = savedProblemsOf(file, text);
+    const found = problems?.saved?.check(project, file, text);
+    return found && problems && checks.apply(problems.checks, found);
   }
 
   /**

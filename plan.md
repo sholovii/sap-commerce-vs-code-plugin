@@ -161,7 +161,7 @@ docs/        spike results and decisions
 | 17.1 | Navigation in Git's read-only views of Java files | 0.5 | 6.8 | done |
 | **18** | **Architecture (from the review of 2026-11-27)** | **10–13** | | |
 | 18.1 | The server as a factory, and tests over the protocol | 1.5–2 | – | done |
-| 18.2 | One table of features per file kind | 1.5–2 | 18.1 | todo |
+| 18.2 | One table of features per file kind | 1.5–2 | 18.1 | done |
 | 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | todo |
 | 18.4 | One place publishes problems | 1 | 18.2 | todo |
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | todo |
@@ -1565,6 +1565,30 @@ two real workspaces the caches are 31 and 49 MB of JSON (the Spring cache alone 
   module both import.
 - No change in behaviour; the tests of 18.1 guard it. Done when adding a kind of file is one
   entry in the table, and `server/src` has no cycle between modules.
+- Outcome: `server/src/features/fileKind.ts` is the interface: how a document is recognised
+  (`script` for ImpEx and query files, by language or extension; `inProject` for the others;
+  `withoutProject` for the outline), and an optional member per request (definition, references,
+  hover, completion, code lenses, highlights, prepare rename, rename, formatting, symbols,
+  folding, links, the compiled bean, the ImpEx row query, the Java hover links) and `problems`
+  (the check kind, which open documents are validated, their problems, and a closed file's for
+  the project-wide checks). Highlights and rename take `{ fromDocument }` or `{ inProject }`, so
+  ImpEx still answers them from the document alone. Each kind's entry sits in its own
+  `features/*.ts`; `features/fileKinds.ts` lists them in the order that decides between kinds,
+  and `createServer.ts` (990 → 666 lines) finds the entry once per request. The five parse caches
+  are one `DocumentCache` (`server/src/documentCache.ts`) by URI and text, keyed by the parse
+  function. The cycle went with three shared modules: `typeMarkdown.ts` (hover texts of types and
+  attributes), `modelClasses.ts` (the generated Model and enum classes) and `springBeans.ts`
+  (class locations, which bean a name resolves to, the uses of a name), which also keep the
+  entries that reach into other kinds (items.xml into ImpEx, Spring XML into processes) free of
+  cycles. Tests first: `serverFeatures.test.ts` (19 tests over the protocol, written against the
+  old code: references with both cross-kind cases, code lenses, highlights, symbols, folding,
+  links, rename with prepare, formatting, code actions, completion per kind, closing a file
+  with the project-wide checks on); `importCycles.test.ts` reads the imports with the TypeScript
+  API and fails on any runtime cycle. Left where they were: the three paths that publish
+  problems (18.4), the index updates after edits and on disk, and the Backoffice line in
+  `onDidChangeContent`, which publishes with the project's problems. One ordering edge moved: the
+  outline now tries kinds in the table's order, so a file named localextensions.xml or
+  extensioninfo.xml with a Spring or process root would get that outline instead.
 
 **18.3 Nothing hangs, nothing takes the server down** (0.5 days). Needs: 18.1.
 - Why: `onInitialized` loads the projects before it marks the server ready, with nothing

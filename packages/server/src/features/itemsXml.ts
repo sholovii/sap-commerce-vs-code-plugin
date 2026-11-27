@@ -15,7 +15,11 @@ import {
 import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
 import { fileLink, overlaps, toLocation } from '../lsp';
 import { showLocationsCommand } from './commands';
-import { modelAccessorLocation, modelClassLocation } from './java';
+import type { FileKind } from './fileKind';
+import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
+import { modelAccessorLocation, modelClassLocation } from './modelClasses';
+import { itemsOutline } from './outline';
+import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 
 /** What the cursor is on. `range` is the attribute value, in offsets of the document. */
 export type ItemsTarget =
@@ -111,77 +115,10 @@ export function itemsHover(types: TypeIndex, target: ItemsTarget): Hover | undef
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
 }
 
-/** Hover text for a type; also used by ImpEx and FlexibleSearch later. */
-export function typeMarkdown(types: TypeIndex, code: string): string | undefined {
-  const info = types.get(code);
-  if (!info) return undefined;
-  if (info.builtIn) return `**${info.code}**: Java primitive type`;
-  const lines = [`**${info.code}**: ${describeKind(info)}${info.creator?.abstract ? ', abstract' : ''}`, ''];
-
-  const created = info.creator ? `Created in ${fileLink(info.creator.extension, info.creator.location)}` : 'Not created by any loaded extension';
-  const additions = info.declarations.filter((d) => d !== info.creator && !d.generatedBy);
-  const extended = additions.length ? `; extended in ${additions.map((d) => fileLink(d.extension, d.location)).join(', ')}` : '';
-  lines.push(`${created}${extended}.`, '');
-
-  if (info.creator?.description) lines.push(info.creator.description, '');
-
-  if (info.kind === 'item') {
-    const chain = [info.code, ...types.superTypes(info.code).map((t) => t.code)];
-    if (chain.length > 1) lines.push(chain.map((c) => `\`${c}\``).join(' → '), '');
-    if (info.creator?.deployment) lines.push(`Table \`${info.creator.deployment.table}\`, typecode ${info.creator.deployment.typecode}`, '');
-    const all = types.attributesOf(info.code);
-    const inherited = all.length - info.attributes.length;
-    if (info.attributes.length) lines.push(...attributeTable(info.attributes, 25));
-    lines.push(`_${info.attributes.length} attributes on this type, ${Math.max(0, inherited)} inherited._`);
-  } else if (info.kind === 'enum') {
-    const shown = info.enumValues.slice(0, 30).map((v) => `\`${v.code}\` (${v.extension})`);
-    lines.push(`Values: ${shown.join(', ')}${info.enumValues.length > 30 ? `, and ${info.enumValues.length - 30} more` : ''}`);
-    if (info.creator?.dynamic) lines.push('', 'Dynamic: values can be added at runtime.');
-  } else if (info.kind === 'collection') {
-    const c = info.creator;
-    if (c) lines.push(`${capitalize(c.collectionType ?? 'collection')} of \`${c.elementType ?? '?'}\`${c.generatedBy ? `, generated for relation \`${c.generatedBy}\`` : ''}`);
-  } else if (info.kind === 'map') {
-    const c = info.creator;
-    if (c) lines.push(`Map from \`${c.argumentType ?? '?'}\` to \`${c.returnType ?? '?'}\``);
-  } else if (info.kind === 'relation') {
-    const r = info.creator?.relation;
-    if (r) {
-      const end = (e: typeof r.source) => `\`${e.type}\` (${e.many ? 'many' : 'one'}${e.qualifier ? `, as \`${e.qualifier}\`` : ''})`;
-      lines.push(`${end(r.source)} ↔ ${end(r.target)}${r.localized ? ', localized' : ''}`);
-    }
-  }
-  return lines.join('\n');
-}
-
-export function attributeMarkdown(types: TypeIndex, owner: string, qualifier: string): string | undefined {
-  const found = types.findAttribute(owner, qualifier);
-  if (!found) return undefined;
-  const a = found.attribute;
-  const lines = [`**${found.declaredOn}.${a.qualifier}**: \`${formatType(a)}\``, '', `Declared in ${fileLink(a.extension, a.location)}${a.relation ? ` by relation \`${a.relation}\`` : ''}.`];
-  if (a.description) lines.push('', a.description);
-  const details = [
-    a.persistence && `persistence \`${a.persistence}\``,
-    ...Object.entries(a.modifiers).map(([k, v]) => `${k}=${v}`),
-    a.defaultValue && `default \`${a.defaultValue}\``,
-  ].filter(Boolean);
-  if (details.length) lines.push('', details.join(' · '));
-  return lines.join('\n');
-}
-
 function enumValueMarkdown(types: TypeIndex, enumCode: string, value: string): string | undefined {
   const values = types.get(enumCode)?.enumValues.filter((v) => v.code === value) ?? [];
   if (!values.length) return undefined;
   return `**${enumCode}.${value}**: enum value, declared in ${values.map((v) => fileLink(v.extension, v.location)).join(', ')}`;
-}
-
-function attributeTable(attributes: readonly AttributeDeclaration[], limit: number): string[] {
-  const rows = attributes.slice(0, limit).map((a) => `| \`${a.qualifier}\` | \`${formatType(a)}\` | ${a.extension} |`);
-  const more = attributes.length > limit ? [`| _and ${attributes.length - limit} more_ | | |`] : [];
-  return ['| Attribute | Type | Extension |', '|---|---|---|', ...rows, ...more, ''];
-}
-
-export function formatType(a: AttributeDeclaration): string {
-  return a.many ? `${capitalize(a.collectionType ?? 'collection')}<${a.type}>` : a.type;
 }
 
 /** The attribute declarations with this qualifier on the type, its supertypes and its subtypes. */
@@ -199,16 +136,10 @@ function attributeDeclarations(types: TypeIndex, owner: string, qualifier: strin
   return related.flatMap((t) => t.attributes.filter((a) => a.qualifier.toLowerCase() === key));
 }
 
-function describeKind(info: TypeInfo): string {
-  return { item: 'item type', enum: 'enum type', relation: 'relation', collection: 'collection type', map: 'map type', atomic: 'atomic type' }[info.kind];
-}
-
 function ancestor(element: XmlElement, name: string): XmlElement | undefined {
   for (let current = element.parent; current; current = current.parent) if (current.name === name) return current;
   return undefined;
 }
-
-const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "Go to the generated class" above each item and enum type declaration. */
 export function itemsCodeLenses(project: { types: TypeIndex; java: JavaFiles }, file: string): CodeLens[] {
@@ -222,3 +153,32 @@ export function itemsCodeLenses(project: { types: TypeIndex; java: JavaFiles }, 
     return [{ range: declaration.location.range, command: showLocationsCommand(`${name}.java`, declaration.location, [location]) }];
   });
 }
+
+/** *-items.xml files. References list the uses in ImpEx files too. */
+export const itemsFile: FileKind = {
+  name: 'items',
+  inProject: (project, file) => project.isItemsFile(file),
+  withoutProject: (path) => path.endsWith('-items.xml'),
+  definition(here) {
+    const target = itemsTargetAt(here.text, here.offset);
+    return target ? itemsDefinition(here.project, target, here.file, here.range(target)) : null;
+  },
+  references(here, includeDeclaration) {
+    const target = itemsTargetAt(here.text, here.offset);
+    if (!target) return null;
+    const inImpex =
+      target.kind === 'type'
+        ? impexUsagesOfType(here.project, target.code)
+        : target.kind === 'attribute'
+          ? impexUsagesOfAttribute(here.project, target.owner, target.qualifier)
+          : [];
+    return [...itemsReferences(here.project.types, target, includeDeclaration), ...inImpex];
+  },
+  hover(here) {
+    const target = itemsTargetAt(here.text, here.offset);
+    const hover = target && itemsHover(here.project.types, target);
+    return hover && target ? { ...hover, range: here.range(target) } : null;
+  },
+  codeLenses: (here) => itemsCodeLenses(here.project, here.file),
+  symbols: (here) => itemsOutline(here.text),
+};

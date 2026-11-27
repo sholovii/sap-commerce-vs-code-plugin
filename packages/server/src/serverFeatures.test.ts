@@ -1,0 +1,355 @@
+// The requests server.test.ts doesn't cover, over the protocol: what each kind of file answers.
+import path from 'node:path';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import {
+  CodeActionRequest,
+  CodeLensRequest,
+  CompletionRequest,
+  DefinitionRequest,
+  DidChangeConfigurationNotification,
+  DidCloseTextDocumentNotification,
+  DidOpenTextDocumentNotification,
+  DocumentFormattingRequest,
+  DocumentHighlightRequest,
+  DocumentLinkRequest,
+  DocumentRangeFormattingRequest,
+  DocumentSymbolRequest,
+  FoldingRangeRequest,
+  PrepareRenameRequest,
+  ReferencesRequest,
+  RenameRequest,
+  type CodeAction,
+  type CompletionItem,
+  type DocumentSymbol,
+  type Location,
+  type Range,
+  type TextEdit,
+} from 'vscode-languageserver';
+import { URI } from 'vscode-uri';
+import { SERVER_INFO_METHOD } from './protocol';
+import { HYBRIS_DIR, startServer, type TestDocument, type TestServer } from './serverHarness';
+
+const shopcore = 'bin/custom/shop/shopcore';
+const formatting = { tabSize: 4, insertSpaces: true };
+
+let server: TestServer;
+
+/** A place as `file:line:character`, the file relative to the fixture's hybris folder; lines from 1. */
+const where = (uri: string, range: Range) => `${path.relative(HYBRIS_DIR, URI.parse(uri).fsPath)}:${range.start.line + 1}:${range.start.character}`;
+const span = (range: Range) => `${range.start.line + 1}:${range.start.character}-${range.end.line + 1}:${range.end.character}`;
+
+async function references(document: TestDocument, needle: string, inside?: number): Promise<string[] | null> {
+  const result = (await server.client.sendRequest(ReferencesRequest.type, { textDocument: document.textDocument, position: document.at(needle, 0, inside), context: { includeDeclaration: true } })) as Location[] | null;
+  return result?.map((l) => where(l.uri, l.range)) ?? null;
+}
+
+async function definition(document: TestDocument, needle: string, inside?: number): Promise<string[]> {
+  const result = (await server.client.sendRequest(DefinitionRequest.type, { textDocument: document.textDocument, position: document.at(needle, 0, inside) })) as Location[] | null;
+  return (result ?? []).map((l) => where(l.uri, l.range));
+}
+
+/** The labels offered, or null when the server answers nothing. */
+async function completions(document: TestDocument, needle: string, inside?: number): Promise<string[] | null> {
+  const result = await server.client.sendRequest(CompletionRequest.type, { textDocument: document.textDocument, position: document.at(needle, 0, inside) });
+  if (result === null) return null;
+  return ((Array.isArray(result) ? result : result.items) as CompletionItem[]).map((c) => c.label);
+}
+
+async function lenses(document: TestDocument): Promise<string[] | null> {
+  const result = await server.client.sendRequest(CodeLensRequest.type, { textDocument: document.textDocument });
+  return result?.map((l) => l.command?.title ?? '') ?? null;
+}
+
+async function highlights(document: { textDocument: { uri: string } }, position: { line: number; character: number }): Promise<string[] | null> {
+  const result = await server.client.sendRequest(DocumentHighlightRequest.type, { textDocument: document.textDocument, position });
+  return result?.map((h) => `${span(h.range)} ${h.kind}`) ?? null;
+}
+
+async function symbols(document: { textDocument: { uri: string } }): Promise<string[] | null> {
+  const result = (await server.client.sendRequest(DocumentSymbolRequest.type, { textDocument: document.textDocument })) as DocumentSymbol[] | null;
+  return result?.map((s) => s.name) ?? null;
+}
+
+async function links(document: TestDocument): Promise<string[] | null> {
+  const result = await server.client.sendRequest(DocumentLinkRequest.type, { textDocument: document.textDocument });
+  return result?.map((l) => `${span(l.range)} ${l.target ? path.relative(HYBRIS_DIR, URI.parse(l.target).fsPath) : ''}`) ?? null;
+}
+
+const edits = (result: TextEdit[] | null) => result?.map((e) => `${span(e.range)} ${e.newText}`) ?? null;
+
+/** A document the harness can't open (not a file of the fixture): unsaved, or outside every installation. */
+async function openUri(uri: string, languageId: string, text: string): Promise<{ textDocument: { uri: string }; close(): Promise<void> }> {
+  await server.client.sendNotification(DidOpenTextDocumentNotification.type, { textDocument: { uri, languageId, version: 1, text } });
+  return { textDocument: { uri }, close: () => server.client.sendNotification(DidCloseTextDocumentNotification.type, { textDocument: { uri } }) };
+}
+
+describe('requests by kind of file', () => {
+  beforeAll(async () => {
+    server = await startServer();
+  });
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  describe('references', () => {
+    it('items.xml: the declarations and uses of a type, with its uses in ImpEx', async () => {
+      const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+      expect(await references(items, 'code="Warranty"', 7)).toEqual([
+        `${shopcore}/resources/shopcore-items.xml:32:19`,
+        'bin/custom/autoloaded/shopextras/resources/shopextras-items.xml:5:18',
+        `${shopcore}/resources/shopcore-items.xml:26:24`,
+        `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
+        `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
+      ]);
+      expect(await references(items, 'qualifier="years"', 12)).toEqual([`${shopcore}/resources/shopcore-items.xml:46:27`, `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`]);
+    });
+
+    it('beans.xml: the declarations and uses of a bean class', async () => {
+      const beans = await server.open('bin/custom/shop/shopfacades/resources/shopfacades-beans.xml');
+      expect(await references(beans, 'WarrantyData')).toEqual(['bin/custom/shop/shopfacades/resources/shopfacades-beans.xml:4:14', 'bin/custom/shop/shopfacades/resources/shopfacades-beans.xml:14:54']);
+    });
+
+    it('Spring XML: the uses of a bean name', async () => {
+      const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
+      expect(await references(spring, 'ref="warrantyService"', 6)).toEqual([
+        `${shopcore}/resources/shopcore-spring.xml:6:45`,
+        `${shopcore}/resources/shopcore-spring.xml:12:40`,
+        'bin/custom/shop/shopfacades/resources/shopfacades-spring.xml:8:40',
+        'bin/custom/shop/shopfacades/resources/shopfacades-spring.xml:12:40',
+      ]);
+      await spring.close();
+    });
+
+    it('Spring XML: a bean a business process runs lists the process action too', async () => {
+      // The fixture's action beans come from a component scan; a ref in the open file names one.
+      const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
+      const original = spring.text;
+      await spring.change(original.replace('ref="warrantyService"', 'ref="checkWarrantyAction"'));
+      // (Once the edit is indexed, the ref itself is listed too.)
+      expect(await references(spring, 'ref="checkWarrantyAction"', 6)).toEqual(
+        expect.arrayContaining([`${shopcore}/src/com/example/shop/core/process/actions/CheckWarrantyAction.java:7:13`, `${shopcore}/resources/shopcore/processes/warranty-process.xml:7:34`]),
+      );
+      await spring.change(original);
+      await spring.close();
+    });
+
+    it('ImpEx, FlexibleSearch and Java queries: the declarations and uses of a type', async () => {
+      const declarations = [
+        `${shopcore}/resources/shopcore-items.xml:32:19`,
+        'bin/custom/autoloaded/shopextras/resources/shopextras-items.xml:5:18',
+        `${shopcore}/resources/shopcore-items.xml:26:24`,
+        `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
+        `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
+      ];
+      const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+      expect(await references(impex, 'INSERT_UPDATE Warranty', 15)).toEqual(declarations);
+      const fxs = await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`);
+      expect(await references(fxs, 'Warranty AS')).toEqual(declarations);
+      const javaFile = `${shopcore}/src/com/example/shop/core/warranty/WarrantyService.java`;
+      const java = await server.open(javaFile, { text: 'class Queries\n{\n\tString QUERY = "SELECT {pk} FROM {Warranty}";\n}\n' });
+      expect(await references(java, '{Warranty}', 2)).toEqual(declarations);
+      await java.close();
+    });
+
+    it('a business process: the uses of a node; Java outside a query: nothing', async () => {
+      const process = await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`);
+      expect(await references(process, 'id="waitForExpiry"', 5)).toEqual([`${shopcore}/resources/shopcore/processes/warranty-process.xml:12:11`, `${shopcore}/resources/shopcore/processes/warranty-process.xml:8:28`]);
+      const java = await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`);
+      expect(await references(java, 'WarrantyModel._TYPECODE', 17)).toBeNull();
+    });
+
+    it('an unsaved ImpEx file belongs to the only project', async () => {
+      const untitled = await openUri('untitled:Untitled-1', 'impex', 'INSERT Warranty;code\n;basic\n');
+      const result = (await server.client.sendRequest(ReferencesRequest.type, { textDocument: untitled.textDocument, position: { line: 0, character: 9 }, context: { includeDeclaration: true } })) as Location[];
+      expect(result.map((l) => l.uri)).toContain(URI.file(path.join(HYBRIS_DIR, shopcore, 'resources/shopcore-items.xml')).toString());
+      await untitled.close();
+    });
+  });
+
+  it('Java: a type in a query string goes to items.xml; elsewhere the Java features answer', async () => {
+    const javaFile = `${shopcore}/src/com/example/shop/core/warranty/WarrantyService.java`;
+    const java = await server.open(javaFile, { text: 'class Queries\n{\n\tString QUERY = "SELECT {pk} FROM {Warranty}";\n\t@Resource(name = "flexibleSearchService")\n\tObject service;\n}\n' });
+    expect(await definition(java, '{Warranty}', 2)).toEqual([`${shopcore}/resources/shopcore-items.xml:32:19`]);
+    expect(await definition(java, '"flexibleSearchService"', 2)).toEqual(['bin/platform/ext/core/resources/core-spring.xml:11:11']);
+    await java.close();
+  });
+
+  it('code lenses: items.xml, beans.xml and Java; none elsewhere', async () => {
+    expect(await lenses(await server.open(`${shopcore}/resources/shopcore-items.xml`))).toEqual(['WarrantyType.java', 'WarrantyModel.java', 'ProductModel.java', 'ShopProductModel.java']);
+    expect(await lenses(await server.open('bin/custom/shop/shopfacades/resources/shopfacades-beans.xml'))).toEqual(['WarrantyData.java', 'ProductData.java', 'WarrantyBadge.java']);
+    expect(await lenses(await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`))).toEqual(['Spring bean: defaultWarrantyService']);
+    expect(await lenses(await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`))).toBeNull();
+  });
+
+  it('document highlights: an ImpEx macro, a process node, a Spring bean name', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+    expect(await highlights(impex, impex.at('$productCatalog', 0, 2))).toEqual(['2:1-2:15 3', '3:50-3:65 2', '3:115-3:130 2']);
+    const process = await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`);
+    expect(await highlights(process, process.at('id="waitForExpiry"', 0, 5))).toEqual(['12:11-12:24 3', '8:28-8:41 2']);
+    const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
+    expect(await highlights(spring, spring.at('ref="warrantyService"', 0, 6))).toEqual(['6:45-6:60 3', '12:40-12:55 2']);
+    await spring.close();
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    expect(await highlights(items, items.at('code="Warranty"', 0, 7))).toBeNull();
+  });
+
+  it('document highlights and symbols of an unsaved ImpEx file', async () => {
+    const untitled = await openUri('untitled:Untitled-2', 'impex', '$a=1\nINSERT Warranty;code\n;$a\n');
+    expect(await highlights(untitled, { line: 0, character: 1 })).toEqual(['1:1-1:2 3', '3:1-3:3 2']);
+    expect(await symbols(untitled)).toEqual(['$a', 'INSERT Warranty']);
+    await untitled.close();
+  });
+
+  it('document symbols of each kind of file', async () => {
+    expect(await symbols(await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`))).toEqual([
+      '$productCatalog',
+      '$catalogVersion',
+      '$lang',
+      '$defaultYears',
+      'INSERT_UPDATE Warranty',
+      'UPDATE Product',
+      'REMOVE Warranty',
+    ]);
+    expect(await symbols(await server.open(`${shopcore}/resources/shopcore-items.xml`))).toHaveLength(5);
+    expect(await symbols(await server.open('bin/custom/shop/shopfacades/resources/shopfacades-beans.xml'))).not.toBeNull();
+    expect(await symbols(await server.open(`${shopcore}/resources/shopcore-backoffice-config.xml`))).toEqual(['explorer-tree', 'listview', 'editor-area', 'advanced-search', 'create-wizard']);
+    expect(await symbols(await server.open('config/localextensions.xml'))).toEqual([
+      '${HYBRIS_BIN_DIR}',
+      '${HYBRIS_BIN_DIR}/custom/autoloaded',
+      'commercefacades',
+      'shopcore',
+      'shopfacades',
+      '${HYBRIS_BIN_DIR}/custom/shop/shopocc',
+    ]);
+    expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
+    const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
+    expect(await symbols(spring)).toHaveLength(7);
+    await spring.close();
+    expect(await symbols(await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`))).toBeNull();
+    // Decided from the text alone: a Spring file outside every installation has an outline too.
+    const outside = await openUri('file:///nowhere/some-spring.xml', 'xml', '<beans xmlns="http://www.springframework.org/schema/beans">\n\t<bean id="one" class="a.B"/>\n</beans>\n');
+    expect(await symbols(outside)).toEqual(['one']);
+    await outside.close();
+  });
+
+  it('folding of ImpEx only', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+    expect(await server.client.sendRequest(FoldingRangeRequest.type, { textDocument: impex.textDocument })).toEqual([
+      { startLine: 6, endLine: 10 },
+      { startLine: 12, endLine: 13 },
+      { startLine: 15, endLine: 16 },
+    ]);
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    expect(await server.client.sendRequest(FoldingRangeRequest.type, { textDocument: items.textDocument })).toBeNull();
+  });
+
+  it('document links: the files Spring XML and properties name', async () => {
+    const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
+    expect(await links(spring)).toEqual([`22:35-22:85 ${shopcore}/resources/shopcore/processes/warranty-process.xml`]);
+    await spring.close();
+    expect(await links(await server.open(`${shopcore}/project.properties`))).toEqual([`1:29-1:48 ${shopcore}/resources/shopcore-spring.xml`]);
+    expect(await links(await server.open(`${shopcore}/resources/shopcore-items.xml`))).toBeNull();
+  });
+
+  it('rename with prepare: an ImpEx macro and a process node', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+    const at = impex.at('$productCatalog', 0, 2);
+    expect(await server.client.sendRequest(PrepareRenameRequest.type, { textDocument: impex.textDocument, position: at })).toEqual({ range: { start: { line: 1, character: 1 }, end: { line: 1, character: 15 } }, placeholder: 'productCatalog' });
+    const renamed = await server.client.sendRequest(RenameRequest.type, { textDocument: impex.textDocument, position: at, newName: '$catalog' });
+    expect(edits(renamed?.changes?.[impex.uri] ?? null)).toEqual(['2:1-2:15 catalog', '3:51-3:65 catalog', '3:116-3:130 catalog']);
+
+    const process = await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`);
+    const node = process.at('to="waitForExpiry"', 0, 5);
+    expect(await server.client.sendRequest(PrepareRenameRequest.type, { textDocument: process.textDocument, position: node })).toEqual({ range: { start: { line: 7, character: 28 }, end: { line: 7, character: 41 } }, placeholder: 'waitForExpiry' });
+    const nodeRenamed = await server.client.sendRequest(RenameRequest.type, { textDocument: process.textDocument, position: node, newName: 'waitForEnd' });
+    expect(edits(nodeRenamed?.changes?.[process.uri] ?? null)).toEqual(['12:11-12:24 waitForEnd', '8:28-8:41 waitForEnd']);
+
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    expect(await server.client.sendRequest(PrepareRenameRequest.type, { textDocument: items.textDocument, position: items.at('code="Warranty"', 0, 7) })).toBeNull();
+    // Decided from the document alone: an unsaved ImpEx file renames too.
+    const untitled = await openUri('untitled:Untitled-3', 'impex', '$a=1\nINSERT Warranty;code\n;$a\n');
+    const unsaved = await server.client.sendRequest(RenameRequest.type, { textDocument: untitled.textDocument, position: { line: 0, character: 1 }, newName: 'b' });
+    expect(edits(unsaved?.changes?.['untitled:Untitled-3'] ?? null)).toEqual(['1:1-1:2 b', '3:2-3:3 b']);
+    await untitled.close();
+  });
+
+  it('formatting: ImpEx by document and by range, a query file whole', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+    const document = await server.client.sendRequest(DocumentFormattingRequest.type, { textDocument: impex.textDocument, options: formatting });
+    expect(edits(document)).toEqual([
+      '13:0-13:62 UPDATE Product; code[unique=true]; $catalogVersion; warrantyYears',
+      '14:0-14:10               ; P-1000           ;                ; 2',
+      '16:0-16:33 REMOVE Warranty; code[unique=true]',
+      '17:0-17:9                ; obsolete',
+    ]);
+    const range = { start: { line: 12, character: 0 }, end: { line: 13, character: 0 } };
+    const ranged = await server.client.sendRequest(DocumentRangeFormattingRequest.type, { textDocument: impex.textDocument, range, options: formatting });
+    expect(edits(ranged)).toEqual(['13:0-13:62 UPDATE Product; code[unique=true]; $catalogVersion; warrantyYears', '14:0-14:10               ; P-1000           ;                ; 2']);
+
+    const fxs = await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`);
+    const whole = [
+      '1:0-5:0 SELECT {w:code}, {w:name[en]}, {p:code}\nFROM {Warranty AS w\n      JOIN Product AS p ON {w:product} = {p:pk}}\nWHERE {w:type} = ?type\nORDER BY {w:code}\n',
+    ];
+    expect(edits(await server.client.sendRequest(DocumentFormattingRequest.type, { textDocument: fxs.textDocument, options: formatting }))).toEqual(whole);
+    expect(edits(await server.client.sendRequest(DocumentRangeFormattingRequest.type, { textDocument: fxs.textDocument, range: { start: { line: 0, character: 0 }, end: { line: 1, character: 0 } }, options: formatting }))).toEqual(whole);
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    expect(await server.client.sendRequest(DocumentFormattingRequest.type, { textDocument: items.textDocument, options: formatting })).toBeNull();
+  });
+
+  it('code actions: the closest type, and turning the check off or changing its severity', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/sampledata-products.impex`);
+    await impex.change(impex.text.replace('INSERT_UPDATE ShopProduct;', 'INSERT_UPDATE ShopProdukt;'));
+    const problems = await server.diagnostics(impex.uri, (d) => d.length > 0);
+    const actions = (await server.client.sendRequest(CodeActionRequest.type, { textDocument: impex.textDocument, range: problems[0]!.range, context: { diagnostics: problems } })) as CodeAction[];
+    expect(actions.map((a) => a.title)).toEqual(['Change to "ShopProduct"', 'Turn off this check (hybris.checks.impex.unknownType)', "Change this check's severity…"]);
+    expect(actions[0]!.edit?.changes?.[impex.uri]).toEqual([{ range: problems[0]!.range, newText: 'ShopProduct' }]);
+    expect(actions[1]!.command).toEqual({ title: 'Turn off', command: 'hybris.checks.set', arguments: ['hybris.checks.impex.unknownType', 'off'] });
+    // Closed: its problems are cleared.
+    await impex.close();
+    expect(await server.diagnostics(impex.uri, (d) => d.length === 0)).toEqual([]);
+  });
+
+  it('completion in ImpEx, FlexibleSearch, Polyglot Query, Backoffice config, a process, localextensions.xml and a Java query', async () => {
+    const attributes = ['product', 'code', 'name', 'type', 'years', 'aliases', 'terms', 'extendedCoverage'];
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
+    expect(await completions(impex, 'INSERT_UPDATE Warranty', 15)).toEqual(expect.arrayContaining(['Warranty', 'Product', 'GenericItem']));
+    const fxs = await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`);
+    expect(await completions(fxs, '{w:code}', 3)).toEqual(expect.arrayContaining(attributes));
+    const pgq = await server.open(`${shopcore}/resources/queries/warranty-by-code.pgq`);
+    expect(await completions(pgq, '{code}', 1)).toEqual(expect.arrayContaining(attributes));
+    const backoffice = await server.open(`${shopcore}/resources/shopcore-backoffice-config.xml`);
+    expect(await completions(backoffice, 'qualifier="code"', 11)).toEqual(expect.arrayContaining(attributes));
+    const process = await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`);
+    expect(await completions(process, 'bean="checkWarrantyAction"', 6)).toEqual(expect.arrayContaining(['modelService', 'flexibleSearchService']));
+    const localextensions = await server.open('config/localextensions.xml');
+    expect(await completions(localextensions, 'name="shopcore"', 6)).toEqual(['catalog', 'commercefacades', 'commerceservices', 'core', 'shopcore', 'shopextras', 'shopfacades', 'shopocc', expect.any(String)]);
+    const java = await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`);
+    expect(await completions(java, '"SELECT {', 9)).toEqual(expect.arrayContaining(attributes));
+    expect(await completions(java, 'private FlexibleSearchService', 3)).toBeNull();
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    expect(await completions(items, 'code="Warranty"', 7)).toBeNull();
+  });
+});
+
+describe('closing a file with the project-wide checks on', () => {
+  beforeAll(async () => {
+    server = await startServer({ initializationOptions: { checks: { scope: 'customExtensions' } } });
+  });
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  it('publishes its problems as saved on disk once closed', async () => {
+    const file = `${shopcore}/resources/queries/warranty-by-code.pgq`;
+    const uri = URI.file(path.join(HYBRIS_DIR, file)).toString();
+    // The checks run when the settings come (and 3 s after startup); the closed file gets its problems.
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: { scope: 'customExtensions' } } } });
+    expect(await server.diagnostics(uri)).toEqual([]);
+    const pgq = await server.open(file);
+    await pgq.change(pgq.text.replace('GET {Warranty}', 'GET {Warranti}'));
+    expect((await server.diagnostics(uri, (d) => d.length > 0)).map((d) => d.code)).toEqual(['unknown-type']);
+    await pgq.close();
+    expect(await server.diagnostics(uri, (d) => d.length === 0)).toEqual([]);
+    await server.client.sendRequest(SERVER_INFO_METHOD);
+  });
+});

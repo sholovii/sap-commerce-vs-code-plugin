@@ -16,6 +16,7 @@ import {
 } from '@vscode-hybris/core';
 import { DocumentHighlightKind, FoldingRangeKind, type DocumentHighlight, type DocumentLink, type FoldingRange, type Range } from 'vscode-languageserver';
 import { toUri } from '../lsp';
+import type { FileKind } from './fileKind';
 
 /** ImpEx: each block, each run of comment lines, each user rights section. */
 export function impexFolding(doc: ImpexDocument): FoldingRange[] {
@@ -131,3 +132,12 @@ export function propertiesLinks(resources: SpringResources, extensions: readonly
   }
   return links;
 }
+
+/** project.properties and local.properties: only links. */
+export const propertiesFile: FileKind = {
+  name: 'properties',
+  links: {
+    of: (_project, file) => ['project.properties', 'local.properties'].includes(path.basename(file)),
+    links: (project, _file, text) => propertiesLinks(project.springResources, project.model.extensions, text),
+  },
+};

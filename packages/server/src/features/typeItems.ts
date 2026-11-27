@@ -1,7 +1,7 @@
 // Completion items for types and attributes, shared by ImpEx and FlexibleSearch.
 import type { TypeIndex, TypeInfo } from '@vscode-hybris/core';
 import { CompletionItemKind, type CompletionItem, type Range } from 'vscode-languageserver';
-import { formatType } from './itemsXml';
+import { formatType } from './typeMarkdown';
 
 /** Item types, relations and enums: what a header or a FROM can name. */
 export function typeCompletionItems(types: TypeIndex, range: Range): CompletionItem[] {

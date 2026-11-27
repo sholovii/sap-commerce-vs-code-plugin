@@ -25,8 +25,11 @@ import { beanLocation, contains, fileLink, toLocation, toUri } from '../lsp';
 import type { ProcessIndex, ProcessSummary } from '../processIndex';
 import { beanMarkdown } from './beansXml';
 import { showLocationsCommand } from './commands';
-import { typeMarkdown } from './itemsXml';
-import { resolutionMarkdown } from './springXml';
+import type { FileKind, Here } from './fileKind';
+import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, type JavaQueryHere } from './javaQueries';
+import { modelClassLocation } from './modelClasses';
+import { resolutionMarkdown } from './springBeans';
+import { typeMarkdown } from './typeMarkdown';
 
 export interface JavaProject {
   model: ProjectModel;
@@ -270,31 +273,29 @@ function extensionList(extensions: string[]): string {
   return unique.length > 3 ? `${unique.slice(0, 3).join(', ')} +${unique.length - 3}` : unique.join(', ');
 }
 
-/** Where the getter of an attribute is in its generated Model class. */
-export function modelAccessorLocation(project: { java: JavaFiles }, typeCode: string, qualifier: string): Location | undefined {
-  const [file] = project.java.findGenerated(`${typeCode}Model`);
-  if (!file) return undefined;
-  const outline = parseJavaOutline(readText(file));
-  const capitalized = qualifier.charAt(0).toUpperCase() + qualifier.slice(1);
-  const method = outline.methods.find((m) => m.name === `get${capitalized}` || m.name === `is${capitalized}`);
-  return method ? toLocation({ file, range: method.nameRange }) : undefined;
+/** The queries in the Java strings of the document (with the ones still being typed, for completion). */
+function queriesHere(here: Here, partial = false): JavaQueryHere {
+  return { project: here.project, uri: here.uri, text: here.text, offset: here.offset, queries: here.parsed(javaQueriesIn).of(here.project.types, partial) };
 }
 
-/** The generated class of an item type (`<code>Model`) or an enum type (`<code>` in an `enums` package). */
-export function modelClassLocation(project: { java: JavaFiles }, type: TypeInfo): Location | undefined {
-  const name = type.kind === 'item' ? `${type.code}Model` : type.code;
-  const candidates =
-    type.kind === 'item'
-      ? project.java.findGenerated(name)
-      : type.kind === 'enum'
-        ? project.java.findGenerated(name).filter((f) => f.includes(`${path.sep}enums${path.sep}`))
-        : [];
-  const [file] = candidates;
-  if (!file) return undefined;
-  // Cheaper than an outline: code lenses ask for many of these at once.
-  const text = readText(file);
-  const match = new RegExp(`\\b(?:class|enum)\\s+(${name})\\b`).exec(text);
-  const lines = new LineIndex(text);
-  const start = match ? match.index + match[0].length - name.length : 0;
-  return toLocation({ file, range: lines.range({ start, end: match ? start + name.length : 0 }) });
-}
+/** Java files: the queries in their strings answer first, then the rest of the Java features. */
+export const javaFile: FileKind = {
+  name: 'java',
+  inProject: (_project, file) => file.endsWith('.java'),
+  definition(here) {
+    const inQuery = javaQueryDefinition(queriesHere(here));
+    return inQuery?.length ? inQuery : javaDefinition(here.project, here.file, here.text, here.position);
+  },
+  references: (here, includeDeclaration) => javaQueryReferences(queriesHere(here), includeDeclaration) ?? null,
+  hover: (here) => javaQueryHover(queriesHere(here)) ?? javaHover(here.project, here.file, here.text, here.position) ?? null,
+  // In a Java string that holds a query, or is starting to.
+  completion: (here) => javaQueryCompletions(queriesHere(here, true), { start: here.position, end: here.position }) ?? null,
+  codeLenses: (here) => javaCodeLenses(here.project, here.file, here.text),
+  compiledBean: (here) => javaBeanAt(here.project, here.file, here.text, here.position),
+  hoverLinks: (here) => javaHoverLinks(here.project, here.file, here.text, here.position),
+  problems: {
+    checks: 'flexibleSearch',
+    whileOpen: (document) => document.languageId === 'java' || document.uri.endsWith('.java'),
+    open: (here) => javaQueryDiagnostics(here.project, queriesHere(here).queries, here.text),
+  },
+};

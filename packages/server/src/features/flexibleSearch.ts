@@ -4,7 +4,10 @@ import {
   aliasUsages,
   FXS_KEYWORD_COMPLETIONS,
   formatFlexibleSearch,
+  fxsCompletionAt,
+  fxsTargetAt,
   paramUsages,
+  parseFlexibleSearch,
   POLYGLOT_KEYWORD_COMPLETIONS,
   validateFlexibleSearch,
   type FxsCompletion,
@@ -16,10 +19,12 @@ import {
   type TypeIndex,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, DiagnosticSeverity, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location, type TextEdit } from 'vscode-languageserver';
+import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
+import type { FileKind } from './fileKind';
 import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
-import { attributeMarkdown, typeMarkdown } from './itemsXml';
+import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 export type QueryLanguage = 'flexibleSearch' | 'polyglot';
@@ -192,3 +197,47 @@ export function fxsFormatting(doc: FxsDocument): TextEdit[] {
   if (formatted === doc.text) return [];
   return [{ range: doc.lines.range({ start: 0, end: doc.text.length }), newText: formatted }];
 }
+
+/** The parsed query; the key of the document cache. */
+const parseDocument = (text: string): FxsDocument => parseFlexibleSearch(text);
+
+/** A query file of one language, known by its language or one of its extensions. */
+function queryFile(language: QueryLanguage, languageId: string, extensions: string[]): FileKind {
+  const named = (name: string) => extensions.some((extension) => name.toLowerCase().endsWith(extension));
+  const isQueryFile = (document: TextDocument) => document.languageId === languageId || named(document.uri);
+  return {
+    name: language,
+    script: isQueryFile,
+    definition(here) {
+      const doc = here.parsed(parseDocument);
+      const target = fxsTargetAt(doc, here.project.types, here.offset);
+      return target ? fxsDefinition(here.project, target, placeIn(doc, here.uri)) : null;
+    },
+    references(here, includeDeclaration) {
+      const doc = here.parsed(parseDocument);
+      const target = fxsTargetAt(doc, here.project.types, here.offset);
+      return target ? fxsReferences(here.project, doc, target, placeIn(doc, here.uri), includeDeclaration) : null;
+    },
+    hover(here) {
+      const target = fxsTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+      const hover = target && fxsHover(here.project, target);
+      return hover && target ? { ...hover, range: here.range(target.span) } : null;
+    },
+    completion(here) {
+      const doc = here.parsed(parseDocument);
+      const completion = fxsCompletionAt(doc, here.project.types, here.offset);
+      return completion ? fxsCompletions(here.project, doc, completion) : null;
+    },
+    // Always the whole query, whatever the range.
+    formatting: (here) => fxsFormatting(here.parsed(parseDocument)),
+    problems: {
+      checks: 'flexibleSearch',
+      whileOpen: isQueryFile,
+      open: (here) => fxsDiagnostics(here.project, here.parsed(parseDocument), language),
+      saved: { of: named, check: (project, _file, text) => fxsDiagnostics(project, parseFlexibleSearch(text), language) },
+    },
+  };
+}
+
+export const polyglotFile = queryFile('polyglot', 'polyglotquery', ['.pgq']);
+export const flexibleSearchFile = queryFile('flexibleSearch', 'flexiblesearch', ['.fxs', '.flexsearch']);
