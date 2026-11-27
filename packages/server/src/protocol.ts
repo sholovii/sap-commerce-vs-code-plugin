@@ -43,7 +43,17 @@ export const TYPES_REQUEST = new RequestType0<TypeListEntry[], void>(TYPES_METHO
 
 /** Custom request: links for the Java extension's hover at a position. */
 export const JAVA_HOVER_LINKS_METHOD = 'hybris/javaHoverLinks';
-export const JAVA_HOVER_LINKS_REQUEST = new RequestType<TextDocumentPositionParams, Command[], void>(JAVA_HOVER_LINKS_METHOD);
+export const JAVA_HOVER_LINKS_REQUEST = new RequestType<TextDocumentPositionParams, JavaHoverLink[], void>(JAVA_HOVER_LINKS_METHOD);
+
+/** A link of the Java hover, with what it opens: the declaration in items.xml or beans.xml, or the Spring beans of a class. */
+export interface JavaHoverLink extends Command {
+  opens: 'itemsXml' | 'beansXml' | 'springBeans';
+}
+
+/** The link "Go to items.xml or beans.xml declaration" follows. */
+export function declarationLink(links: readonly JavaHoverLink[]): JavaHoverLink | undefined {
+  return links.find((link) => link.opens === 'itemsXml' || link.opens === 'beansXml');
+}
 
 export interface TypeListEntry {
   code: string;

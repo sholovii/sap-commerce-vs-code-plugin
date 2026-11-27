@@ -1,4 +1,5 @@
 // What the parts of an ImpEx header mean in the type system, and what's wrong with them.
+import type { ProblemData } from '../checks';
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeIndex';
 import type { ImpexAttribute, ImpexBlock, ImpexDocument, ImpexHeader, ImpexModifier, Span } from './parser';
 
@@ -111,6 +112,8 @@ export interface ImpexProblem {
   span: Span;
   /** Shown faded, like unused code. */
   unnecessary?: boolean;
+  /** For the quick fix: the type of an unknown attribute, the enum of a value, what's missing. */
+  data?: ProblemData;
 }
 
 export interface ValidationContext {
@@ -138,7 +141,7 @@ const ATTRIBUTE_MODIFIER_SET = new Set(ATTRIBUTE_MODIFIERS.map((m) => m.toLowerC
 const TYPE_MODIFIER_SET = new Set(TYPE_MODIFIERS.map((m) => m.toLowerCase()));
 
 export function validateImpex(doc: ImpexDocument, context: ValidationContext): ImpexProblem[] {
-  const problems: ImpexProblem[] = doc.errors.map((e) => ({ severity: 'error', code: 'syntax', message: e.message, span: e.span }));
+  const problems: ImpexProblem[] = doc.errors.map((e) => ({ severity: 'error', code: 'syntax', message: e.message, span: e.span, ...(e.data ? { data: e.data } : {}) }));
   const { types } = context;
   const unknownSeverity = context.platformInstalled ? 'error' : 'info';
 
@@ -216,7 +219,7 @@ function checkNode(
     const owner = resolved.owner;
     if (!resolved.attribute && owner && !virtual && isFullyKnown(context.types, owner) && !isRelationEnd(owner, node.name)) {
       const where = inExpansion ? ' (from the macro)' : '';
-      problems.push({ severity: unknownSeverity, code: 'unknown-attribute', message: `"${node.name}" isn't an attribute of ${owner.code} or its supertypes${where}`, span: node.span });
+      problems.push({ severity: unknownSeverity, code: 'unknown-attribute', message: `"${node.name}" isn't an attribute of ${owner.code} or its supertypes${where}`, span: node.span, data: { owner: owner.code } });
     } else if (!inExpansion && resolved.attribute && resolved.attribute.attribute.qualifier !== node.name && node.name.toLowerCase() === resolved.attribute.attribute.qualifier.toLowerCase()) {
       problems.push({ severity: 'hint', code: 'attribute-case', message: `Attribute is declared as "${resolved.attribute.attribute.qualifier}"`, span: node.span });
     }
@@ -347,7 +350,7 @@ function checkEnumValues(problems: ImpexProblem[], block: ImpexBlock, columns: {
       for (const part of parts) {
         const code = (check.pathDelimiter ? part.split(check.pathDelimiter)[0]! : part).trim();
         if (!code || check.values.has(code.toLowerCase())) continue;
-        problems.push({ severity: 'error', code: 'unknown-enum-value', message: `"${code}" isn't a value of ${check.type.code}`, span: field.span });
+        problems.push({ severity: 'error', code: 'unknown-enum-value', message: `"${code}" isn't a value of ${check.type.code}`, span: field.span, data: { enumType: check.type.code } });
       }
     }
   }

@@ -19,13 +19,15 @@ import {
   type TypeInfo,
   readText,
 } from '@vscode-hybris/core';
-import { MarkupKind, type CodeLens, type Command, type Hover, type Location } from 'vscode-languageserver';
+import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 import { beanLocation, contains, fileLink, toLocation, toUri } from '../lsp';
 import type { ProcessIndex, ProcessSummary } from '../processIndex';
+import type { JavaHoverLink } from '../protocol';
 import { beanMarkdown } from './beansXml';
 import { showLocationsCommand } from './commands';
 import type { FileKind, Here } from './fileKind';
+import { flexibleSearchFixes } from './flexibleSearch';
 import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, type JavaQueryHere } from './javaQueries';
 import { modelClassLocation } from './modelClasses';
 import { resolutionMarkdown } from './springBeans';
@@ -208,24 +210,24 @@ function generatedHover(project: JavaProject, text: string, position: Position, 
  * Links for the class name under the cursor in any Java file, for the Java extension's hover:
  * a Model class to items.xml, a DTO to beans.xml, a class to its Spring beans.
  */
-export function javaHoverLinks(project: JavaProject, file: string, text: string, position: Position): Command[] {
+export function javaHoverLinks(project: JavaProject, file: string, text: string, position: Position): JavaHoverLink[] {
   const lines = new LineIndex(text);
   const word = identifierAt(text, lines.offsetAt(position));
   if (!word || !/^[A-Z]/.test(word.name)) return [];
   const outline = parseJavaOutline(text);
   const at: CoreLocation = { file, range: lines.range({ start: word.start, end: word.end }) };
-  const commands: Command[] = [];
+  const commands: JavaHoverLink[] = [];
 
   const type = word.name.endsWith('Model') ? project.types.get(word.name.slice(0, -'Model'.length)) : project.types.get(word.name);
   if (type && (type.kind === 'item' ? word.name.endsWith('Model') : type.kind === 'enum')) {
     const declarations = type.declarations.filter((d) => !d.generatedBy);
-    if (declarations.length) commands.push(showLocationsCommand('Open in items.xml', at, declarations.map((d) => toLocation(d.location))));
+    if (declarations.length) commands.push({ ...showLocationsCommand('Open in items.xml', at, declarations.map((d) => toLocation(d.location))), opens: 'itemsXml' });
   }
   for (const className of qualify(outline, word.name)) {
     const bean = project.beans.get(className);
-    if (bean) commands.push(showLocationsCommand('Open in beans.xml', at, bean.declarations.map((d) => toLocation(d.location))));
+    if (bean) commands.push({ ...showLocationsCommand('Open in beans.xml', at, bean.declarations.map((d) => toLocation(d.location))), opens: 'beansXml' });
     const springBeans = project.spring.beansWithClass(className).filter((b) => b.topLevel);
-    if (springBeans.length) commands.push(showLocationsCommand(`Show Spring beans (${springBeans.length})`, at, springBeans.map((b) => toLocation(b.location))));
+    if (springBeans.length) commands.push({ ...showLocationsCommand(`Show Spring beans (${springBeans.length})`, at, springBeans.map((b) => toLocation(b.location))), opens: 'springBeans' });
   }
   return commands;
 }
@@ -298,4 +300,6 @@ export const javaFile: FileKind = {
     whileOpen: (document) => document.languageId === 'java' || document.uri.endsWith('.java'),
     open: (here) => javaQueryDiagnostics(here.project, queriesHere(here).queries, here.text),
   },
+  // The same as in a query file.
+  quickFixes: flexibleSearchFixes,
 };

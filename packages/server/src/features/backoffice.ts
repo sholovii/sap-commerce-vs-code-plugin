@@ -9,6 +9,7 @@ import {
   parseBackofficeConfig,
   referencedType,
   type BackofficeFile,
+  type BackofficeProblemCode,
   type InheritedAttribute,
   type TypeIndex,
   type TypeInfo,
@@ -19,6 +20,7 @@ import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
 import type { FileKind } from './fileKind';
 import { backofficeOutline } from './outline';
+import { attributeFix, typeFix, type QuickFixes } from './quickFixes';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
@@ -93,7 +95,7 @@ export function backofficeDiagnosticsByFile(project: ProjectState, openText: (fi
   });
   const result = new Map<string, Diagnostic[]>();
   for (const p of problems) {
-    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: p.location.range, message: p.message, source: 'SAP Commerce', code: p.code };
+    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: p.location.range, message: p.message, source: 'SAP Commerce', code: p.code, ...(p.data ? { data: p.data } : {}) };
     result.set(p.location.file, [...(result.get(p.location.file) ?? []), diagnostic]);
   }
   return result;
@@ -101,6 +103,8 @@ export function backofficeDiagnosticsByFile(project: ProjectState, openText: (fi
 
 /** The parsed open file; the key of the document cache. */
 const parseOpenFile = (text: string, file: string): BackofficeFile => parseBackofficeConfig(text, file, '');
+
+const backofficeFixes: QuickFixes<BackofficeProblemCode> = { checks: 'backoffice', byCode: { 'unknown-type': typeFix, 'unknown-attribute': attributeFix } };
 
 /** *-backoffice-config.xml files. Their problems are published with the project's (backofficeDiagnosticsByFile). */
 export const backofficeFile: FileKind = {
@@ -111,4 +115,5 @@ export const backofficeFile: FileKind = {
   hover: (here) => backofficeHover(here.project, here.parsed(parseOpenFile), here.text, here.offset),
   completion: (here) => backofficeCompletions(here.project, here.parsed(parseOpenFile), here.text, here.offset),
   symbols: (here) => backofficeOutline(here.text),
+  quickFixes: backofficeFixes,
 };

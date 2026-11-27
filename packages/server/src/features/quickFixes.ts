@@ -1,11 +1,35 @@
 // Quick fixes for the common problems: an unknown type, attribute, enum value, macro, process
 // node or bean gets the closest known names; an unknown class in Spring XML the classes of the
 // same simple name; a `$START_USERRIGHTS` without its end gets one.
-// Candidates come from the project and the document; the problem's own message names the type
-// it looked in (these are this extension's messages, kept in step by the tests).
-import { LineIndex, parseImpex, parseProcessXml } from '@vscode-hybris/core';
+// A fix is found by the kind of check (the entry of the file's kind, which lists its fixes beside
+// its checks) and the problem's code; what it needs that the document doesn't tell (the type
+// whose attributes, the enum, the Spring context) is in the problem's data, set by the check.
+import { LineIndex, problemData, type CheckKind, type ProblemData } from '@vscode-hybris/core';
 import { CodeActionKind, type CodeAction, type Diagnostic } from 'vscode-languageserver';
 import type { ProjectState } from '../workspace';
+
+/** The document a fix is for, in its project. */
+export interface FixHere {
+  project: ProjectState;
+  uri: string;
+  text: string;
+}
+
+/** The fixes for one problem, with what the check put in its data. */
+export type Fix = (here: FixHere, diagnostic: Diagnostic, data: ProblemData) => CodeAction[];
+
+/** A kind of file's quick fixes: for the problems of its kind of check, by their code. */
+export interface QuickFixes<Code extends string = string> {
+  checks: CheckKind;
+  byCode: Partial<Record<Code, Fix>>;
+}
+
+/** The fixes for a problem of a document whose kind has `fixes`. */
+export function quickFixes(fixes: QuickFixes | undefined, here: FixHere, diagnostic: Diagnostic): CodeAction[] {
+  const code = typeof diagnostic.code === 'string' ? diagnostic.code : undefined;
+  const fix = code === undefined ? undefined : fixes?.byCode[code];
+  return fix ? fix(here, diagnostic, problemData(diagnostic.data)) : [];
+}
 
 /** Edit distance ignoring case, where two swapped neighbours count as one edit (optimal string alignment). */
 export function distance(a: string, b: string): number {
@@ -35,50 +59,31 @@ export function closest(word: string, candidates: Iterable<string>, count = 3): 
   return scored.sort((a, b) => a.score - b.score || a.name.localeCompare(b.name)).slice(0, count).map((s) => s.name);
 }
 
-/** The known names a problem's word could have meant. */
-function candidatesFor(project: ProjectState | undefined, text: string, diagnostic: Diagnostic): string[] {
-  const message = typeof diagnostic.message === 'string' ? diagnostic.message : diagnostic.message.value;
-  if (/^Unknown type "/.test(message)) return project ? project.types.all().map((t) => t.code) : [];
-  const owner = /isn't an attribute of (\w+) or its supertypes/.exec(message)?.[1];
-  if (owner) return project ? project.types.attributesOf(owner).map((a) => a.attribute.qualifier) : [];
-  const enumCode = /isn't a value of (\w+)$/.exec(message)?.[1];
-  if (enumCode) return project?.types.get(enumCode)?.enumValues.map((v) => v.code) ?? [];
-  if (/^Macro \$\S+ isn't defined/.test(message)) return parseImpex(text).macros.map((m) => `$${m.name}`);
-  if (/^No node "/.test(message)) return parseProcessXml(text)?.nodes.map((n) => n.id.value) ?? [];
-  if (/^No Spring bean or alias "/.test(message) || /^"[^"]+" is in the .*, but not in the /.test(message)) {
-    // A Spring file's problem names the context; a business process's is the core context.
-    const context = (diagnostic.data as { context?: unknown } | undefined)?.context;
-    return project ? project.spring.namesIn(typeof context === 'string' ? context : 'core') : [];
-  }
-  return [];
-}
-
-export function quickFixes(project: ProjectState | undefined, uri: string, text: string, diagnostic: Diagnostic): CodeAction[] {
-  const lines = new LineIndex(text);
-  const message = typeof diagnostic.message === 'string' ? diagnostic.message : diagnostic.message.value;
-  if (message.startsWith('$START_USERRIGHTS has no $END_USERRIGHTS')) {
-    // Where the rights end: the first blank line after them, else the end of the file.
-    const after = lines.offsetAt(diagnostic.range.end);
-    const blank = /\r?\n[ \t]*\r?\n/.exec(text.slice(after));
-    const at = blank ? after + blank.index + blank[0].indexOf('\n') + 1 : text.length;
-    const newText = blank ? '$END_USERRIGHTS\n' : `${text.endsWith('\n') ? '' : '\n'}$END_USERRIGHTS\n`;
-    const position = lines.positionAt(at);
-    return [{ title: 'Add $END_USERRIGHTS', kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], isPreferred: true, edit: { changes: { [uri]: [{ range: { start: position, end: position }, newText }] } } }];
-  }
-  // Replacements the check found itself (a class that moved package).
-  const replacements = (diagnostic.data as { replacements?: unknown } | undefined)?.replacements;
-  if (Array.isArray(replacements)) {
-    return replacements
-      .filter((r): r is string => typeof r === 'string')
-      .map((name, i) => ({ title: `Change to "${name}"`, kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], isPreferred: i === 0 && replacements.length === 1, edit: { changes: { [uri]: [{ range: diagnostic.range, newText: name }] } } }));
-  }
-  const word = text.slice(lines.offsetAt(diagnostic.range.start), lines.offsetAt(diagnostic.range.end));
-  if (!word) return [];
-  return closest(word, candidatesFor(project, text, diagnostic)).map((name, i) => ({
+/** "Change to" each name, replacing the problem's range. */
+export function changeTo(here: FixHere, diagnostic: Diagnostic, names: string[], preferred: (i: number) => boolean): CodeAction[] {
+  return names.map((name, i) => ({
     title: `Change to "${name}"`,
     kind: CodeActionKind.QuickFix,
     diagnostics: [diagnostic],
-    isPreferred: i === 0,
-    edit: { changes: { [uri]: [{ range: diagnostic.range, newText: name }] } },
+    isPreferred: preferred(i),
+    edit: { changes: { [here.uri]: [{ range: diagnostic.range, newText: name }] } },
   }));
 }
+
+/** The names closest to the problem's word (the text of its range), the closest preferred. */
+export function closestNames(here: FixHere, diagnostic: Diagnostic, candidates: () => Iterable<string>): CodeAction[] {
+  const lines = new LineIndex(here.text);
+  const word = here.text.slice(lines.offsetAt(diagnostic.range.start), lines.offsetAt(diagnostic.range.end));
+  if (!word) return [];
+  return changeTo(here, diagnostic, closest(word, candidates()), (i) => i === 0);
+}
+
+/** An unknown type: the types of the project. */
+export const typeFix: Fix = (here, diagnostic) => closestNames(here, diagnostic, () => here.project.types.all().map((t) => t.code));
+
+/** An unknown attribute: those of the type it was looked up in and its supertypes. */
+export const attributeFix: Fix = (here, diagnostic, { owner }) =>
+  owner ? closestNames(here, diagnostic, () => here.project.types.attributesOf(owner).map((a) => a.attribute.qualifier)) : [];
+
+/** An unknown Spring bean: the names of the context it was looked up in. */
+export const beanFix: Fix = (here, diagnostic, { context }) => (context ? closestNames(here, diagnostic, () => here.project.spring.namesIn(context)) : []);

@@ -151,3 +151,37 @@ export function configuredSeverity(kind: CheckKind, code: string, own: CheckSeve
       return own;
   }
 }
+
+/**
+ * What a problem carries beside its message for its quick fix, set where the check finds it.
+ * The server sends it with the diagnostic (`data`) and gets it back with a request for code
+ * actions, so it stays small plain JSON. The fix itself is found by the check's kind and code.
+ */
+export interface ProblemData {
+  /** An unknown attribute: the type it was looked up in, with its supertypes. */
+  owner?: string;
+  /** A value that isn't one of an enum's: the enum. */
+  enumType?: string;
+  /** An unknown Spring bean name: the context it was looked up in. */
+  context?: string;
+  /** An unknown class: classes of the same simple name. */
+  replacements?: string[];
+  /** A block that isn't closed: the line that closes it. */
+  missing?: '$END_USERRIGHTS';
+  /** The hybris.checks setting of the problem's check (added by the server with the settings). */
+  check?: string;
+}
+
+/** A diagnostic's `data` as it comes back from the editor: the ProblemData in it, fields of the wrong type left out. */
+export function problemData(data: unknown): ProblemData {
+  if (!data || typeof data !== 'object') return {};
+  const raw = data as Record<string, unknown>;
+  const result: ProblemData = {};
+  for (const key of ['owner', 'enumType', 'context', 'check'] as const) {
+    const value = raw[key];
+    if (typeof value === 'string') result[key] = value;
+  }
+  if (Array.isArray(raw.replacements)) result.replacements = raw.replacements.filter((r): r is string => typeof r === 'string');
+  if (raw.missing === '$END_USERRIGHTS') result.missing = raw.missing;
+  return result;
+}

@@ -16,6 +16,7 @@ import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-lan
 import { fileLink, overlaps, toLocation } from '../lsp';
 import { showLocationsCommand } from './commands';
 import type { FileKind } from './fileKind';
+import { itemsFixes } from './itemsChecks';
 import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
 import { modelAccessorLocation, modelClassLocation } from './modelClasses';
 import { itemsOutline } from './outline';
@@ -181,4 +182,6 @@ export const itemsFile: FileKind = {
   },
   codeLenses: (here) => itemsCodeLenses(here.project, here.file),
   symbols: (here) => itemsOutline(here.text),
+  // Its problems are published with the project's (itemsDiagnosticsByFile).
+  quickFixes: itemsFixes,
 };

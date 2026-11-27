@@ -20,6 +20,7 @@
 // at all hides nothing (SAP's own extensions list some that don't exist, which the platform
 // skips). Names every application context has without a bean definition (`messageSource`, …)
 // count as known.
+import type { ProblemData } from './checks';
 import { jarEntryOf } from './jarContents';
 import type { SpringContext, SpringIndex } from './springIndex';
 import type { SpringBean, SpringFile } from './springXml';
@@ -32,10 +33,8 @@ export interface SpringProblem {
   code: SpringProblemCode;
   message: string;
   location: Location;
-  /** For an unknown name: the context whose names the quick fixes offer. */
-  context?: string;
-  /** For an unknown class: classes of the same simple name, for the quick fixes. */
-  replacements?: string[];
+  /** For the quick fixes: the context of an unknown name (whose names they offer), classes of the same simple name for an unknown class. */
+  data?: ProblemData;
 }
 
 export interface SpringCheckContext {
@@ -159,7 +158,7 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
         if (!name || !bean.classLocation || bean.implicit || /[${#]/.test(name) || JDK_PACKAGES.test(name) || context.classExists(name)) continue;
         const simple = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1);
         const replacements = (context.classesNamed?.(simple) ?? []).filter((c) => c !== name).sort().slice(0, 3);
-        problems.push({ severity: 'error', code: 'unknown-class', message: `No class "${name}" in the project's sources, jars or generated classes`, location: bean.classLocation, ...(replacements.length ? { replacements } : {}) });
+        problems.push({ severity: 'error', code: 'unknown-class', message: `No class "${name}" in the project's sources, jars or generated classes`, location: bean.classLocation, ...(replacements.length ? { data: { replacements } } : {}) });
       }
     }
 
@@ -194,7 +193,7 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
           code: 'unknown-bean',
           message: `No Spring bean or alias "${reference.name}" in ${where}`,
           location: reference.location,
-          context: contexts[0]!,
+          data: { context: contexts[0]! },
         });
       } else {
         const found = contexts.filter((id) => !missing.includes(id));
@@ -203,7 +202,7 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
           code: 'bean-not-in-every-context',
           message: `"${reference.name}" is in the ${found.map(labelOf).join(', ')}, but not in the ${missing.map(labelOf).join(', ')}, which reads this file too`,
           location: reference.location,
-          context: missing[0]!,
+          data: { context: missing[0]! },
         });
       }
     }

@@ -11,6 +11,7 @@
 //   a line continues the row.
 // Column descriptors: `qualifier(sub,sub(…))[key=value,…][…]`, `@special[…]`, `Type.qualifier`
 // inside references, and `$macro` anywhere, expanded from the macro defined above it.
+import type { ProblemData } from '../checks';
 import { LineIndex } from '../text';
 
 export interface Span {
@@ -105,6 +106,8 @@ export interface ImpexMacroUsage {
 export interface ImpexParseError {
   message: string;
   span: Span;
+  /** For the quick fix. */
+  data?: ProblemData;
 }
 
 export interface ImpexDocument {
@@ -216,6 +219,7 @@ export function parseImpex(text: string): ImpexDocument {
         doc.errors.push({
           message: '$START_USERRIGHTS has no $END_USERRIGHTS: none of these user rights are imported, and the rows below are read as user rights too',
           span: { start, end: start + '$START_USERRIGHTS'.length },
+          data: { missing: '$END_USERRIGHTS' },
         });
       }
       doc.userRights.push({ start, end: blockEnd });

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { CHECKS, checkSettingKey, configuredSeverity, type CheckKind } from './checks';
+import { CHECKS, checkSettingKey, configuredSeverity, problemData, type CheckKind } from './checks';
 
 /** The codes a checker's problem type allows, read from its source. */
 function codesIn(file: string): string[] {
@@ -40,5 +40,15 @@ describe('the checks', () => {
     // Another kind's check of the same code isn't touched; syntax errors have no setting.
     expect(configuredSeverity('flexibleSearch', 'unknown-type', 'error', settings)).toBe('error');
     expect(configuredSeverity('impex', 'syntax', 'error', new Map([['hybris.checks.impex.syntax', 'off']]))).toBe('error');
+  });
+});
+
+describe('problem data', () => {
+  it('reads what comes back from the editor, leaving out what is of the wrong type', () => {
+    const data = { owner: 'Warranty', enumType: 'WarrantyType', context: 'web:shopocc', replacements: ['a.B', 3], missing: '$END_USERRIGHTS', check: 'hybris.checks.impex.unknownType' };
+    expect(problemData(data)).toEqual({ ...data, replacements: ['a.B'] });
+    expect(problemData({ owner: 1, context: null, replacements: 'a.B', missing: '$END', other: 'x' })).toEqual({});
+    expect(problemData(undefined)).toEqual({});
+    expect(problemData('owner')).toEqual({});
   });
 });

@@ -3,6 +3,7 @@ import path from 'node:path';
 import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseSpringXml } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
+import { declarationLink } from '../protocol';
 import { beansCodeLenses, beansDefinition, beansHover, beansTargetAt } from './beansXml';
 import { itemsCodeLenses, itemsDefinition, itemsTargetAt } from './itemsXml';
 import { javaCodeLenses, javaDefinition, javaHover, javaHoverLinks } from './java';
@@ -203,5 +204,22 @@ describe('Java', () => {
     expect(javaHoverLinks(project, populator, model.text, model.position).map((c) => c.title)).toEqual(['Open in items.xml']);
     const data = cursor(populator, 'ProductData target', 3);
     expect(javaHoverLinks(project, populator, data.text, data.position).map((c) => c.title)).toEqual(['Open in beans.xml']);
+  });
+
+  it('says what each hover link opens, which "Go to declaration" picks by', () => {
+    const populator = custom('shopfacades/src/com/example/shop/facades/populators/WarrantyPopulator.java');
+    const model = cursor(populator, 'ProductModel source', 3);
+    const data = cursor(populator, 'ProductData target', 3);
+    const service = custom('shopcore/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java');
+    const bean = cursor(service, 'DefaultWarrantyService implements', 3);
+    const items = javaHoverLinks(project, populator, model.text, model.position);
+    const beans = javaHoverLinks(project, populator, data.text, data.position);
+    const spring = javaHoverLinks(project, service, bean.text, bean.position);
+    expect([...items, ...beans, ...spring].map((c) => `${c.opens}: ${c.title}`)).toEqual(['itemsXml: Open in items.xml', 'beansXml: Open in beans.xml', 'springBeans: Show Spring beans (1)']);
+    expect(declarationLink(items)).toBe(items[0]);
+    expect(declarationLink([...spring, ...beans])).toBe(beans[0]);
+    expect(declarationLink(spring)).toBeUndefined();
+    // By the field, not the title.
+    expect(declarationLink([{ ...spring[0]!, title: 'Open in items.xml' }, { ...items[0]!, title: 'Elsewhere' }])?.title).toBe('Elsewhere');
   });
 });

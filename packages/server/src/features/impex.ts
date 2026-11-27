@@ -17,16 +17,19 @@ import {
   type ImpexCompletion,
   type ImpexDocument,
   type ImpexProblem,
+  type ImpexProblemCode,
   type ImpexTarget,
   type Location as CoreLocation,
   type TypeIndex,
   readText,
 } from '@vscode-hybris/core';
 import {
+  CodeActionKind,
   CompletionItemKind,
   DiagnosticSeverity,
   DiagnosticTag,
   MarkupKind,
+  type CodeAction,
   type CompletionItem,
   type Diagnostic,
   type Hover,
@@ -38,6 +41,7 @@ import type { ProjectState } from '../workspace';
 import { impexFolding, impexHighlights } from './documentFeatures';
 import type { FileKind } from './fileKind';
 import { impexOutline } from './outline';
+import { attributeFix, closestNames, typeFix, type FixHere, type QuickFixes } from './quickFixes';
 import { prepareRename, rename } from './rename';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
@@ -58,8 +62,34 @@ export function impexDiagnostics(project: ProjectState, doc: ImpexDocument): Dia
     source: 'SAP Commerce',
     code: p.code,
     ...(p.unnecessary ? { tags: [DiagnosticTag.Unnecessary] } : {}),
+    ...(p.data ? { data: p.data } : {}),
   }));
 }
+
+/** $END_USERRIGHTS where the rights end: the first blank line after them, else the end of the file. */
+function addEndUserRights(here: FixHere, diagnostic: Diagnostic): CodeAction {
+  const { text } = here;
+  const lines = new LineIndex(text);
+  const after = lines.offsetAt(diagnostic.range.end);
+  const blank = /\r?\n[ \t]*\r?\n/.exec(text.slice(after));
+  const at = blank ? after + blank.index + blank[0].indexOf('\n') + 1 : text.length;
+  const newText = blank ? '$END_USERRIGHTS\n' : `${text.endsWith('\n') ? '' : '\n'}$END_USERRIGHTS\n`;
+  const position = lines.positionAt(at);
+  return { title: 'Add $END_USERRIGHTS', kind: CodeActionKind.QuickFix, diagnostics: [diagnostic], isPreferred: true, edit: { changes: { [here.uri]: [{ range: { start: position, end: position }, newText }] } } };
+}
+
+const impexFixes: QuickFixes<ImpexProblemCode> = {
+  checks: 'impex',
+  byCode: {
+    'unknown-type': typeFix,
+    'unknown-attribute': attributeFix,
+    'unknown-enum-value': (here, diagnostic, { enumType }) =>
+      enumType ? closestNames(here, diagnostic, () => here.project.types.get(enumType)?.enumValues.map((v) => v.code) ?? []) : [],
+    'unknown-macro': (here, diagnostic) => closestNames(here, diagnostic, () => parseImpex(here.text).macros.map((m) => `$${m.name}`)),
+    // Of the syntax errors, the one that says what's missing.
+    syntax: (here, diagnostic, { missing }) => (missing === '$END_USERRIGHTS' ? [addEndUserRights(here, diagnostic)] : []),
+  },
+};
 
 export function impexDefinition(project: ProjectState, doc: ImpexDocument, target: ImpexTarget, uri: string): Location[] {
   const types = project.types;
@@ -280,4 +310,5 @@ export const impexFile: FileKind = {
     open: (here) => impexDiagnostics(here.project, here.parsed(parseDocument)),
     saved: { of: (file) => file.toLowerCase().endsWith('.impex'), check: (project, _file, text) => impexDiagnostics(project, parseImpex(text)) },
   },
+  quickFixes: impexFixes,
 };

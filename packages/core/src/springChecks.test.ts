@@ -46,7 +46,7 @@ describe('Spring checks', () => {
       // An alias to a missing bean is accepted until something uses it.
       'unknown-bean warning No Spring bean or alias "nowhere" in the core context',
     ]);
-    expect(problems.every((p) => p.location.file === '/shop.xml' && p.context === 'core')).toBe(true);
+    expect(problems.every((p) => p.location.file === '/shop.xml' && p.data?.context === 'core')).toBe(true);
     // Not without the platform, which most beans come from.
     expect(checkSpring(indexOf(files, [core]), { ...own, platformInstalled: false })).toEqual([]);
   });
@@ -64,7 +64,7 @@ describe('Spring checks', () => {
     );
     const problems = checkSpring(index, own);
     expect(problems.map((p) => `${p.code} ${p.message}`)).toEqual(['bean-not-in-every-context "cartFacade" is in the a web context, but not in the b web context, which reads this file too']);
-    expect(problems[0]!.context).toBe('web:b');
+    expect(problems[0]!.data?.context).toBe('web:b');
   });
 
   it("don't check names where a context reads XML from a jar, and report imports of files that aren't there", () => {
@@ -105,7 +105,7 @@ describe('Spring checks', () => {
     );
     const known = new Set(['com.shop.Present', 'com.shop.Mover', 'com.other.Mover']);
     const problems = checkSpring(index, { ...own, classExists: (name) => known.has(name), classesNamed: (simple) => [...known].filter((k) => k.endsWith(`.${simple}`)) });
-    expect(problems.map((p) => `${p.code} ${p.message} ${(p.replacements ?? []).join(',')}`)).toEqual([
+    expect(problems.map((p) => `${p.code} ${p.message} ${(p.data?.replacements ?? []).join(',')}`)).toEqual([
       'unknown-class No class "com.shop.old.Mover" in the project\'s sources, jars or generated classes com.other.Mover,com.shop.Mover',
       'unknown-class No class "com.shop.Nowhere" in the project\'s sources, jars or generated classes ',
     ]);

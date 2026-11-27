@@ -2,6 +2,7 @@
 // don't fit. Problems are reported only in the files of `context.isOwn` extensions.
 import { isFullyKnown, referencedType } from './impex/analysis';
 import type { BackofficeFile, BackofficeReference } from './backofficeConfig';
+import type { ProblemData } from './checks';
 import type { Location } from './text';
 import type { TypeIndex, TypeInfo } from './typeIndex';
 
@@ -12,6 +13,8 @@ export interface BackofficeProblem {
   code: BackofficeProblemCode;
   message: string;
   location: Location;
+  /** For the quick fix: the type of an unknown attribute. */
+  data?: ProblemData;
 }
 
 export interface BackofficeCheckContext {
@@ -78,6 +81,7 @@ function checkAttribute(problems: BackofficeProblem[], reference: BackofficeRefe
         severity: 'warning',
         code: 'unknown-attribute',
         message: `"${segment}" isn't an attribute of ${owner.code} or its supertypes`,
+        data: { owner: owner.code },
         location: {
           file: reference.location.file,
           range: { start: { line: start.line, character: start.character + offset }, end: { line: start.line, character: start.character + offset + segment.length } },

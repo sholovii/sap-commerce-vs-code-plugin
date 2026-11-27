@@ -1,7 +1,7 @@
 // The hybris.checks.* settings, applied to the problems the server publishes: a check turned off
 // is left out, one with another severity gets it. Each problem keeps the key of its setting (in
 // `data.check`), for the quick fixes that change it. Also the hybris.impex.format.* settings.
-import { checkSettingKey, configuredSeverity, DEFAULT_IMPEX_FORMAT, findCheck, type CheckKind, type CheckSeverity, type ImpexFormatOptions } from '@vscode-hybris/core';
+import { checkSettingKey, configuredSeverity, DEFAULT_IMPEX_FORMAT, findCheck, problemData, type CheckKind, type CheckSeverity, type ImpexFormatOptions, type ProblemData } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 
 const TO_CHECK: Record<number, CheckSeverity> = {
@@ -16,11 +16,6 @@ const TO_LSP: Record<CheckSeverity, DiagnosticSeverity> = {
   info: DiagnosticSeverity.Information,
   hint: DiagnosticSeverity.Hint,
 };
-
-/** What a problem carries for the quick fixes. */
-export interface CheckData {
-  check: string;
-}
 
 export class CheckSettings {
   private values = new Map<string, string>();
@@ -53,7 +48,7 @@ export class CheckSettings {
       const severity = configuredSeverity(kind, code, TO_CHECK[diagnostic.severity ?? DiagnosticSeverity.Error] ?? 'error', this.values);
       if (!severity) continue;
       // Kept: what the check put there for its quick fixes.
-      const data: CheckData = { ...(diagnostic.data && typeof diagnostic.data === 'object' ? diagnostic.data : {}), check: checkSettingKey(kind, code) };
+      const data: ProblemData = { ...problemData(diagnostic.data), check: checkSettingKey(kind, code) };
       result.push({ ...diagnostic, severity: TO_LSP[severity], data });
     }
     return result;

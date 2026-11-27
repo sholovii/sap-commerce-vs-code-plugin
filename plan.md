@@ -167,7 +167,7 @@ docs/        spike results and decisions
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | done |
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | done |
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
-| 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | todo |
+| 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | todo |
 | | **Total** | **about 162–213** | | |
 
@@ -1874,6 +1874,48 @@ Needs: 18.2.
   looked in, the enum, the Spring context) travels in the problem's `data`, set where the
   check creates it. The client picks commands by a field. Messages can then be reworded
   without breaking a fix.
+- Outcome: a kind of file's entry in the table of 18.2 has `quickFixes`: the kind of check its
+  problems are of and a fix per code (typed by core's code unions, so a code that doesn't exist is
+  a compile error); `onCodeAction` locates the document once and asks its entry, and a document of
+  no kind still gets the two check-setting actions from `data.check`. The fixes stay beside each
+  kind's checks (impex.ts, flexibleSearch.ts, processXml.ts, itemsChecks.ts, backoffice.ts,
+  springChecks.ts); quickFixes.ts keeps the shared ones (types, attributes, Spring names) and
+  the edit distance. Query files, .pgq files and Java strings share one list, so a query in Java
+  gets what a query file gets. What a fix needs is `ProblemData` in core (`owner`, `enumType`,
+  `context`, `replacements`, `missing`, and `check`, which the server adds with the settings),
+  a plain `data` field on core's problem types beside `message`, copied as it is into the
+  diagnostic; `problemData` reads it back from the editor, leaving out fields of the wrong type.
+  The checks with a fix, and what they carry: ImpEx `unknown-type` (nothing: the project's types),
+  `unknown-attribute` (`owner`), `unknown-enum-value` (`enumType`), `unknown-macro` (nothing: the
+  document's macros), `syntax` (`missing: '$END_USERRIGHTS'`, only on the open
+  `$START_USERRIGHTS`; "Add $END_USERRIGHTS"); FlexibleSearch in files and Java strings
+  `unknown-type` (nothing), `unknown-attribute` (`owner`, only when the query names one type: an
+  attribute without an alias on several types had no fix and has none); items.xml `unknown-type`;
+  Backoffice `unknown-type`, `unknown-attribute` (`owner`); business process `unknown-node`
+  (nothing: the document's nodes), `unknown-bean` (`context: 'core'`); Spring XML `unknown-bean`
+  and `bean-not-in-every-context` (`context`), `unknown-class` (`replacements`, when the check
+  found classes of the same simple name). All but the last two offer the closest names to the text
+  of the problem's range, as before. No message changed. The Java hover links say what they open
+  (`opens: 'itemsXml' | 'beansXml' | 'springBeans'` on `JavaHoverLink` in protocol.ts);
+  `declarationLink` picks the one "Go to declaration" follows, and Red Hat Java's hover gets the
+  plain commands it got before.
+- Checked against the old message-based code before it was removed: 828 problems from the real
+  checks (the fixture's ImpEx, query, Java and process files with every word misspelt in turn, and
+  its items.xml, Backoffice and Spring files the same way through the project-wide checks) got the
+  same fixes from both, 477 of them some. The smoke reports on the reference project are identical
+  apart from timings.
+- Tests: `quickFixes.test.ts` (+60): for each of the 19 checks with a fix above (ImpEx, a query
+  file, a .pgq file, a Java string, items.xml, Backoffice, a process, Spring XML on a fixture
+  whose files are edited in memory, shopfacades' Spring file imported by the web context too), the
+  real check's problem carries the data and gets the fix; the same fix with the message replaced
+  by other text; the same with the check given another severity (its data kept, `check` added);
+  no fix for a query attribute on two types, a syntax error that misses nothing, or an ImpEx
+  problem asked of a query file; every code listed in an entry is a check of its kind and in the
+  spec. The existing cases call the entry's fixes; the two Spring cases that built a diagnostic
+  from a message alone carry its code now (`unknown-bean`, `unknown-class`). `phase2.test.ts`
+  (+1): what each hover link opens and the link picked by it, not by its title.
+  `springChecks.test.ts` (core) reads `context` and `replacements` from `data`. `checks.test.ts`
+  (+1): `problemData`. The protocol and extension tests are unchanged.
 
 **18.9 Housekeeping: folders in core, test names, packaging** (1 day). Needs: 18.1–18.8.
 - `core/src` is 40 files in one folder behind one `export *`. Folders by area, as `impex/` and

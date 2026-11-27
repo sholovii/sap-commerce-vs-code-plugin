@@ -10,6 +10,7 @@ import {
   processTargetAt,
   type ProcessDefinition,
   type ProcessNode,
+  type ProcessProblemCode,
   type ProcessTarget,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, DiagnosticSeverity, DiagnosticTag, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location } from 'vscode-languageserver';
@@ -18,6 +19,7 @@ import type { ProjectState } from '../workspace';
 import { processHighlights } from './documentFeatures';
 import type { FileKind, Here } from './fileKind';
 import { processOutline } from './outline';
+import { beanFix, closestNames, type QuickFixes } from './quickFixes';
 import { prepareRename, rename } from './rename';
 import { typeMarkdown } from './typeMarkdown';
 import { classLocation, resolutionMarkdown, springReferences } from './springBeans';
@@ -164,11 +166,19 @@ export function processDiagnostics(here: Omit<ProcessHere, 'offset'>): Diagnosti
   });
   const lines = new LineIndex(here.text);
   return problems.map((p) => {
-    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: lines.range(p), message: p.message, source: 'SAP Commerce', code: p.code };
+    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: lines.range(p), message: p.message, source: 'SAP Commerce', code: p.code, ...(p.data ? { data: p.data } : {}) };
     if (p.code === 'unreachable-node') diagnostic.tags = [DiagnosticTag.Unnecessary];
     return diagnostic;
   });
 }
+
+const processFixes: QuickFixes<ProcessProblemCode> = {
+  checks: 'businessProcess',
+  byCode: {
+    'unknown-node': (here, diagnostic) => closestNames(here, diagnostic, () => parseProcessXml(here.text)?.nodes.map((n) => n.id.value) ?? []),
+    'unknown-bean': beanFix,
+  },
+};
 
 /** The parsed process; the key of the document cache. */
 const parseDefinition = (text: string): ProcessDefinition => parseProcessXml(text) ?? { nodes: [], references: [] };
@@ -201,4 +211,5 @@ export const processFile: FileKind = {
       },
     },
   },
+  quickFixes: processFixes,
 };

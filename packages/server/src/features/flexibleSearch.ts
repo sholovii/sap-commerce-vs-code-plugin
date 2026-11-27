@@ -13,6 +13,7 @@ import {
   type FxsCompletion,
   type FxsDocument,
   type FxsProblem,
+  type FxsProblemCode,
   type FxsTarget,
   type FxsValidationContext,
   type Location as CoreLocation,
@@ -23,6 +24,7 @@ import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
 import type { FileKind } from './fileKind';
+import { attributeFix, typeFix, type QuickFixes } from './quickFixes';
 import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
@@ -64,8 +66,15 @@ export function fxsDiagnostics(project: ProjectState, doc: FxsDocument, fileLang
     message: p.message,
     source: 'SAP Commerce',
     code: p.code,
+    ...(p.data ? { data: p.data } : {}),
   }));
 }
+
+/** For queries in files and in Java strings alike. */
+export const flexibleSearchFixes: QuickFixes<FxsProblemCode> = {
+  checks: 'flexibleSearch',
+  byCode: { 'unknown-type': typeFix, 'unknown-attribute': attributeFix },
+};
 
 export function fxsDefinition(project: ProjectState, target: FxsTarget, place: SpanPlacer): Location[] {
   const types = project.types;
@@ -236,6 +245,7 @@ function queryFile(language: QueryLanguage, languageId: string, extensions: stri
       open: (here) => fxsDiagnostics(here.project, here.parsed(parseDocument), language),
       saved: { of: named, check: (project, _file, text) => fxsDiagnostics(project, parseFlexibleSearch(text), language) },
     },
+    quickFixes: flexibleSearchFixes,
   };
 }
 

@@ -1,19 +1,13 @@
 // Problems of the own extensions' Spring XML files, for the Problems panel. They wait for the
 // project's jars to be read (imports of XML inside jars are told from missing files by them, and
 // classes are looked up in them).
-import { checkSpring, type JarContents } from '@vscode-hybris/core';
+import { checkSpring, type JarContents, type SpringProblemCode } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 import type { ProjectState } from '../workspace';
+import { beanFix, changeTo, type QuickFixes } from './quickFixes';
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
 
-/** What a Spring problem's diagnostic carries for its quick fixes. */
-export interface SpringDiagnosticData {
-  /** The context whose names fit an unknown name. */
-  context?: string;
-  /** What an unknown class could be instead. */
-  replacements?: string[];
-}
 
 /** Whether a class is the project's: in a jar or class folder, a source folder, or generated from items.xml or beans.xml. */
 function classExists(project: ProjectState, jars: JarContents, sources: Set<string>, name: string): boolean {
@@ -49,10 +43,18 @@ export function springDiagnosticsByFile(project: ProjectState): Map<string, Diag
     classesNamed: (simpleName) => [...new Set([...(sourceIndex().bySimpleName.get(simpleName) ?? []), ...jars.classesNamed(simpleName)])],
   });
   for (const p of problems) {
-    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: p.location.range, message: p.message, source: 'SAP Commerce', code: p.code };
-    const data: SpringDiagnosticData = { ...(p.context ? { context: p.context } : {}), ...(p.replacements ? { replacements: p.replacements } : {}) };
-    if (Object.keys(data).length) diagnostic.data = data;
+    const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: p.location.range, message: p.message, source: 'SAP Commerce', code: p.code, ...(p.data ? { data: p.data } : {}) };
     result.set(p.location.file, [...(result.get(p.location.file) ?? []), diagnostic]);
   }
   return result;
 }
+
+export const springFixes: QuickFixes<SpringProblemCode> = {
+  checks: 'springXml',
+  byCode: {
+    'unknown-bean': beanFix,
+    'bean-not-in-every-context': beanFix,
+    // The classes the check found itself (a class that moved package); one alone is the fix.
+    'unknown-class': (here, diagnostic, { replacements }) => (replacements ? changeTo(here, diagnostic, replacements, (i) => i === 0 && replacements.length === 1) : []),
+  },
+};

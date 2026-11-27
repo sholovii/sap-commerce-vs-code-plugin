@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beansXmlPath, discoverTests, itemsXmlPath, normalizeDrive, readText } from '@vscode-hybris/core';
+import { beansXmlPath, discoverTests, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
 import {
   CodeActionKind,
   DocumentHighlightRequest,
@@ -47,7 +47,7 @@ import {
   type ExtensionListEntry,
   type InitializationOptions,
 } from './protocol';
-import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
+import { CheckSettings, impexFormatOptions } from './checkSettings';
 import { ProblemHub } from './problemHub';
 import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps } from './javaSetup';
 import { projectCheckFiles } from './projectChecks';
@@ -280,11 +280,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const document = documents.get(textDocument.uri);
     if (!document) return null;
     const at = context.diagnostics.length ? await locate(textDocument.uri, { line: 0, character: 0 }) : undefined;
-    const text = document.getText();
     return context.diagnostics.flatMap((diagnostic) => {
       if (diagnostic.source !== 'SAP Commerce') return [];
-      const fixes = quickFixes(at?.project, textDocument.uri, text, diagnostic);
-      const check = (diagnostic.data as Partial<CheckData> | undefined)?.check;
+      // A document of no kind (or none any more) still gets the check's own actions.
+      const fixes = at ? quickFixes(at.kind.quickFixes, at, diagnostic) : [];
+      const check = problemData(diagnostic.data).check;
       if (!check) return fixes;
       return [
         ...fixes,

@@ -4,6 +4,7 @@
 // its root is <process> in SAP's namespace.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
+import type { ProblemData } from './checks';
 import type { ProjectModel } from './discovery';
 import { isInside } from './paths';
 import type { SpringIndex } from './springIndex';
@@ -135,6 +136,8 @@ export interface ProcessProblem {
   message: string;
   start: number;
   end: number;
+  /** For the quick fix: the context of an unknown bean. */
+  data?: ProblemData;
 }
 
 export interface ProcessCheckContext {
@@ -165,7 +168,7 @@ export function checkProcess(definition: ProcessDefinition, context: ProcessChec
     }
     ids.add(node.id.value);
     if (node.bean?.value && context.beanExists && !notLoaded && !context.beanExists(node.bean.value)) {
-      problems.push({ severity: 'warning', code: 'unknown-bean', message: `No Spring bean or alias "${node.bean.value}" in the core context`, ...span(node.bean) });
+      problems.push({ severity: 'warning', code: 'unknown-bean', message: `No Spring bean or alias "${node.bean.value}" in the core context`, ...span(node.bean), data: { context: 'core' } });
     }
   }
   for (const reference of definition.references) {

@@ -1,5 +1,6 @@
 // What the braces of a FlexibleSearch or Polyglot query mean in the type system, what's wrong
 // with them, what the cursor is on, and what can be completed there.
+import type { ProblemData } from '../checks';
 import { isFullyKnown, isLocalized } from '../impex/analysis';
 import type { Span } from '../impex/parser';
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeIndex';
@@ -77,6 +78,8 @@ export interface FxsProblem {
   code: FxsProblemCode;
   message: string;
   span: Span;
+  /** For the quick fix: the type of an unknown attribute, when the query names one. */
+  data?: ProblemData;
 }
 
 export interface FxsValidationContext {
@@ -193,7 +196,9 @@ function checkColumn(problems: FxsProblem[], resolved: ResolvedColumn, context: 
     const candidates = column.alias ? [resolved.type] : column.query.types.map((t) => context.types.get(t.code));
     if (candidates.every((t) => t && isFullyKnown(context.types, t))) {
       const on = column.alias ? resolved.type.code : candidates.map((t) => t!.code).join(' or ');
-      problems.push({ severity: unknownSeverity, code: 'unknown-attribute', message: `"${attribute.name}" isn't an attribute of ${on} or its supertypes`, span: attribute.span });
+      // Of several types, none is the one to suggest from.
+      const owner = column.alias ? resolved.type.code : candidates.length === 1 ? candidates[0]!.code : undefined;
+      problems.push({ severity: unknownSeverity, code: 'unknown-attribute', message: `"${attribute.name}" isn't an attribute of ${on} or its supertypes`, span: attribute.span, ...(owner ? { data: { owner } } : {}) });
     }
     return;
   }

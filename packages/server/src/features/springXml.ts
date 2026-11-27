@@ -19,6 +19,7 @@ import { CompletionItemKind, MarkupKind, type CompletionItem, type Hover, type L
 import { beanLocation, fileLink, overlaps, toLocation, toUri } from '../lsp';
 import { springHighlights, springLinks } from './documentFeatures';
 import type { FileKind } from './fileKind';
+import { springFixes } from './springChecks';
 import { isSpringXml, springOutline } from './outline';
 import { processUsagesOfBean } from './processXml';
 import { classLocation, registrationLocation, resolutionMarkdown, springReferences } from './springBeans';
@@ -202,4 +203,6 @@ export const springFile: FileKind = {
     const target = springTargetAt(here.text, here.offset, here.project.java);
     return target?.kind === 'reference' ? here.project.spring.resolve(here.project.spring.contextFor(here.file), target.name)?.bean : undefined;
   },
+  // Its problems are published with the project's (springDiagnosticsByFile).
+  quickFixes: springFixes,
 };

@@ -4,7 +4,6 @@
 import type { CheckKind, ImpexFormatOptions, SpringBean } from '@vscode-hybris/core';
 import type {
   CodeLens,
-  Command,
   CompletionItem,
   Diagnostic,
   DocumentHighlight,
@@ -19,8 +18,9 @@ import type {
 } from 'vscode-languageserver';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Parse } from '../documentCache';
-import type { ImpexRowQuery } from '../protocol';
+import type { ImpexRowQuery, JavaHoverLink } from '../protocol';
 import type { ProjectState } from '../workspace';
+import type { QuickFixes } from './quickFixes';
 
 /** An open document at a position (the start of the document for requests without one). */
 export interface DocumentHere {
@@ -87,7 +87,10 @@ export interface FileKind {
   /** An ImpEx row as a FlexibleSearch query. */
   rowQuery?(here: Here): ImpexRowQuery | null;
   /** Links for the Java extension's hover. */
-  hoverLinks?(here: Here): Command[];
+  hoverLinks?(here: Here): JavaHoverLink[];
+
+  /** Quick fixes for the problems of this kind's checks, by their code. */
+  quickFixes?: QuickFixes;
 
   /** Problems published while a document is open, and by the project-wide checks for closed files. */
   problems?: {

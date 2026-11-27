@@ -64,6 +64,7 @@ export function javaQueryDiagnostics(project: ProjectState, queries: JavaQuery[]
       message: p.message,
       source: 'SAP Commerce',
       code: p.code,
+      ...(p.data ? { data: p.data } : {}),
     })),
   );
 }

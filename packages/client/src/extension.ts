@@ -7,6 +7,7 @@ import {
   COMPILED_BEAN_CLASS_REQUEST,
   EXTENSIONS_REQUEST,
   IMPEX_ROW_QUERY_REQUEST,
+  declarationLink,
   JAVA_HOVER_LINKS_REQUEST,
   PROJECTS_CHANGED,
   SERVER_INFO_REQUEST,
@@ -114,8 +115,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     }),
   );
 
+  // Red Hat Java gets plain commands; what a link opens is for goToDeclaration.
   registerJavaHoverLinks(context, (params, token) =>
-    languageClient.sendRequest(JAVA_HOVER_LINKS_REQUEST, params, token).then((commands) => commands ?? []),
+    languageClient.sendRequest(JAVA_HOVER_LINKS_REQUEST, params, token).then((links) => (links ?? []).map(({ title, command, arguments: args }) => ({ title, command, ...(args ? { arguments: args } : {}) }))),
   );
 
   try {
@@ -252,7 +254,7 @@ async function goToDeclaration(languageClient: LanguageClient): Promise<void> {
     textDocument: { uri: editor.document.uri.toString() },
     position: editor.selection.active,
   });
-  const command = commands?.find((c) => /items\.xml|beans\.xml/.test(c.title));
+  const command = declarationLink(commands ?? []);
   if (!command) {
     void vscode.window.showInformationMessage('The name under the cursor is no Model class, generated enum or DTO bean.');
     return;
