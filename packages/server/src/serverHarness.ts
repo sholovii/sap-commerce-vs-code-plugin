@@ -68,8 +68,16 @@ export interface TestServer {
   log(text: string): Promise<string>;
   /** Opens a file of the fixture (absolute, or relative to its hybris folder) with its text on disk, or `text`. */
   open(file: string, options?: { languageId?: string; text?: string }): Promise<TestDocument>;
-  /** The problems last published for `uri` once `until` holds for them (by default: once any are published). */
+  /** Every publishDiagnostics the server sent, in order. */
+  sent: { uri: string; diagnostics: Diagnostic[] }[];
+  /**
+   * The problems last published for `uri` once `until` holds for them (by default: once any are
+   * published). A file never sent any counts as having none once the server is settled: the
+   * server sends no empty list for a file it never sent problems for.
+   */
   diagnostics(uri: string, until?: (diagnostics: Diagnostic[]) => boolean): Promise<Diagnostic[]>;
+  /** Once the server has handled what was sent to it, has nothing left to do, and what it sent has arrived. */
+  settled(): Promise<void>;
   /** The next notification of `method` from the server. */
   notification<P = unknown>(method: string): Promise<P>;
   /** Tells the server files changed on disk, as the client's file watchers do. */
@@ -94,6 +102,7 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   const logWaiters = new Set<{ text: string; resolve: (line: string) => void }>();
   const shown: string[] = [];
   const published = new Map<string, Diagnostic[]>();
+  const sent: { uri: string; diagnostics: Diagnostic[] }[] = [];
   const waiters = new Set<{ uri: string; until: (d: Diagnostic[]) => boolean; resolve: (d: Diagnostic[]) => void }>();
   client.onRequest(RegistrationRequest.type, () => {});
   client.onRequest(UnregistrationRequest.type, () => {});
@@ -108,6 +117,7 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   });
   client.onNotification(PublishDiagnosticsNotification.type, ({ uri, diagnostics }) => {
     published.set(uri, diagnostics);
+    sent.push({ uri, diagnostics });
     for (const waiter of waiters) if (waiter.uri === uri && waiter.until(diagnostics)) waiter.resolve(diagnostics);
   });
   client.listen();
@@ -139,12 +149,22 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
     });
   }
 
+  async function settled(): Promise<void> {
+    // The server writes one message at a time, in order: once an answer arrives, what it sent
+    // before has arrived too (an error answers, as no handler has the method).
+    const roundTrip = () => client.sendRequest('harness/flush').catch(() => {});
+    await roundTrip();
+    await server.idle();
+    await roundTrip();
+  }
+
   let version = 0;
   return {
     client,
     initializeResult,
     logs,
     shown,
+    sent,
     log(text) {
       const line = logs.find((l) => l.includes(text));
       if (line !== undefined) return Promise.resolve(line);
@@ -187,9 +207,11 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
       return waitFor(`problems of ${uri}`, (resolve) => {
         const waiter = { uri, until, resolve };
         waiters.add(waiter);
+        if (until([])) void settled().then(() => !published.has(uri) && resolve([]));
         return () => waiters.delete(waiter);
       });
     },
+    settled,
     notification<P>(method: string) {
       return waitFor<P>(`the notification ${method}`, (resolve) => {
         const listener = client.onNotification(method, (params: P) => resolve(params));

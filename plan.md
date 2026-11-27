@@ -163,7 +163,7 @@ docs/        spike results and decisions
 | 18.1 | The server as a factory, and tests over the protocol | 1.5–2 | – | done |
 | 18.2 | One table of features per file kind | 1.5–2 | 18.1 | done |
 | 18.3 | Nothing hangs, nothing takes the server down | 0.5 | 18.1 | done |
-| 18.4 | One place publishes problems | 1 | 18.2 | todo |
+| 18.4 | One place publishes problems | 1 | 18.2 | done |
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | todo |
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | todo |
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | todo |
@@ -1632,6 +1632,29 @@ two real workspaces the caches are 31 and 49 MB of JSON (the Spring cache alone 
   only when its problems changed. Clearing a source clears only what it set.
 - Done when the three paths go through it, and a test shows two sources on one file both
   staying, and nothing sent when nothing changed.
+- Outcome: `server/src/problemHub.ts` is the hub: `ProblemHub` takes the sources in the order
+  their problems are listed within a file, which source hides which while it has an entry for a
+  file (an empty one included), and a `send(uri, diagnostics)`; `set(source, uri, list)`,
+  `clear(source, uri)` and `replaceAll(source, map)` (which clears the files the source no longer
+  names) change one source, and a file is sent only when its merged list differs from the last
+  sent (compared as JSON). A file never sent anything gets no empty send; one that loses its
+  problems gets one. Three sources in `createServer.ts`: `project` (the configuration, items.xml,
+  beans.xml, Backoffice and Spring checks of every project, computed whole and then replaced, so a
+  throw leaves the problems as they were), `open` (an open document's problems) and `saved` (a
+  closed file's from the project-wide checks), which `open` hides: on close the saved problems
+  are worked out again and the open ones cleared, one send. The set of files the project-wide
+  checks published is the hub's `saved` entries, and those checks are guarded per file. Sends
+  still go through the 18.3 guard. On the shop fixture one edit of shopcore-items.xml sent 2
+  notifications (the file, and shopfacades-beans.xml again, unchanged) and sends 1 now; settings
+  sent again send nothing. Tests: `problemHub.test.ts` (8), `server.test.ts` (an edit sends only
+  the file it changes; settings and a saved file worked out again send nothing),
+  `serverFeatures.test.ts` (the open file over its saved problems and back, with the saved check
+  spied on so the file on disk has a problem). The harness keeps every send (`sent`) and has
+  `settled()`, over `idle()` on the server (no timer but the warm-up pending, nothing running).
+  Five tests waited for the empty list a clean file used to be sent when first checked (an open
+  ImpEx, Java and process file in `server.test.ts`, the other ImpEx file in
+  `serverFailures.test.ts`, the closed query file in `serverFeatures.test.ts`): `diagnostics()`
+  now counts a file never sent anything as having none once the server is settled.
 
 **18.5 Changes on disk in one go; the Spring index rebuilt when needed** (1.5–2 days).
 Needs: 18.4.

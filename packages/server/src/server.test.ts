@@ -3,6 +3,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import {
   CompletionRequest,
   DefinitionRequest,
+  DidChangeConfigurationNotification,
   FileChangeType,
   HoverRequest,
   type CompletionItem,
@@ -138,6 +139,53 @@ describe('the server over the protocol', () => {
     await server.filesChanged([{ file: 'config/localextensions.xml', type: FileChangeType.Changed }]);
     await changed;
     expect(server.logs.filter((line) => line.includes('8 extensions loaded'))).toHaveLength(2);
+  });
+});
+
+describe('publishing problems', () => {
+  beforeAll(async () => {
+    server = await startServer();
+  });
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  /** The files sent problems for since `from` (an index into server.sent), relative to the fixture, with their messages. */
+  const sentSince = (from: number) => server.sent.slice(from).map(({ uri, diagnostics }) => [path.relative(HYBRIS_DIR, URI.parse(uri).fsPath), diagnostics.map((d) => d.message)]);
+
+  it('sends the file an edit changes the problems of, and not the others', async () => {
+    const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
+    const original = items.text;
+    await server.settled();
+    // The project has problems elsewhere, sent once.
+    expect(server.sent.filter((s) => s.uri.endsWith('shopfacades-beans.xml'))).toHaveLength(1);
+    let from = server.sent.length;
+    await items.change(original.replace('type="java.lang.Integer"', 'type="java.lang.Integr"'));
+    await server.diagnostics(items.uri, (d) => d.length > 0);
+    await server.settled();
+    expect(sentSince(from)).toEqual([[`${shopcore}/resources/shopcore-items.xml`, [expect.stringContaining('java.lang.Integr')]]]);
+    from = server.sent.length;
+    await items.change(original);
+    await server.diagnostics(items.uri, (d) => d.length === 0);
+    await server.settled();
+    expect(sentSince(from)).toEqual([[`${shopcore}/resources/shopcore-items.xml`, []]]);
+    await items.close();
+  });
+
+  it('sends nothing when the problems are worked out again and come out the same', async () => {
+    const impex = await server.open(`${shopcore}/resources/shopcore/import/sampledata-products.impex`);
+    await impex.change(impex.text.replace('INSERT_UPDATE ShopProduct;', 'INSERT_UPDATE ShopProdukt;'));
+    await server.diagnostics(impex.uri, (d) => d.length > 0);
+    await server.settled();
+    const from = server.sent.length;
+    // The same settings again: every check of the project and of the open files runs again.
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: {} });
+    // A file saved unchanged: the indexes and the project's checks again.
+    await server.filesChanged([{ file: 'bin/custom/shop/shopfacades/resources/shopfacades-beans.xml', type: FileChangeType.Changed }]);
+    await server.settled();
+    expect(sentSince(from)).toEqual([]);
+    await impex.close();
+    expect(await server.diagnostics(impex.uri, (d) => d.length === 0)).toEqual([]);
   });
 });
 

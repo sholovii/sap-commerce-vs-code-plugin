@@ -1,6 +1,6 @@
 // The requests server.test.ts doesn't cover, over the protocol: what each kind of file answers.
 import path from 'node:path';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CodeActionRequest,
   CodeLensRequest,
@@ -14,6 +14,7 @@ import {
   DocumentLinkRequest,
   DocumentRangeFormattingRequest,
   DocumentSymbolRequest,
+  FileChangeType,
   FoldingRangeRequest,
   PrepareRenameRequest,
   ReferencesRequest,
@@ -26,6 +27,7 @@ import {
   type TextEdit,
 } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
+import { polyglotFile } from './features/flexibleSearch';
 import { SERVER_INFO_METHOD } from './protocol';
 import { HYBRIS_DIR, startServer, type TestDocument, type TestServer } from './serverHarness';
 
@@ -351,5 +353,40 @@ describe('closing a file with the project-wide checks on', () => {
     await pgq.close();
     expect(await server.diagnostics(uri, (d) => d.length === 0)).toEqual([]);
     await server.client.sendRequest(SERVER_INFO_METHOD);
+  });
+});
+
+describe('an open file over its problems as saved, with the project-wide checks on', () => {
+  const file = `${shopcore}/resources/queries/warranty-by-code.pgq`;
+  const uri = URI.file(path.join(HYBRIS_DIR, file)).toString();
+
+  beforeAll(async () => {
+    // As if the file on disk named a type that doesn't exist.
+    const saved = polyglotFile.problems!.saved!;
+    const check = saved.check;
+    vi.spyOn(saved, 'check').mockImplementation((project, checked, text) => check(project, checked, checked.endsWith('warranty-by-code.pgq') ? text.replace('GET {Warranty}', 'GET {Warrantie}') : text));
+    server = await startServer({ initializationOptions: { checks: { scope: 'customExtensions' } } });
+  });
+  afterAll(async () => {
+    await server?.stop();
+    vi.restoreAllMocks();
+  });
+
+  it("shows the open file's problems while it's open, and the saved ones again once it's closed", async () => {
+    const messages = () => server.sent.filter((s) => s.uri === uri).map((s) => s.diagnostics.map((d) => d.message));
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: { scope: 'customExtensions' } } } });
+    await server.diagnostics(uri, (d) => d.length > 0);
+    const pgq = await server.open(file);
+    // Open with no problems in the editor: none shown, though the saved file has one.
+    await server.diagnostics(uri, (d) => d.length === 0);
+    await pgq.change(pgq.text.replace('GET {Warranty}', 'GET {Warranti}'));
+    await server.diagnostics(uri, (d) => d.length > 0);
+    // The project-wide checks run again meanwhile (a file saved): they don't touch the open file.
+    await server.filesChanged([{ file: `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`, type: FileChangeType.Changed }]);
+    await server.settled();
+    await pgq.close();
+    await server.diagnostics(uri, (d) => d.some((p) => String(p.message).includes('Warrantie')));
+    await server.settled();
+    expect(messages()).toEqual([['Unknown type "Warrantie"'], [], ['Unknown type "Warranti"'], ['Unknown type "Warrantie"']]);
   });
 });

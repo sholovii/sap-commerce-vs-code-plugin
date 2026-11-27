@@ -52,6 +52,7 @@ import {
   type TypeListEntry,
 } from './protocol';
 import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
+import { ProblemHub } from './problemHub';
 import { projectCheckFiles } from './projectChecks';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
 import { isExtensionConfigFile, Workspace, type JavaChange, type LoadStats, type ProjectState } from './workspace';
@@ -64,6 +65,8 @@ export interface ServerOptions {
 export interface HybrisServer {
   /** Stops the timers and waits for the background work (for tests; the process just ends otherwise). */
   dispose(): Promise<void>;
+  /** Resolves once no timer is pending (but the ImpEx warm-up's) and no work is running (for tests). */
+  idle(): Promise<void>;
 }
 
 /** Registers every handler on the connection, holds the state behind them, and starts listening. */
@@ -73,13 +76,16 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   let workspace: Workspace | undefined;
   let markReady: () => void = () => {};
   const ready = new Promise<void>((resolve) => (markReady = resolve));
-  const publishedDiagnostics = new Set<string>();
   const checks = new CheckSettings();
   let impexFormat = impexFormatOptions(undefined);
   // What dispose() stops and waits for; nothing is scheduled once it has been called.
   let disposed = false;
   let warmUp: ReturnType<typeof setTimeout> | undefined;
   const background = new Set<Promise<void>>();
+  // What idle() waits for: timers pending and timers' work running, besides the background.
+  const timers = new Set<ReturnType<typeof setTimeout>>();
+  let timersRunning = 0;
+  const idleWaiters: (() => void)[] = [];
   /** Projects whose last load failed: the user is told once, not on every retry. */
   const failedLoads = new Set<ProjectState>();
 
@@ -106,21 +112,56 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     }
   }
 
-  /** A guarded timer. */
+  /** A guarded timer; stopped with cancel(). */
   function later(what: string, delayMs: number, work: () => unknown): ReturnType<typeof setTimeout> {
-    return setTimeout(() => void guard(what, work), delayMs);
+    const timer = setTimeout(() => {
+      timers.delete(timer);
+      timersRunning++;
+      void guard(what, work).finally(() => {
+        timersRunning--;
+        settle();
+      });
+    }, delayMs);
+    timers.add(timer);
+    return timer;
+  }
+
+  function cancel(timer: ReturnType<typeof setTimeout> | undefined): void {
+    if (timer === undefined) return;
+    clearTimeout(timer);
+    timers.delete(timer);
+    settle();
   }
 
   /** A guarded task dispose() waits for. */
   function inBackground(what: string, work: () => Promise<void>): void {
     const task = guard(what, work);
     background.add(task);
-    void task.finally(() => background.delete(task));
+    void task.finally(() => {
+      background.delete(task);
+      settle();
+    });
+  }
+
+  function isIdle(): boolean {
+    return timersRunning === 0 && background.size === 0 && [...timers].every((timer) => timer === warmUp);
+  }
+
+  function settle(): void {
+    if (isIdle()) for (const resolve of idleWaiters.splice(0)) resolve();
   }
 
   function sendProblems(uri: string, diagnostics: Diagnostic[]): void {
     void guard(`Sending the problems of ${uri}`, () => connection.sendDiagnostics({ uri, diagnostics }));
   }
+
+  /**
+   * Every problem goes out through here. `project`: the configuration, items.xml, beans.xml,
+   * Backoffice and Spring checks of every project, replaced together. `open`: an open document's
+   * problems. `saved`: a closed file's as saved, from the project-wide checks; while the file is
+   * open its `open` entry hides them, and they come back once it's closed.
+   */
+  const problems = new ProblemHub({ sources: ['project', 'open', 'saved'] as const, hides: { open: ['saved'] }, send: sendProblems });
 
   connection.onInitialize((params): InitializeResult => {
     options = readInitializationOptions(params.initializationOptions);
@@ -359,13 +400,14 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       scheduleUpdate(document.uri, 0);
       parsedDocuments.forget(document.uri);
       if (isValidated(document)) {
-        clearTimeout(pendingValidations.get(document.uri));
+        cancel(pendingValidations.get(document.uri));
         pendingValidations.delete(document.uri);
-        // Checked project-wide: its problems as saved on disk; else none once closed.
+        // Checked project-wide: its problems as saved on disk (shown once the open ones are cleared).
         const file = fileOf(document.uri);
-        const project = file && projectChecked.has(document.uri) ? workspace?.projectFor(file) : undefined;
-        sendProblems(document.uri, (project && file && checkFile(project, file)) || []);
+        const project = file && problems.has('saved', document.uri) ? workspace?.projectFor(file) : undefined;
+        if (project && file) problems.set('saved', document.uri, checkFile(project, file) ?? []);
       }
+      problems.clear('open', document.uri);
     }),
   );
 
@@ -413,7 +455,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     if (!file || !project) return;
     if (project.isScannedJavaFile(file)) {
       // An edited class in a scanned package: rebuild the Spring index if its bean changed.
-      clearTimeout(pendingUpdates.get(file));
+      cancel(pendingUpdates.get(file));
       pendingUpdates.set(
         file,
         later(`Updating the Spring index after an edit of ${file}`, delayMs, () => {
@@ -428,7 +470,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       return;
     }
     if (!(project.isItemsFile(file) || project.isBeansFile(file) || project.isSpringFile(file))) return;
-    clearTimeout(pendingUpdates.get(file));
+    cancel(pendingUpdates.get(file));
     pendingUpdates.set(
       file,
       later(`Updating the indexes after an edit of ${file}`, delayMs, () => {
@@ -458,13 +500,13 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   function schedulePublish(delayMs: number): void {
     if (disposed) return;
-    clearTimeout(pendingPublish);
+    cancel(pendingPublish);
     pendingPublish = later('Publishing problems', delayMs, publishDiagnostics);
   }
 
   function scheduleScriptValidation(uri: string, delayMs: number): void {
     if (disposed) return;
-    clearTimeout(pendingValidations.get(uri));
+    cancel(pendingValidations.get(uri));
     pendingValidations.set(
       uri,
       later(`Checking ${uri}`, delayMs, () => {
@@ -477,8 +519,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   /** The problems of an open document whose kind publishes them while it's open. */
   async function validateScript(uri: string): Promise<void> {
     const here = await locate(uri, { line: 0, character: 0 });
-    const problems = here?.kind.problems;
-    if (here && problems) sendProblems(uri, checks.apply(problems.checks, problems.open(here)));
+    const kind = here?.kind.problems;
+    if (here && kind) problems.set('open', uri, checks.apply(kind.checks, kind.open(here)));
   }
 
   function validateOpenScripts(): void {
@@ -582,7 +624,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   }
 
   function publishDiagnostics(): void {
-    const current = new Set<string>();
+    const byUri = new Map<string, Diagnostic[]>();
     for (const project of workspace?.projects ?? []) {
       // Configuration problems and the items.xml checks, which can land in the same file; each kind
       // as its settings want it.
@@ -596,15 +638,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       for (const kind of kinds) {
         for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
       }
-      for (const [file, diagnostics] of byFile) {
-        const uri = toUri(file);
-        current.add(uri);
-        sendProblems(uri, diagnostics);
-      }
+      for (const [file, diagnostics] of byFile) byUri.set(toUri(file), diagnostics);
     }
-    for (const uri of publishedDiagnostics) if (!current.has(uri)) sendProblems(uri, []);
-    publishedDiagnostics.clear();
-    for (const uri of current) publishedDiagnostics.add(uri);
+    // Computed whole before anything changes: a throw above leaves the problems as they were.
+    problems.replaceAll('project', byUri);
   }
 
   /**
@@ -628,8 +665,6 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   // --- Problems of the whole project (hybris.checks.scope) ------------------------------
 
-  /** Files whose problems the project-wide checks published (closed files). */
-  const projectChecked = new Set<string>();
   let projectCheckRun = 0;
   let pendingProjectChecks: ReturnType<typeof setTimeout> | undefined;
 
@@ -639,7 +674,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   function scheduleProjectChecks(delayMs: number): void {
     if (disposed) return;
-    clearTimeout(pendingProjectChecks);
+    cancel(pendingProjectChecks);
     pendingProjectChecks = later('The project-wide checks', delayMs, () => inBackground('The project-wide checks', checkProject));
   }
 
@@ -658,8 +693,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   /**
    * Checks the ImpEx, query and process files of the project's own extensions in the background,
-   * a slice at a time, and publishes their problems (open files are checked as they're edited).
-   * With the scope back to open files, clears what it published.
+   * a slice at a time, as the `saved` problems (open files are checked as they're edited). With
+   * the scope back to open files, clears them. One file failing leaves the others checked.
    */
   async function checkProject(): Promise<void> {
     const run = ++projectCheckRun;
@@ -672,8 +707,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
           const uri = toUri(file);
           seen.add(uri);
           if (documents.get(uri)) continue;
-          sendProblems(uri, checkFile(project, file) ?? []);
-          projectChecked.add(uri);
+          await guard(`Checking ${file}`, () => problems.set('saved', uri, checkFile(project, file) ?? []));
           if (performance.now() - slice >= 40) {
             await new Promise((resolve) => setImmediate(resolve));
             slice = performance.now();
@@ -681,11 +715,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         }
       }
     }
-    for (const uri of projectChecked) {
-      if (seen.has(uri)) continue;
-      projectChecked.delete(uri);
-      if (!documents.get(uri)) sendProblems(uri, []);
-    }
+    for (const uri of problems.files('saved')) if (!seen.has(uri)) problems.clear('saved', uri);
   }
 
   /**
@@ -729,15 +759,21 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   return {
     async dispose() {
       disposed = true;
-      clearTimeout(warmUp);
-      clearTimeout(pendingPublish);
-      clearTimeout(pendingProjectChecks);
+      cancel(warmUp);
+      cancel(pendingPublish);
+      cancel(pendingProjectChecks);
       for (const pending of [pendingUpdates, pendingValidations]) {
-        for (const timer of pending.values()) clearTimeout(timer);
+        for (const timer of pending.values()) cancel(timer);
         pending.clear();
       }
       // Background work can start more of itself (the warm-up starts the project checks).
       while (background.size) await Promise.allSettled([...background]);
+    },
+    idle() {
+      return new Promise<void>((resolve) => {
+        idleWaiters.push(resolve);
+        settle();
+      });
     },
   };
 }
