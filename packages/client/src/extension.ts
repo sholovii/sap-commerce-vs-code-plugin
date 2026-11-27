@@ -4,22 +4,19 @@ import { LanguageClient, TransportKind, type LanguageClientOptions, type ServerO
 import { detectLayouts, findLayoutsInFolder, MARKER_GLOB, type HybrisLayout } from '@vscode-hybris/core';
 import {
   XML_LANGUAGES,
-  COMPILED_BEAN_CLASS_METHOD,
-  EXTENSIONS_METHOD,
-  IMPEX_ROW_QUERY_METHOD,
-  JAVA_HOVER_LINKS_METHOD,
-  PROJECTS_CHANGED_NOTIFICATION,
-  SERVER_INFO_METHOD,
+  COMPILED_BEAN_CLASS_REQUEST,
+  EXTENSIONS_REQUEST,
+  IMPEX_ROW_QUERY_REQUEST,
+  JAVA_HOVER_LINKS_REQUEST,
+  PROJECTS_CHANGED,
+  SERVER_INFO_REQUEST,
   SERVER_NAME,
-  TESTS_METHOD,
-  TYPES_METHOD,
+  TESTS_REQUEST,
+  TYPES_REQUEST,
   type ExtensionListEntry,
-  type ImpexRowQuery,
   type InitializationOptions,
   type ProjectSummary,
   type ServerInfo,
-  type TestListEntry,
-  type TypeListEntry,
 } from '@vscode-hybris/server/protocol';
 import { ANT_TASK_TYPE, AntTaskProvider } from './antTasks';
 import { ExtensionsTree } from './extensionsTree';
@@ -67,7 +64,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   if (layouts.length > 0) registerXmlLanguages(context);
   registerJarDocuments(context);
   if (layouts.length > 0) registerWelcome(context);
-  const java: JavaNavigationStatus | undefined = layouts.length > 0 ? watchJavaNavigation(layouts, context) : undefined;
+  const languageClient = createClient(context, layouts);
+  client = languageClient;
+  // Its checks ask the language server, which starts below; they wait for it.
+  const java: JavaNavigationStatus | undefined = layouts.length > 0 ? watchJavaNavigation(layouts, context, languageClient) : undefined;
 
   const statusBar = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 10);
   statusBar.name = 'SAP Commerce';
@@ -77,11 +77,9 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   statusBar.show();
   context.subscriptions.push(statusBar);
 
-  const languageClient = createClient(context, layouts);
-  client = languageClient;
-  const serverInfo = () => languageClient.sendRequest<ServerInfo>(SERVER_INFO_METHOD);
-  const tree = new ExtensionsTree(() => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD));
-  const tests = new SapCommerceTests(() => languageClient.sendRequest<TestListEntry[]>(TESTS_METHOD));
+  const serverInfo = () => languageClient.sendRequest(SERVER_INFO_REQUEST);
+  const tree = new ExtensionsTree(() => languageClient.sendRequest(EXTENSIONS_REQUEST));
+  const tests = new SapCommerceTests(() => languageClient.sendRequest(TESTS_REQUEST));
   context.subscriptions.push(tests);
 
   context.subscriptions.push(
@@ -91,17 +89,17 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       java?.check(true, 0);
     }),
     vscode.commands.registerCommand('hybris.findType', () =>
-      findType(() => languageClient.sendRequest<TypeListEntry[]>(TYPES_METHOD)),
+      findType(() => languageClient.sendRequest(TYPES_REQUEST)),
     ),
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
     vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
     vscode.commands.registerCommand('hybris.java.setUp', async (options?: JavaSetupOptions) => {
-      const done = await setUpJavaNavigation(layouts, context, options);
+      const done = await setUpJavaNavigation(layouts, context, languageClient, options);
       await java?.update();
       return done;
     }),
-    vscode.commands.registerCommand('hybris.java.downloadSources', (options?: LibrarySourcesOptions) => downloadLibrarySources(layouts, context, options)),
+    vscode.commands.registerCommand('hybris.java.downloadSources', (options?: LibrarySourcesOptions) => downloadLibrarySources(layouts, context, languageClient, options)),
     vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
     vscode.tasks.registerTaskProvider(ANT_TASK_TYPE, new AntTaskProvider(layouts)),
     vscode.commands.registerCommand('hybris.checks.set', setCheck),
@@ -117,13 +115,13 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   );
 
   registerJavaHoverLinks(context, (params, token) =>
-    languageClient.sendRequest<vscode.Command[]>(JAVA_HOVER_LINKS_METHOD, params, token).then((commands) => commands ?? []),
+    languageClient.sendRequest(JAVA_HOVER_LINKS_REQUEST, params, token).then((commands) => commands ?? []),
   );
 
   try {
     await languageClient.start();
     context.subscriptions.push(
-      languageClient.onNotification(PROJECTS_CHANGED_NOTIFICATION, async () => {
+      languageClient.onNotification(PROJECTS_CHANGED, async () => {
         await tree.refresh();
         // Extensions came or went: the Java classpath may be out of date.
         java?.check(true);
@@ -150,7 +148,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     serverInfo,
     extensionTreeLabels: () => tree.rootLabels(),
     javaNavigationState: async () => (await java?.update()) ?? 'no-platform',
-    extensions: () => languageClient.sendRequest<ExtensionListEntry[]>(EXTENSIONS_METHOD),
+    extensions: () => languageClient.sendRequest(EXTENSIONS_REQUEST),
     schemaAssociations,
     tests,
   };
@@ -211,7 +209,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
         if (Array.isArray(result) ? result.length : result) return result;
         const className =
           ((XML_LANGUAGES as readonly string[]).includes(document.languageId) ? classNameAt(document, position) : undefined) ??
-          (await client?.sendRequest<string | null>(COMPILED_BEAN_CLASS_METHOD, { textDocument: { uri: document.uri.toString() }, position }).catch(() => null)) ??
+          (await client?.sendRequest(COMPILED_BEAN_CLASS_REQUEST, { textDocument: { uri: document.uri.toString() }, position }).catch(() => null)) ??
           undefined;
         return (className && (await findClassWithJava(className))) || result;
       },
@@ -250,7 +248,7 @@ async function configureCheck(key: string): Promise<void> {
 async function goToDeclaration(languageClient: LanguageClient): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) return;
-  const commands = await languageClient.sendRequest<vscode.Command[]>(JAVA_HOVER_LINKS_METHOD, {
+  const commands = await languageClient.sendRequest(JAVA_HOVER_LINKS_REQUEST, {
     textDocument: { uri: editor.document.uri.toString() },
     position: editor.selection.active,
   });
@@ -281,7 +279,7 @@ async function showLocations(uri: string, position: { line: number; character: n
 async function openRowQuery(languageClient: LanguageClient): Promise<vscode.TextDocument | undefined> {
   const editor = vscode.window.activeTextEditor;
   if (!editor || editor.document.languageId !== 'impex') return undefined;
-  const result = await languageClient.sendRequest<ImpexRowQuery | null>(IMPEX_ROW_QUERY_METHOD, {
+  const result = await languageClient.sendRequest(IMPEX_ROW_QUERY_REQUEST, {
     textDocument: { uri: editor.document.uri.toString() },
     position: editor.selection.active,
   });

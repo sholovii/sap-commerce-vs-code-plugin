@@ -1,5 +1,10 @@
-// Messages shared by the extension and the language server. Types only, plus method names.
-import type { ExtensionArea, HybrisLayout, LoadReason, Range, TestClass, TypeKind } from '@vscode-hybris/core';
+// Messages shared by the extension and the language server: each custom request and
+// notification with the types of its parameters and result, which both sides use, so they can't
+// disagree. Bundled into both the extension and the server: at runtime this imports only
+// vscode-jsonrpc's message types, which both bundles have already (no server or client library).
+import type { ExtensionArea, HybrisLayout, JavaClasspath, LoadReason, PackedClassFolder, Range, TestClass, TypeKind } from '@vscode-hybris/core';
+import { NotificationType0, RequestType, RequestType0 } from 'vscode-jsonrpc';
+import type { Command, TextDocumentPositionParams } from 'vscode-languageserver';
 
 /** Same shape as an LSP Location. */
 export interface Location {
@@ -29,14 +34,16 @@ export interface InitializationOptions {
   impexFormat?: unknown;
 }
 
-/** Custom request: every type and DTO bean, for the "Find type" picker. */
 /** The scheme of files inside jars (`hybris-jar:/path/x.jar!/META-INF/a-spring.xml`), which the client serves read-only. */
 export const JAR_SCHEME = 'hybris-jar';
 
+/** Custom request: every type and DTO bean, for the "Find type" picker. */
 export const TYPES_METHOD = 'hybris/types';
+export const TYPES_REQUEST = new RequestType0<TypeListEntry[], void>(TYPES_METHOD);
 
-/** Custom request: links for the Java extension's hover at a position (a TextDocumentPositionParams). */
+/** Custom request: links for the Java extension's hover at a position. */
 export const JAVA_HOVER_LINKS_METHOD = 'hybris/javaHoverLinks';
+export const JAVA_HOVER_LINKS_REQUEST = new RequestType<TextDocumentPositionParams, Command[], void>(JAVA_HOVER_LINKS_METHOD);
 
 export interface TypeListEntry {
   code: string;
@@ -48,6 +55,7 @@ export interface TypeListEntry {
 
 /** Custom request: extensions of every installation, for the tree view. */
 export const EXTENSIONS_METHOD = 'hybris/extensions';
+export const EXTENSIONS_REQUEST = new RequestType0<ExtensionListEntry[], void>(EXTENSIONS_METHOD);
 
 export interface ExtensionListEntry {
   hybrisDir: string;
@@ -64,6 +72,7 @@ export interface ExtensionListEntry {
 
 /** Custom request: the project's own tests, per installation. */
 export const TESTS_METHOD = 'hybris/tests';
+export const TESTS_REQUEST = new RequestType0<TestListEntry[], void>(TESTS_METHOD);
 
 export interface TestListEntry {
   hybrisDir: string;
@@ -76,6 +85,7 @@ export interface TestListEntry {
 
 /** Notification from the server: extensions or types changed; views should refresh. */
 export const PROJECTS_CHANGED_NOTIFICATION = 'hybris/projectsChanged';
+export const PROJECTS_CHANGED = new NotificationType0(PROJECTS_CHANGED_NOTIFICATION);
 
 /** What the server found for one installation. */
 export interface ProjectSummary {
@@ -92,6 +102,7 @@ export interface ProjectSummary {
 
 /** Custom request: returns what the server knows about itself and the workspace. */
 export const SERVER_INFO_METHOD = 'hybris/serverInfo';
+export const SERVER_INFO_REQUEST = new RequestType0<ServerInfo, void>(SERVER_INFO_METHOD);
 
 export interface ServerInfo {
   name: string;
@@ -100,15 +111,16 @@ export interface ServerInfo {
   projects: ProjectSummary[];
 }
 
-/** Custom request: the FlexibleSearch query for the ImpEx data row at a position (a TextDocumentPositionParams). */
+/** Custom request: the FlexibleSearch query for the ImpEx data row at a position. */
 export const IMPEX_ROW_QUERY_METHOD = 'hybris/impexRowQuery';
+export const IMPEX_ROW_QUERY_REQUEST = new RequestType<TextDocumentPositionParams, ImpexRowQuery | null, void>(IMPEX_ROW_QUERY_METHOD);
 
 /**
  * For a bean name at a position whose bean is a compiled class without source (a component in
- * a jar): that class's name, so the client can ask the Java extension for it. Params are
- * TextDocumentPositionParams; the result is a class name or null.
+ * a jar): that class's name, so the client can ask the Java extension for it.
  */
 export const COMPILED_BEAN_CLASS_METHOD = 'hybris/compiledBeanClass';
+export const COMPILED_BEAN_CLASS_REQUEST = new RequestType<TextDocumentPositionParams, string | null, void>(COMPILED_BEAN_CLASS_METHOD);
 
 export interface ImpexRowQuery {
   query: string;
@@ -117,3 +129,66 @@ export interface ImpexRowQuery {
   /** 1-based line of the row. */
   line: number;
 }
+
+// --- Set Up Java Navigation and Download Library Sources ---------------------------------------
+// The server has the project model, so it works out the classpath and packs SAP's class folders,
+// a folder at a time so it keeps answering. The client asks the user, writes the settings, keeps
+// the status bar and downloads sources. Each request names an installation by its hybris folder
+// and answers null when the server has no such installation.
+
+/** Which installation: its hybris folder, as in the layouts. */
+export interface InstallationParams {
+  hybrisDir: string;
+}
+
+export interface JavaClasspathAnswer {
+  classpath: JavaClasspath;
+  /** classpathFingerprint of it: what the setup stores, to tell when it's out of date. */
+  fingerprint: string;
+  /** The jars that bundle other libraries' classes (classpathBundles.ts), which the setup lists as copies. */
+  bundles: string[];
+}
+
+/** Custom request: the installation's Java classpath, from the project the server has loaded. */
+export const JAVA_CLASSPATH_REQUEST = new RequestType<InstallationParams, JavaClasspathAnswer | null, void>('hybris/javaClasspath');
+
+export interface JavaClasspathCurrentParams extends InstallationParams {
+  /** Where the setup packed the class folders into jars (the client's storage). */
+  jarDir: string;
+  /** The bundles' copies the setup listed: [original, copy] pairs. */
+  copies: [string, string][];
+}
+
+export interface JavaClasspathCurrentAnswer {
+  fingerprint: string;
+  /** Whether every packed jar is as new as its class folder, and every copy as new as its bundle. */
+  jarsCurrent: boolean;
+}
+
+/** Custom request: for the status bar, the classpath's fingerprint now and whether the packed jars are current. */
+export const JAVA_CLASSPATH_CURRENT_REQUEST = new RequestType<JavaClasspathCurrentParams, JavaClasspathCurrentAnswer | null, void>('hybris/javaClasspathCurrent');
+
+export interface JavaPackParams extends InstallationParams {
+  jarDir: string;
+  /** For LSP's work done progress: the server reports "n of m" through it. */
+  workDoneToken?: string | number;
+}
+
+export interface JavaPackAnswer {
+  /** The classpath that was packed, which the settings are written from. */
+  classpath: JavaClasspath;
+  fingerprint: string;
+  packed: PackedClassFolder[];
+  /** How many jars were written: the others were current. */
+  written: number;
+  /** Bundle → its copy without the classes other jars have; a bundle that couldn't be copied stays as it is. */
+  replaced: Record<string, string>;
+}
+
+/**
+ * Custom request: packs the class folders whose jar is missing or older than its classes into
+ * `jarDir`, and copies the bundles there without the classes other jars have. Fails (an error
+ * answer) when a class folder can't be packed; a jar being written replaces the old one only
+ * once complete.
+ */
+export const JAVA_PACK_REQUEST = new RequestType<JavaPackParams, JavaPackAnswer | null, void>('hybris/javaPack');

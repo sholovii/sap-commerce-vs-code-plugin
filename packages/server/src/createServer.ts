@@ -10,7 +10,9 @@ import {
   DocumentFormattingRequest,
   DocumentSymbolRequest,
   DocumentRangeFormattingRequest,
+  ErrorCodes,
   FileChangeType,
+  ResponseError,
   TextDocuments,
   TextDocumentSyncKind,
   type Connection,
@@ -19,7 +21,6 @@ import {
   type InitializeResult,
   type Position,
   type Range,
-  type TextDocumentPositionParams,
 } from 'vscode-languageserver';
 import { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
@@ -30,25 +31,25 @@ import { quickFixes } from './features/quickFixes';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
-  COMPILED_BEAN_CLASS_METHOD,
-  EXTENSIONS_METHOD,
-  IMPEX_ROW_QUERY_METHOD,
-  JAVA_HOVER_LINKS_METHOD,
-  PROJECTS_CHANGED_NOTIFICATION,
-  SERVER_INFO_METHOD,
+  COMPILED_BEAN_CLASS_REQUEST,
+  EXTENSIONS_REQUEST,
+  IMPEX_ROW_QUERY_REQUEST,
+  JAVA_CLASSPATH_CURRENT_REQUEST,
+  JAVA_CLASSPATH_REQUEST,
+  JAVA_HOVER_LINKS_REQUEST,
+  JAVA_PACK_REQUEST,
+  PROJECTS_CHANGED,
+  SERVER_INFO_REQUEST,
   XML_LANGUAGES,
   SERVER_NAME,
-  TESTS_METHOD,
-  TYPES_METHOD,
+  TESTS_REQUEST,
+  TYPES_REQUEST,
   type ExtensionListEntry,
-  type ImpexRowQuery,
   type InitializationOptions,
-  type ServerInfo,
-  type TestListEntry,
-  type TypeListEntry,
 } from './protocol';
 import { CheckSettings, impexFormatOptions, type CheckData } from './checkSettings';
 import { ProblemHub } from './problemHub';
+import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps } from './javaSetup';
 import { projectCheckFiles } from './projectChecks';
 import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
@@ -261,12 +262,12 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     return here?.kind.formatting?.(here, range, { impex: impexFormat }) ?? null;
   }
 
-  connection.onRequest(IMPEX_ROW_QUERY_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<ImpexRowQuery | null> => {
+  connection.onRequest(IMPEX_ROW_QUERY_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);
     return here?.kind.rowQuery?.(here) ?? null;
   });
 
-  connection.onRequest(COMPILED_BEAN_CLASS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams): Promise<string | null> => {
+  connection.onRequest(COMPILED_BEAN_CLASS_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);
     const bean = here?.kind.compiledBean?.(here);
     // A @Bean method's bean opens its configuration class.
@@ -335,17 +336,17 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     return workspace?.projects.flatMap((p) => [...typeSymbols(p.types, query), ...beanSymbols(p.beans, p.spring, query)]) ?? [];
   });
 
-  connection.onRequest(TYPES_METHOD, async (): Promise<TypeListEntry[]> => {
+  connection.onRequest(TYPES_REQUEST, async () => {
     await ready;
     return workspace?.projects.flatMap((p) => [...typeList(p.types), ...beanList(p.beans)]) ?? [];
   });
 
-  connection.onRequest(JAVA_HOVER_LINKS_METHOD, async ({ textDocument, position }: TextDocumentPositionParams) => {
+  connection.onRequest(JAVA_HOVER_LINKS_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);
     return here?.kind.hoverLinks?.(here) ?? [];
   });
 
-  connection.onRequest(TESTS_METHOD, async (): Promise<TestListEntry[]> => {
+  connection.onRequest(TESTS_REQUEST, async () => {
     await ready;
     return (
       workspace?.projects.map((p) => ({
@@ -357,15 +358,91 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     );
   });
 
-  connection.onRequest(EXTENSIONS_METHOD, async (): Promise<ExtensionListEntry[]> => {
+  connection.onRequest(EXTENSIONS_REQUEST, async () => {
     await ready;
     return workspace?.projects.flatMap(extensionList) ?? [];
   });
 
-  connection.onRequest(SERVER_INFO_METHOD, async (): Promise<ServerInfo> => {
+  connection.onRequest(SERVER_INFO_REQUEST, async () => {
     await ready;
     return createServerInfo(options, version, workspace?.projects.map((p) => p.model) ?? []);
   });
+
+  // --- Set Up Java Navigation (javaSetup.ts) -------------------------------------------
+
+  /** The project the client names by its hybris folder. */
+  async function installation(hybrisDir: string): Promise<ProjectState | undefined> {
+    await ready;
+    return workspace?.projects.find((p) => p.layout.hybrisDir === hybrisDir);
+  }
+
+  connection.onRequest(JAVA_CLASSPATH_REQUEST, async ({ hybrisDir }) => {
+    const project = await installation(hybrisDir);
+    return project ? javaJob(() => classpathOf(project.model, javaWork())) : null;
+  });
+
+  connection.onRequest(JAVA_CLASSPATH_CURRENT_REQUEST, async ({ hybrisDir, jarDir, copies }) => {
+    const project = await installation(hybrisDir);
+    return project ? javaJob(() => classpathCurrent(project.model, jarDir, copies, javaWork())) : null;
+  });
+
+  // The classpath of the model when the pack starts: a reload meanwhile leaves it to the next
+  // status check, which finds the fingerprint changed and offers the update.
+  connection.onRequest(JAVA_PACK_REQUEST, async (params) => {
+    const project = await installation(params.hybrisDir);
+    if (!project) return null;
+    const progress = connection.window.attachWorkDoneProgress(params.workDoneToken);
+    try {
+      return await javaJob(async () => {
+        const { classpath, fingerprint } = await classpathOf(project.model, javaWork());
+        progress.begin('Packing SAP module classes into jars', 0);
+        const result = await packClasspath(classpath, params.jarDir, {
+          ...javaWork(),
+          progress: (done, total) => progress.report(Math.round((done / total) * 100), `${done} of ${total} class folders`),
+        });
+        return { classpath, fingerprint, ...result };
+      });
+    } catch (error) {
+      logFailure(`Packing the class folders of ${params.hybrisDir} into ${params.jarDir}`, error);
+      // The message as it is, for the client to show.
+      throw new ResponseError(ErrorCodes.InternalError, error instanceof Error ? error.message : String(error));
+    } finally {
+      progress.done();
+    }
+  });
+
+  /** The steps of the Java work, which stop at the next turn once the server is disposed. */
+  function javaWork(): JavaSteps {
+    return {
+      ...javaSteps,
+      turn: async () => {
+        await javaSteps.turn();
+        if (disposed) throw new Error('The language server is stopping');
+      },
+    };
+  }
+
+  let javaQueue: Promise<unknown> = Promise.resolve();
+
+  /**
+   * One piece of Java work at a time (two packs into one folder would write the same files, and
+   * a check during a pack would see it half done), which dispose() and idle() wait for. Its
+   * result or error is the request's.
+   */
+  function javaJob<T>(work: () => Promise<T>): Promise<T> {
+    const run = javaQueue.then(work);
+    javaQueue = run.catch(() => {});
+    const task = run.then(
+      () => {},
+      () => {},
+    );
+    background.add(task);
+    void task.finally(() => {
+      background.delete(task);
+      settle();
+    });
+    return run;
+  }
 
   // --- Keeping up with changes ---------------------------------------------------------
 
@@ -432,7 +509,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
     if (reload.size > 0 || problemsChanged) publishDiagnostics();
     if (reload.size > 0) {
-      void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED_NOTIFICATION));
+      void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED));
     }
     // Types or properties may have changed under the open ImpEx and query files.
     if (changes.some((c) => !c.uri.endsWith('.impex'))) validateOpenScripts();

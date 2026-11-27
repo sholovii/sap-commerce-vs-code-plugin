@@ -13,6 +13,10 @@ One minor version per phase of the plan.
   down to 11 MB on a standard 2211 project) and start a little faster; SAP's files are cached
   apart from yours, so a change in your extensions rewrites only a small file. The old cache
   files are removed.
+- VS Code no longer freezes while Set Up Java Navigation packs SAP's classes into jars (about a
+  second on a standard 2211 project), nor while it checks whether the Java classpath is current:
+  the language server does that work and keeps answering, and the progress shows how many class
+  folders are packed.
 
 ## 0.16.1
 

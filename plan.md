@@ -166,7 +166,7 @@ docs/        spike results and decisions
 | 18.4 | One place publishes problems | 1 | 18.2 | done |
 | 18.5 | Changes on disk in one go; the Spring index rebuilt when needed | 1.5–2 | 18.4 | done |
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | done |
-| 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | todo |
+| 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | todo |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | todo |
 | | **Total** | **about 162–213** | | |
@@ -1815,6 +1815,56 @@ Needs: 18.2.
   packing, reporting progress; the client keeps the questions, the settings and the status.
 - Done when the client no longer imports `discoverProject` or `javaClasspath`, and the Java
   setup and its tests work as before (fixture and real project).
+- Outcome: `protocol.ts` exports a typed request (`RequestType`/`RequestType0`) or notification
+  (`NotificationType0`) per custom method, built on the old method strings (kept, and the tests
+  that use them unchanged); both sides use them, so a handler or a call that doesn't match is a
+  compile error (tried: an ImpEx row query answering a number and a type list of wrong entries
+  fail `npm run typecheck`). At runtime it imports only `vscode-jsonrpc`'s `lib/common/api.js`,
+  which both bundles had already through their libraries; `vscode-jsonrpc` 10.0.1 (installed) is
+  declared in `server/package.json`. Production bundles, as the script builds them now (minified):
+  extension.js 578,890 → 564,733 bytes (discovery, the jar writer and the bundle check left it),
+  server.js 515,590 → 525,065 (they came in, with the new handlers).
+- Three requests, each naming the installation by its hybris folder and answering null when the
+  server hasn't it: `hybris/javaClasspath` (the classpath of the loaded model, its fingerprint,
+  the jars that bundle others), `hybris/javaClasspathCurrent` (fingerprint now, and whether every
+  packed jar and bundle copy in the client's `jarDir` is current) and `hybris/javaPack` (packs into
+  the client's `jarDir`, answers the classpath packed, its fingerprint, packed jars, count written
+  and copies, with LSP work done progress "n of m class folders"). `server/src/javaSetup.ts` does it
+  with the core functions, which stay where they were: a turn of the event loop before every 20
+  jars of the bundle check, every bundle copy, every class folder packed or checked (`JavaSteps`,
+  injectable). One piece of Java work at a time (two packs into one folder would write the same
+  files), tracked like background work so `idle()` and `dispose()` wait for it; it stops at the
+  next turn once the server is disposed. The client keeps the question (same counts, from the
+  classpath request), the settings (from the classpath the pack answers), the status bar, the
+  offers and the downloads; `planFor`, `pack` and `copiesCurrent` are gone from it, and it no
+  longer imports `discoverProject` or `javaClasspath`. A class folder that fails fails the request
+  with the error's own message (the command fails as before, and the error is in the server's
+  output); its old jar stays, as writeJar replaces it only once complete; a bundle that can't be
+  copied stays as it is, as before. A reload during a pack: the pack goes on with the classpath it
+  started with and answers it; the status check after the reload finds the fingerprint changed and
+  offers the update.
+- Measured on the reference project (86 class folders, 520 jars, 3 bundles), warm file cache, the
+  old path in a script and the new over the protocol in `server/smoke/javaSetup.smoke.ts`, three
+  runs each. Before, all of it on the extension host: discovery 48–78 ms and the classpath 16–22 ms
+  on every status check and setup, the bundle check 120 ms, packing 785–1,560 ms (one folder up to
+  75–165 ms) and copying the bundles 87–100 ms in one go inside `withProgress`, the status check of
+  the jars 122 ms. Now on the server: the classpath request 187–207 ms (longest stretch without an
+  answer 51–71 ms: the bundle check's own computation, 43 ms, in one go), a full pack 1,254–1,264 ms
+  (longest stretch 85–86 ms, the largest class folder or bundle copy), the status check with every
+  jar current 162–163 ms (longest stretch 15 ms), a pack with nothing to write 475–482 ms (the
+  copies are written again each time, as before). In the harness the client shares the event loop,
+  so a request's round trip takes a few turns: serverInfo requests sent one after another during
+  the full pack waited at most 180–185 ms. The classpath, fingerprint and settings (javaSettings with
+  a made-up jar folder) through the requests, the pack included, are identical to what the client
+  computed before (compared as JSON).
+- Tests: `serverJava.test.ts` (5, over the protocol on a copy of the fixture, jars in a temp folder):
+  the classpath request equals discovery's, null for an unknown folder; pack, nothing packed the
+  second time, a touched class folder packed again, the status check and copies; a hover sent after
+  the first of 12 class folders is answered before the pack; a folder that fails rejects the request
+  with its message, keeps the old jar and the server answers; two packs at once run one after the
+  other. `javaSetup.test.ts` (5, injected steps): one class folder per turn with other work running
+  between, 20 jars per turn, the same bundles as reading at once, a failed copy left out.
+  Not run: the `smoke-java` and `smoke-ant` profiles (Red Hat Java on the real project writes into it).
 
 **18.8 Quick fixes from codes, not messages** (1 day). Needs: 18.2.
 - Why: `server/src/features/quickFixes.ts` recognises problems by the text of their messages

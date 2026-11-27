@@ -10,9 +10,7 @@ import https from 'node:https';
 import path from 'node:path';
 import * as vscode from 'vscode';
 import {
-  discoverProject,
   fetchLibrarySources,
-  javaClasspath,
   knownLibrarySources,
   libraryCandidates,
   libraryName,
@@ -25,6 +23,8 @@ import {
   type HybrisLayout,
   type LibrarySourcesResult,
 } from '@vscode-hybris/core';
+import { JAVA_CLASSPATH_REQUEST } from '@vscode-hybris/server/protocol';
+import type { JavaServer } from './javaSetup';
 
 const OFFERED_KEY = 'hybris.java.sourcesOffered';
 /** The bundles Set Up Java Navigation lists as copies (classpathBundles.ts): [original, copy] pairs. */
@@ -101,7 +101,7 @@ export interface LibrarySourcesOptions {
   confirm?: boolean;
 }
 
-export async function downloadLibrarySources(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext, options: LibrarySourcesOptions = {}): Promise<LibrarySourcesResult | undefined> {
+export async function downloadLibrarySources(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext, server: JavaServer, options: LibrarySourcesOptions = {}): Promise<LibrarySourcesResult | undefined> {
   const layout = layouts.find((l) => l.platformDir) ?? layouts[0];
   const folder = layout && vscode.workspace.getWorkspaceFolder(vscode.Uri.file(layout.hybrisDir));
   if (!layout || !folder) {
@@ -117,7 +117,13 @@ export async function downloadLibrarySources(layouts: readonly HybrisLayout[], c
     if (answer) await vscode.commands.executeCommand('hybris.java.setUp');
     return undefined;
   }
-  const classpath = javaClasspath(discoverProject(layout));
+  // The classpath of the project the language server has loaded.
+  const found = await server.sendRequest(JAVA_CLASSPATH_REQUEST, { hybrisDir: layout.hybrisDir });
+  if (!found) {
+    void vscode.window.showWarningMessage(`The SAP Commerce language server hasn't loaded the installation in ${layout.hybrisDir}: download library sources once it has.`);
+    return undefined;
+  }
+  const { classpath } = found;
   const candidates = libraryCandidates(classpath.jars);
   if (candidates.length === 0) {
     void vscode.window.showInformationMessage("Every library here names its Maven artifact, so Red Hat Java finds their sources itself: there's nothing to download.");
@@ -188,7 +194,7 @@ async function writeSources(folder: vscode.WorkspaceFolder, current: object, sou
 }
 
 /** After the first setup, once per workspace: the download, when there are libraries it would help. */
-export async function offerLibrarySources(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext, jars: readonly string[]): Promise<void> {
+export async function offerLibrarySources(layouts: readonly HybrisLayout[], context: vscode.ExtensionContext, server: JavaServer, jars: readonly string[]): Promise<void> {
   if (context.workspaceState.get(OFFERED_KEY)) return;
   const known = downloadedLibrarySources(context, jars);
   const candidates = libraryCandidates(jars).filter((j) => !known[j]);
@@ -199,5 +205,5 @@ export async function offerLibrarySources(layouts: readonly HybrisLayout[], cont
     'Download…',
     'Not Now',
   );
-  if (answer === 'Download…') await downloadLibrarySources(layouts, context);
+  if (answer === 'Download…') await downloadLibrarySources(layouts, context, server);
 }
