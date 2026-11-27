@@ -18,6 +18,11 @@ One minor version per phase of the plan.
   `NN-local.properties`, as the platform reads them.
 - Links in properties files work with Language Support for Java installed too (it gives them a
   language of its own).
+- Interceptors: the hover of a type in items.xml and of its Model class lists the interceptors
+  that run for it, by kind and in the order they run, with those of its supertypes and what a
+  mapping's `replacedInterceptors` takes out. An `InterceptorMapping`'s `typeCode` goes to the
+  type, completes and is checked (a type no extension declares, with the closest types as quick
+  fixes); Find References on a type lists its mappings.
 
 ## 0.17.0
 

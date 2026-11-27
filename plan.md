@@ -1,7 +1,7 @@
 # Implementation plan
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Phase 19: 19.1 done. Last updated 2026-11-27.
+on). Phase 19: 19.1 done, 19.2 part 1 of 3 (interceptors) done. Last updated 2026-11-27.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -174,7 +174,7 @@ docs/        spike results and decisions
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
-| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | todo |
+| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | part 1 of 3 done |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
@@ -2110,6 +2110,54 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   directive's hover names its target and property.
 - Done when the populator lists of 10 converters and the interceptors of 10 types on the ant
   project equal what a started server has (a Groovy script that prints them), order included.
+- Outcome, part 1: `core/spring/interceptors.ts` (the mappings the registry gets, the kinds of an
+  interceptor class, what runs for a type), the Spring XML parse keeping the values of the
+  properties in `PROPERTIES_WITH_VALUES` (values, refs, and inner beans by their index in the
+  file's beans, which the cache keeps; lists with `merge`), `SpringIndex.liveBeans` (the beans a
+  context makes from its XML, each name's winner at the place the name was first registered,
+  nameless beans where they stand) and `classOf` (own class or a parent's), a Spring check
+  `unknown-type` (a warning, with the closest types as quick fixes), and in the server
+  `features/interceptors.ts`: the hover of a type in items.xml, of a Model class and of a
+  `typeCode`, Find References on a type and on a `typeCode`, Go to Definition and completion of
+  `typeCode` (`<property>` and `p:`). The rules, read first in the class files of
+  `DefaultInterceptorRegistry`, `InterceptorMapping` and `ComposedType` in the ant project's
+  `coreserver.jar` (javap; the Gradle project's three classes are the same bytes): the registry is a
+  bean of the core context (`interceptor-spring.xml`, `autowire="byType"`), so it gets the
+  InterceptorMapping beans of the core and global contexts and none of the web contexts; it
+  registers a mapping under its typeCode in lower case, also for a type that doesn't exist (with
+  a warning); for a type it takes the type and `getAllSuperTypes()` (nearest first) reversed, so
+  `Item` first, keeps the mappings whose interceptor `isInstance` of the kind's interface, sorts
+  them with `OrderComparator.sort` (stable; the default order is `Integer.MAX_VALUE`) and then
+  `removeAll`s every mapping's `replacedInterceptors` (by object: a bean, not a class). The
+  `InterceptorExecutionPolicy` disables interceptors only by session attributes, which files
+  don't show. Of what isn't plain text: `T(….XModel)._TYPECODE` is read as `X`, and
+  `Ordered.HIGHEST_PRECEDENCE`/`LOWEST_PRECEDENCE` with a number added or taken away as an order;
+  other expressions are listed as not read (none on either project). Measured (three runs each):
+  the ant project has 406 mappings (56 own, all in the core context), for 221 types; 32 without
+  a name, 6 with an inner bean, 14 typeCode expressions, 23 that replace others; every
+  interceptor's kind was read (36 of two kinds or more), every type is declared, no
+  `unknown-type` problem. The index takes 1.5–3.5 ms, the lists of all 1,465 item types 28–38
+  ms, reading the interceptor classes' kinds 116–117 ms the first time (in the background after
+  the jars) and 1–2 ms after. The Gradle project: 326 mappings (6 own), 179 types, 27 without a
+  name, 6 inner beans, 8 expressions, 10 replacing; 1.4–2.1 ms, 893 item types 16–21 ms, kinds
+  58 ms the first time; no problem. The counts in Why (11 / 105) were lines that name the class,
+  and a mapping's id often ends in `InterceptorMapping` too: they are 6 / 56 beans. Checked on
+  the ant project for 10 types (Product, Quote, QuoteEntry, Address, B2BComment, B2BCustomer,
+  Employee, CronJob and two of the project's own types) against a second reading, written apart
+  for the check, that shares with the index only the loaded extensions and the core context's
+  files (regular expressions over those files for the mappings, bean overrides and aliases,
+  items.xml for the supertypes, javap and the sources for the interfaces): the 50 lists (type
+  and kind) are the same, order included, three of them with a replaced interceptor. **Not done: the comparison
+  with a started server**, which wasn't available; `docs/interceptors-per-type.groovy` prints, in
+  hAC's scripting console, the lines the smoke script `server/smoke/interceptors.smoke.ts` prints
+  for `TYPES=a,b,c`, to compare with diff when a server is at hand. Beyond the chunk: Find
+  References and the hover on a `typeCode` too; the hover lists at most 10 per kind; a mapping
+  whose interceptor's class can't be read is listed apart, as of a kind not known. Left out: a
+  mapping made by a `@Bean` method (none on either project), prototype-scoped interceptors (a
+  `replacedInterceptors` of one wouldn't match on a server; none of the replaced ones is).
+  For parts 2 and 3: add the properties they read to `PROPERTIES_WITH_VALUES`; `liveBeans`
+  gives what a context makes from its XML; the hovers add lines the way `withInterceptors`
+  does; the Spring cache format is at 11.
 
 **19.3 Review of type system changes against the base branch** (4–6 days). Needs: 6.1.
 - Why: the checks of 6.1–6.2 look at items.xml as it is. A review asks what changed, and whether

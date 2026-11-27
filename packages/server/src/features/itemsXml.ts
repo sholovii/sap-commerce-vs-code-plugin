@@ -18,6 +18,7 @@ import { showLocationsCommand } from './commands';
 import type { FileKind } from './fileKind';
 import { itemsFixes } from './itemsChecks';
 import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
+import { interceptorMappingLocations, interceptorsMarkdown, type InterceptorSource } from './interceptors';
 import { modelAccessorLocation, modelClassLocation } from './modelClasses';
 import { itemsOutline } from './outline';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
@@ -106,14 +107,21 @@ export function itemsReferences(types: TypeIndex, target: ItemsTarget, includeDe
   return (types.get(target.enumCode)?.enumValues.filter((v) => v.code === target.value) ?? []).map((v) => toLocation(v.location));
 }
 
-export function itemsHover(types: TypeIndex, target: ItemsTarget): Hover | undefined {
+/** With `interceptors`, a type's hover lists them too. */
+export function itemsHover(types: TypeIndex, target: ItemsTarget, interceptors?: InterceptorSource): Hover | undefined {
   const value =
     target.kind === 'type'
-      ? typeMarkdown(types, target.code)
+      ? withInterceptors(typeMarkdown(types, target.code), interceptors, target.code)
       : target.kind === 'attribute'
         ? attributeMarkdown(types, target.owner, target.qualifier)
         : enumValueMarkdown(types, target.enumCode, target.value);
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
+}
+
+/** A type's hover with its interceptors after it. */
+export function withInterceptors(markdown: string | undefined, interceptors: InterceptorSource | undefined, code: string): string | undefined {
+  const lines = markdown && interceptors ? interceptorsMarkdown(interceptors, code) : [];
+  return lines.length ? `${markdown}\n\n${lines.join('\n')}` : markdown;
 }
 
 function enumValueMarkdown(types: TypeIndex, enumCode: string, value: string): string | undefined {
@@ -155,7 +163,7 @@ export function itemsCodeLenses(project: { types: TypeIndex; java: JavaFiles }, 
   });
 }
 
-/** *-items.xml files. References list the uses in ImpEx files too. */
+/** *-items.xml files. References list the uses in ImpEx files and the interceptor mappings too. */
 export const itemsFile: FileKind = {
   name: 'items',
   inProject: (project, file) => project.isItemsFile(file),
@@ -173,11 +181,12 @@ export const itemsFile: FileKind = {
         : target.kind === 'attribute'
           ? impexUsagesOfAttribute(here.project, target.owner, target.qualifier)
           : [];
-    return [...itemsReferences(here.project.types, target, includeDeclaration), ...inImpex];
+    const mappings = target.kind === 'type' ? interceptorMappingLocations(here.project, target.code) : [];
+    return [...itemsReferences(here.project.types, target, includeDeclaration), ...inImpex, ...mappings];
   },
   hover(here) {
     const target = itemsTargetAt(here.text, here.offset);
-    const hover = target && itemsHover(here.project.types, target);
+    const hover = target && itemsHover(here.project.types, target, here.project);
     return hover && target ? { ...hover, range: here.range(target) } : null;
   },
   codeLenses: (here) => itemsCodeLenses(here.project, here.file),

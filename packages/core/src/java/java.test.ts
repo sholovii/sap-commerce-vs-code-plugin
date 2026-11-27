@@ -127,6 +127,7 @@ describe('Java members', () => {
     const text = 'package com.shop;\nimport de.hybris.platform.Base;\nimport java.util.List;\n/** A class. */\npublic class Thing extends Base implements Named, java.io.Serializable {\n  public void setName(String n) {}\n  public void setoAuth2Token(String t) {}\n  void settle() {}\n  public String getName() { return null; }\n}\n';
     expect(parseJavaMembers(text)).toEqual({ className: 'com.shop.Thing', supertypes: ['de.hybris.platform.Base', 'com.shop.Named', 'java.io.Serializable'], setters: ['setName', 'setoAuth2Token'] });
     // Lombok writes the setters: they can't be told.
-    expect(parseJavaMembers('package a;\nimport lombok.Data;\n@Data\npublic class B {\n  private String name;\n}\n')).toBeNull();
+    // Lombok writes the setters: they aren't known, the supertypes are.
+    expect(parseJavaMembers('package a;\nimport lombok.Data;\n@Data\npublic class B implements C {\n  private String name;\n}\n')).toEqual({ className: 'a.B', supertypes: ['a.C'], setters: undefined });
   });
 });

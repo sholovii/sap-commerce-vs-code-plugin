@@ -116,7 +116,8 @@ const edited = new Map<string, string>([
       '</beans>',
       '<bean id="brokenExample" class="java.lang.Object"><property name="x" ref="warrantyServise"/></bean>\n' +
         '<bean id="movedExample" class="com.example.shop.facades.warranty.DefaultWarrantyFacade"/>\n' +
-        '<alias name="shopoccWarrantyFacade" alias="webOnlyExample"/>\n</beans>',
+        '<alias name="shopoccWarrantyFacade" alias="webOnlyExample"/>\n' +
+        '<bean class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping"><property name="typeCode" value="Warrenty"/></bean>\n</beans>',
     ),
   ],
 ]);
@@ -179,6 +180,7 @@ const SPEC: Case[] = [
   { kind: 'businessProcess', code: 'unknown-bean', file: processFile, problems: processProblems, data: { context: 'core' }, fix: 'Change to "checkWarrantyAction"' },
   { kind: 'springXml', code: 'unknown-bean', file: springFile, problems: inProject(facadesSpring), data: { context: 'core' }, fix: 'Change to "warrantyService"' },
   { kind: 'springXml', code: 'bean-not-in-every-context', file: springFile, problems: inProject(facadesSpring), data: { context: 'core' }, fix: 'Change to "shopoccWarrantyMapper"' },
+  { kind: 'springXml', code: 'unknown-type', file: springFile, problems: inProject(facadesSpring), data: {}, fix: 'Change to "Warranty"' },
   {
     kind: 'springXml',
     code: 'unknown-class',

@@ -152,7 +152,14 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   async function settled(): Promise<void> {
     // The server writes one message at a time, in order: once an answer arrives, what it sent
     // before has arrived too (an error answers, as no handler has the method).
-    const roundTrip = () => client.sendRequest('harness/flush').catch(() => {});
+    // A connection closed meanwhile (the test stopped the server) throws at once: nothing to wait for.
+    const roundTrip = async () => {
+      try {
+        await client.sendRequest('harness/flush');
+      } catch {
+        // No handler, or closed.
+      }
+    };
     await roundTrip();
     await server.idle();
     await roundTrip();

@@ -49,6 +49,15 @@ Cases it covers:
   classes). The modules' Spring files scan their packages. `AbstractSampleHelper` has a
   setter (`setPriority`) and two methods that aren't ones (static, two parameters), for the
   Spring property check.
+- **Interceptors.** `core-spring.xml` maps a validator to `Item` (so every type has it) and
+  defaults to `Product` under `productDefaultsMapping`, a bean `shopcore-spring.xml` replaces by
+  name with its own interceptor. `shopcore-spring.xml` maps one class of two kinds (prepare and
+  validate) to `Warranty` with `order` 10, a prepare interceptor by its superclass to `Product`
+  with `order` 1, one to `ShopProduct` with `Ordered.HIGHEST_PRECEDENCE` (it runs before its
+  supertype's), a validator to `ShopProduct` with `p:` attributes whose `replacedInterceptors`
+  takes out the platform's validator, and a mapping without a name whose interceptor is an inner
+  bean and whose `typeCode` is `ProductModel._TYPECODE`. Stubs of SAP's interceptor interfaces,
+  `InterceptorMapping` and the platform's two interceptors are in `bin/platform/ext/core/src`.
 - **Spring XML checks.** The Spring files have no problems; the tests rely on that, and make
   their problems in the editor without saving. The classes the Spring files name exist: stubs
   of `WarrantyMapper` and `WarrantyCodeValidator` in `shopocc/web/src` (shopextras' web file is

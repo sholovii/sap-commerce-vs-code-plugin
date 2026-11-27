@@ -1,5 +1,6 @@
-// The setters and supertypes of the project's classes, for the property check of Spring XML: from
-// a source file (read again when it changes), else from the class file in a jar or class folder.
+// The setters and supertypes of the project's classes, for the property check of Spring XML and the
+// kinds of interceptors: from a source file (read again when it changes), else from the class file
+// in a jar or class folder.
 // Whether a class has a setter for a property is answered only when every class on the way up
 // is known; otherwise (a JDK superclass, Lombok, a class nowhere) the answer is "don't know".
 import { readFileSync, statSync } from 'node:fs';
@@ -8,7 +9,8 @@ import { classMembers, forEachJarFile, parseJavaMembers, readJarEntries, readTex
 
 interface Members {
   supertypes: string[];
-  setters: Set<string>;
+  /** Undefined when Lombok writes them. */
+  setters: Set<string> | undefined;
 }
 
 export class ClassMembersIndex {
@@ -49,7 +51,7 @@ export class ClassMembersIndex {
       const known = this.sources.get(file);
       if (known && known.mtime === mtime) return known.members;
       const parsed = parseJavaMembers(readText(file));
-      const members = parsed && parsed.className === className ? { supertypes: parsed.supertypes, setters: new Set(parsed.setters) } : null;
+      const members = parsed && parsed.className === className ? { supertypes: parsed.supertypes, setters: parsed.setters && new Set(parsed.setters) } : null;
       this.sources.set(file, { mtime, members });
       return members;
     }
@@ -90,6 +92,11 @@ export class ClassMembersIndex {
     visit(className);
   }
 
+  /** A class's direct superclass and interfaces; undefined when it can't be read (a JDK class, one nowhere). */
+  supertypesOf(className: string): readonly string[] | undefined {
+    return this.membersOf(className)?.supertypes;
+  }
+
   /** Whether the class or a supertype has a setter for the property: undefined when that can't be told. */
   hasSetter(className: string, property: string): boolean | undefined {
     if (!property) return undefined;
@@ -100,8 +107,9 @@ export class ClassMembersIndex {
       if (seen.has(name) || name === 'java.lang.Object') return false;
       seen.add(name);
       const members = this.membersOf(name);
-      if (!members) return undefined;
-      if (setters.some((s) => members.setters.has(s))) return true;
+      const own = members?.setters;
+      if (!members || !own) return undefined;
+      if (setters.some((s) => own.has(s))) return true;
       let unknown = false;
       for (const supertype of members.supertypes) {
         const found = visit(supertype);

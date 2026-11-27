@@ -98,7 +98,7 @@ describe('requests by kind of file', () => {
   });
 
   describe('references', () => {
-    it('items.xml: the declarations and uses of a type, with its uses in ImpEx', async () => {
+    it('items.xml: the declarations and uses of a type, with its uses in ImpEx and its interceptor mappings', async () => {
       const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
       expect(await references(items, 'code="Warranty"', 7)).toEqual([
         `${shopcore}/resources/shopcore-items.xml:32:19`,
@@ -106,6 +106,7 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore-items.xml:26:24`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
+        `${shopcore}/resources/shopcore-spring.xml:33:35`,
       ]);
       expect(await references(items, 'qualifier="years"', 12)).toEqual([`${shopcore}/resources/shopcore-items.xml:46:27`, `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`]);
     });
@@ -229,7 +230,7 @@ describe('requests by kind of file', () => {
     ]);
     expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
     const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
-    expect(await symbols(spring)).toHaveLength(8);
+    expect(await symbols(spring)).toHaveLength(19);
     await spring.close();
     expect(await symbols(await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`))).toBeNull();
     // Decided from the text alone: a Spring file outside every installation has an outline too.

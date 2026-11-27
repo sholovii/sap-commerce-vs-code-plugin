@@ -29,6 +29,9 @@ import {
   springResources,
   SpringIndex,
   TypeIndex,
+  InterceptorIndex,
+  interceptorKinds,
+  type InterceptorKinds,
   type BeansFile,
   type HybrisLayout,
   type ItemsFile,
@@ -51,7 +54,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 10;
+const CACHE_FORMAT = 11;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -158,8 +161,10 @@ export class ProjectState {
   private springLayout: SpringLayout | undefined;
   /** The classes and XML files of the project's jars: read after loading (readJarsInBackground). */
   jarContents: JarContents | undefined;
-  /** The setters and supertypes of classes, for Spring XML's properties. */
+  /** The setters and supertypes of classes, for Spring XML's properties and the kinds of interceptors. */
   classMembers!: ClassMembersIndex;
+  /** The interceptor mappings of the Spring index it was made from. */
+  private interceptorIndex: InterceptorIndex | undefined;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
   private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
   /** Spring files inside jars, by the jar's size and time, kept across loads. */
@@ -467,6 +472,8 @@ export class ProjectState {
       if (!own.has(file.extension)) continue;
       for (const bean of file.beans) if (bean.properties && bean.className) classes.add(bean.className);
     }
+    // And the interceptors' classes, for their kinds.
+    for (const mapping of this.interceptors().mappings) if (mapping.interceptor?.className) classes.add(mapping.interceptor.className);
     let read = 0;
     for (const className of classes) {
       if (++read % 50 === 0) {
@@ -514,6 +521,17 @@ export class ProjectState {
       names.delete(name);
       bySimpleName.set(simple, others);
     }
+  }
+
+  /** The interceptor mappings the platform's registry gets, from the current Spring index. */
+  interceptors(): InterceptorIndex {
+    if (this.interceptorIndex?.spring !== this.spring) this.interceptorIndex = new InterceptorIndex(this.spring);
+    return this.interceptorIndex;
+  }
+
+  /** The kinds of an interceptor class, from its interfaces and its supertypes'. */
+  interceptorKinds(className: string): InterceptorKinds {
+    return interceptorKinds(className, (name) => this.classMembers.supertypesOf(name));
   }
 
   rebuildSpringIndex(): void {

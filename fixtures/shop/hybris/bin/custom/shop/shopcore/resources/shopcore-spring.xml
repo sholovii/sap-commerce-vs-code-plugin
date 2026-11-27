@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <beans xmlns="http://www.springframework.org/schema/beans"
-	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:context="http://www.springframework.org/schema/context" xmlns:p="http://www.springframework.org/schema/p"
 	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd http://www.springframework.org/schema/context http://www.springframework.org/schema/context/spring-context.xsd">
 
 	<alias name="defaultWarrantyService" alias="warrantyService"/>
@@ -24,5 +24,55 @@
 
 	<bean id="warrantyReminderSettings" class="com.example.shop.core.warranty.impl.WarrantyReminderSettings">
 		<property name="reminderDays" value="${shop.warranty.reminder.days}"/>
+	</bean>
+
+	<!-- Interceptors. One class of two kinds (prepare and validate), with an order. -->
+	<bean id="warrantyInterceptor" class="com.example.shop.core.interceptors.WarrantyInterceptor"/>
+	<bean id="warrantyInterceptorMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="warrantyInterceptor"/>
+		<property name="typeCode" value="Warranty"/>
+		<property name="order" value="10"/>
+	</bean>
+
+	<!-- A prepare interceptor by its superclass, for products and so for ShopProduct too. -->
+	<bean id="productCodePrepareInterceptor" class="com.example.shop.core.interceptors.ProductCodePrepareInterceptor"/>
+	<bean id="productCodePrepareMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="productCodePrepareInterceptor"/>
+		<property name="typeCode" value="Product"/>
+		<property name="order" value="1"/>
+	</bean>
+
+	<!-- Runs first on ShopProduct, before the one of its supertype. -->
+	<bean id="shopProductPrepareInterceptor" class="com.example.shop.core.interceptors.ShopProductPrepareInterceptor"/>
+	<bean id="shopProductPrepareMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="shopProductPrepareInterceptor"/>
+		<property name="typeCode" value="ShopProduct"/>
+		<property name="order" value="#{T(org.springframework.core.Ordered).HIGHEST_PRECEDENCE}"/>
+	</bean>
+
+	<!-- Replaces the platform's validator for ShopProduct only. -->
+	<bean id="shopProductValidator" class="com.example.shop.core.interceptors.ShopProductValidator"/>
+	<bean id="shopProductValidatorMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping"
+		  p:typeCode="ShopProduct" p:interceptor-ref="shopProductValidator">
+		<property name="replacedInterceptors">
+			<list>
+				<ref bean="mandatoryAttributesValidator"/>
+			</list>
+		</property>
+	</bean>
+
+	<!-- Without a name, with an inner bean, for the type of a Model's _TYPECODE. -->
+	<bean class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="typeCode" value="#{T(de.hybris.platform.core.model.product.ProductModel)._TYPECODE}"/>
+		<property name="interceptor">
+			<bean class="com.example.shop.core.interceptors.ProductRemoveInterceptor"/>
+		</property>
+	</bean>
+
+	<!-- Replaces the core's mapping bean of this name: the core's defaults don't run. -->
+	<bean id="shopProductDefaultsInterceptor" class="com.example.shop.core.interceptors.ShopProductDefaultsInterceptor"/>
+	<bean id="productDefaultsMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="shopProductDefaultsInterceptor"/>
+		<property name="typeCode" value="Product"/>
 	</bean>
 </beans>

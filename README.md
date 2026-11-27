@@ -41,8 +41,10 @@ and attributes, hovers, navigation and formatting.
 
 References resolve in the right context (global, core, each web context, the Backoffice and its
 modules), following aliases, imports (also from jars), component scans, Java configuration and
-SAP's compiled classes. Your own Spring files are checked: beans that don't exist, classes that
-aren't there, properties without a setter, names defined twice. The quick fixes offer the
+SAP's compiled classes. The hover of a type and of its Model class lists the interceptors that run
+for it, by kind and in the order they run, its supertypes' too. Your own Spring files are
+checked: beans that don't exist, classes that aren't there, properties without a setter, names
+defined twice, interceptors mapped to a type no extension declares. The quick fixes offer the
 closest names.
 
 ![An unknown bean in Spring XML, with the closest bean name as the quick fix](packages/client/images/screenshots/spring-quick-fix.png)

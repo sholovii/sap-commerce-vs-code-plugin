@@ -388,6 +388,7 @@ export class SpringIndex {
   private readonly scannedPackages = new Map<string, string[]>();
   /** Contexts of the scanned classes that extend or implement each type. */
   private readonly subclassContexts = new Map<string, Set<string>>();
+  private readonly live = new Map<string, SpringBean[]>();
 
   readonly contexts: readonly SpringContext[];
   /** How locations resolve to files (when the index was built with them). */
@@ -580,6 +581,48 @@ export class SpringIndex {
     const scanning = [...this.scannedPackages].filter(([, packages]) => packages.some((p) => packageName === p || packageName.startsWith(`${p}.`))).map(([id]) => id);
     if (scanning.length) return scanning;
     return [...(this.subclassContexts.get(className) ?? [])];
+  }
+
+  /**
+   * The beans a context makes from its XML files (not its parents'), in the order Spring lists
+   * them: top-level and not abstract; for a name, the bean that wins it, where the name was first
+   * registered (Spring keeps that place when a later file replaces the bean); a bean without a
+   * name where it stands. What assembles beans by type (the interceptor registry's mappings) sees
+   * these.
+   */
+  liveBeans(contextId: string): readonly SpringBean[] {
+    const known = this.live.get(contextId);
+    if (known) return known;
+    const found: SpringBean[] = [];
+    const seen = new Set<string>();
+    const names = this.registrations.get(contextId);
+    for (const file of this.context(contextId)?.files ?? []) {
+      for (const bean of this.files.get(file)?.beans ?? []) {
+        if (!bean.topLevel || bean.implicit) continue;
+        const name = bean.names[0];
+        if (!name) {
+          if (!bean.abstract) found.push(bean);
+          continue;
+        }
+        if (seen.has(name)) continue;
+        seen.add(name);
+        const winner = names?.get(name)?.at(-1)?.bean;
+        if (winner && !winner.abstract) found.push(winner);
+      }
+    }
+    this.live.set(contextId, found);
+    return found;
+  }
+
+  /** A bean's class: its own, or the nearest parent's (up a few levels); undefined for a bean a factory makes. */
+  classOf(bean: SpringBean, contextId: string): string | undefined {
+    let current: SpringBean | undefined = bean;
+    for (let depth = 0; current && depth < 10; depth++) {
+      if (current.className) return current.className;
+      if (current.factory || !current.parent) return undefined;
+      current = this.resolve(contextId, current.parent)?.bean;
+    }
+    return undefined;
   }
 
   /** Registered names of a context and its parents, for completion and search. */

@@ -15,8 +15,9 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   Spring beans and extensions, with Go to Definition and Find References across extensions.
 - **ImpEx and FlexibleSearch that know your type system:** completion, checks as you type with
   quick fixes, formatting, navigation.
-- **Spring as SAP Commerce assembles it:** the right context for every name, and checks of your
-  own Spring files (unknown beans, classes, properties, names defined twice).
+- **Spring as SAP Commerce assembles it:** the right context for every name, the interceptors
+  that run for a type, and checks of your own Spring files (unknown beans, classes, properties,
+  types, names defined twice).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
@@ -131,6 +132,9 @@ are. After an update, a note names what's new, with the changelog a click away.
   answers and its hover carries the links). **SAP Commerce: Go to items.xml or beans.xml** in
   the editor's context menu opens the declaration of the class under the cursor. A Model class
   Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
+- Interceptors: the hover of a type in `items.xml` and of its Model class lists the interceptors
+  that run for it, by kind (init defaults, load, prepare, validate, remove), in the order they
+  run; see Spring, Interceptors. **Find References** on a type lists its interceptor mappings.
 - `beans.xml`: definition, references, hover and outline; links to the generated DTO; checks
   for duplicates, Java keywords, unescaped `<` and `>`, the `java.lang.` prefix and classes
   that exist nowhere.
@@ -179,6 +183,21 @@ are. After an update, a note names what's new, with the changelog a click away.
   controller that only a web context scans or declares (an OCC extension's controllers). An
   abstract base class that's no bean resolves where the scanned classes extending it do.
 
+- Interceptors: the beans of `InterceptorMapping` the core context has (the platform's
+  interceptor registry gets those of the core and global contexts, not of the web contexts).
+  The `typeCode` of a mapping (`<property name="typeCode" value="…">` or `p:typeCode`) goes to
+  the type in `items.xml`, completes type codes, and its hover shows the type with its
+  interceptors; **Find References** there lists the type's other mappings. A type's interceptors
+  are worked out as the registry does it: the mappings of the type and of each supertype, `Item`
+  first, those whose interceptor's class implements the kind's interface (one class can be
+  several kinds), sorted by `order` (equal ones keep that order; without an `order` a mapping
+  comes last), less every interceptor a mapping lists in `replacedInterceptors`, which the hover
+  names as not run. A mapping bean that a later file replaces by name isn't a mapping any more;
+  `T(….ProductModel)._TYPECODE` counts as `Product`, and `Ordered.HIGHEST_PRECEDENCE` or
+  `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
+  interceptor classes' sources and, once the project's jars are read in the background, their
+  class files.
+
 - Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
   whole, again as they change, once the project's jars are read in the background (about a
   second on a large project); not while the platform isn't on disk:
@@ -198,7 +217,10 @@ are. After an update, a note names what's new, with the changelog a click away.
     extensions are customized and isn't reported;
   - a `<property>` or `p:` attribute that no setter of the bean's class (or its parent's) or its
     supertypes takes, a warning, when every class on the way up can be read: not through a JDK
-    class, Lombok, or a bean a factory makes.
+    class, Lombok, or a bean a factory makes;
+  - an interceptor mapping's `typeCode` that no loaded extension declares, a warning: the
+    platform only logs it when it starts, and the interceptor never runs. The quick fixes offer
+    the closest type codes.
 
 ### Business processes
 

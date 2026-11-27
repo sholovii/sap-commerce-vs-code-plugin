@@ -97,18 +97,15 @@ function typeQualifier(outline: JavaOutline): (name: string) => string | undefin
 export interface JavaMembers {
   className: string;
   supertypes: string[];
-  setters: string[];
+  /** Undefined when Lombok writes them (`@Data`, `@Setter`, `@Value`), which the source doesn't show. */
+  setters: string[] | undefined;
 }
 
-/**
- * The supertypes and setters (methods named set…) of a source file's top-level type. Null when
- * the file has none, or when Lombok writes its setters (`@Data`, `@Setter`, `@Value`), which the
- * source doesn't show.
- */
+/** The supertypes and setters (methods named set…) of a source file's top-level type. Null when the file has none. */
 export function parseJavaMembers(text: string): JavaMembers | null {
   const prepared = javaCode(text);
   const { code } = prepared;
-  if (/\blombok\.|@(Data|Setter|Value)\b/.test(code)) return null;
+  const lombok = /\blombok\.|@(Data|Setter|Value)\b/.test(code);
   const outline = parseJavaOutline(text, prepared);
   const type = outline.types[0];
   if (!type || !outline.qualifiedName) return null;
@@ -118,7 +115,7 @@ export function parseJavaMembers(text: string): JavaMembers | null {
   return {
     className: outline.qualifiedName,
     supertypes: supertypesOf(code.slice(nameStart + type.name.length, body < 0 ? undefined : body)).flatMap((s) => typeName(s) ?? []),
-    setters: outline.methods.map((m) => m.name).filter((n) => n.length > 3 && n.startsWith('set')),
+    setters: lombok ? undefined : outline.methods.map((m) => m.name).filter((n) => n.length > 3 && n.startsWith('set')),
   };
 }
 

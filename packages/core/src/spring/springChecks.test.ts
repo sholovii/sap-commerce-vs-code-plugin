@@ -155,4 +155,30 @@ describe('Spring checks', () => {
     // SAP's extensions list files that don't exist, which the platform skips.
     expect(checkSpring(indexOf(files, [{ ...core, unresolvedRoots: ['audit-spring.xml'] }]), own)).toHaveLength(3);
   });
+
+  it('report an interceptor mapping\'s type that no extension declares', () => {
+    const mapping = 'de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping';
+    const index = indexOf(
+      {
+        '/sap.xml': { extension: 'core', text: beans(`<bean id="abstractMapping" class="${mapping}" abstract="true"/><bean id="i" class="I"/>`) },
+        '/shop.xml': {
+          extension: 'shop',
+          text: beans(
+            `<bean class="${mapping}"><property name="typeCode" value="Product"/><property name="interceptor" ref="i"/></bean>` +
+              `<bean parent="abstractMapping"><property name="typeCode" value="Prodcut"/></bean>` +
+              `<bean class="${mapping}"><property name="typeCode" value="#{T(a.b.MissingModel)._TYPECODE}"/></bean>` +
+              `<bean class="${mapping}"><property name="typeCode" value="#{other.code}"/></bean>` +
+              // Another class's typeCode isn't a mapping's.
+              `<bean class="O"><property name="typeCode" value="Nothing"/></bean>`,
+          ),
+        },
+      },
+      [core],
+    );
+    const problems = checkSpring(index, { ...own, typeExists: (code) => code.toLowerCase() === 'product' });
+    expect(problems.map((p) => `${p.code} ${p.severity} ${p.message}`)).toEqual([
+      'unknown-type warning No type "Prodcut" in the items.xml of the loaded extensions: this interceptor never runs',
+      'unknown-type warning No type "Missing" (the type of MissingModel) in the items.xml of the loaded extensions: this interceptor never runs',
+    ]);
+  });
 });

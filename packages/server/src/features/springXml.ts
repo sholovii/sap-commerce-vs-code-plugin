@@ -2,8 +2,10 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
+  attribute,
   attributeValueAt,
   elementAt,
+  INTERCEPTOR_MAPPING_CLASS,
   isInside,
   LineIndex,
   parseSpringXml,
@@ -14,6 +16,8 @@ import {
   type Range,
   type SpringFile,
   type SpringIndex,
+  type TypeIndex,
+  type XmlElement,
 } from '@vscode-hybris/core';
 import { CompletionItemKind, MarkupKind, type CompletionItem, type Hover, type Location } from 'vscode-languageserver';
 import { beanLocation, fileLink, overlaps, toLocation, toUri } from '../lsp';
@@ -24,12 +28,17 @@ import { isSpringXml, springOutline } from './outline';
 import { processUsagesOfBean } from './processXml';
 import { propertyFeatures } from './properties';
 import { classLocation, registrationLocation, resolutionMarkdown, springReferences } from './springBeans';
+import { interceptorMappingLocations, type InterceptorSource } from './interceptors';
+import { withInterceptors } from './itemsXml';
+import { typeMarkdown } from './typeMarkdown';
 
 export type SpringTarget =
   | { kind: 'class'; className: string; start: number; end: number }
   | { kind: 'reference'; name: string; start: number; end: number }
   | { kind: 'definition'; name: string; start: number; end: number }
-  | { kind: 'import'; resource: string; start: number; end: number };
+  | { kind: 'import'; resource: string; start: number; end: number }
+  /** An interceptor mapping's typeCode; `parent` when the bean takes its class from a parent, which the index tells. */
+  | { kind: 'typeCode'; code: string; parent?: string; start: number; end: number };
 
 const REFERENCE_ATTRIBUTES = new Set(['ref', 'key-ref', 'value-ref', 'factory-bean', 'parent', 'depends-on']);
 const ELEMENTS_WITH_BEAN_ATTRIBUTE = new Set(['ref', 'idref', 'lookup-method', 'replaced-method']);
@@ -42,6 +51,8 @@ export function springTargetAt(text: string, offset: number, java: JavaFiles): S
   const name = value.name;
 
   if (name === 'class') return { kind: 'class', className: value.value.trim(), ...span };
+  const typeCode = typeCodeAt(element, name, value.value, span);
+  if (typeCode) return typeCode;
   if (element.name === 'import' && name === 'resource') return { kind: 'import', resource: value.value, ...span };
   if (element.name === 'alias') {
     if (name === 'name') return { kind: 'reference', name: value.value, ...span };
@@ -66,8 +77,26 @@ export function springTargetAt(text: string, offset: number, java: JavaFiles): S
   return undefined;
 }
 
+/** `<property name="typeCode" value="…">` or `p:typeCode="…"` of a bean that is (or may be, by its parent) an InterceptorMapping. */
+function typeCodeAt(element: XmlElement, name: string, value: string, span: { start: number; end: number }): SpringTarget | undefined {
+  const bean = name === 'p:typeCode' ? element : element.name === 'property' && name === 'value' && attribute(element, 'name') === 'typeCode' ? element.parent : undefined;
+  if (!bean || bean.name !== 'bean' || /[#$]\{/.test(value)) return undefined;
+  const className = attribute(bean, 'class')?.trim();
+  const parent = attribute(bean, 'parent');
+  if (className === INTERCEPTOR_MAPPING_CLASS) return { kind: 'typeCode', code: value.trim(), ...span };
+  return !className && parent ? { kind: 'typeCode', code: value.trim(), parent, ...span } : undefined;
+}
+
+/** Whether a typeCode target is an interceptor mapping's: by its class, or its parent's in the file's context. */
+function isMapping(spring: SpringIndex, file: string, target: SpringTarget & { kind: 'typeCode' }): boolean {
+  if (!target.parent) return true;
+  const context = spring.contextFor(file);
+  const parent = spring.resolve(context, target.parent)?.bean;
+  return parent !== undefined && spring.classOf(parent, context) === INTERCEPTOR_MAPPING_CLASS;
+}
+
 export function springDefinition(
-  project: { model: ProjectModel; spring: SpringIndex; java: JavaFiles },
+  project: { model: ProjectModel; spring: SpringIndex; java: JavaFiles; types?: TypeIndex },
   target: SpringTarget,
   file: string,
   cursor: Range,
@@ -98,23 +127,45 @@ export function springDefinition(
       const resolved = resolveImport(project.model, target.resource, file);
       return resolved ? [{ uri: toUri(resolved), range: { start: { line: 0, character: 0 }, end: { line: 0, character: 0 } } }] : [];
     }
+    case 'typeCode': {
+      const info = isMapping(project.spring, file, target) ? project.types?.get(target.code) : undefined;
+      const declaration = info?.creator ?? info?.declarations[0];
+      return declaration ? [toLocation(declaration.location)] : [];
+    }
   }
 }
 
-export function springHover(project: { spring: SpringIndex; java: JavaFiles }, target: SpringTarget, file: string): Hover | undefined {
+export function springHover(project: { spring: SpringIndex; java: JavaFiles } & Partial<InterceptorSource>, target: SpringTarget, file: string): Hover | undefined {
   const value =
     target.kind === 'reference' || target.kind === 'definition'
       ? resolutionMarkdown(project.spring, project.spring.contextFor(file), target.name)
       : target.kind === 'class'
         ? classMarkdown(project, target.className)
-        : undefined;
+        : target.kind === 'typeCode'
+          ? typeCodeMarkdown(project, target, file)
+          : undefined;
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
 }
 
-export function springCompletions(spring: SpringIndex, target: SpringTarget, text: string, file: string): CompletionItem[] {
-  if (target.kind !== 'reference') return [];
+/** A typeCode's type, with its interceptors. */
+function typeCodeMarkdown(project: { spring: SpringIndex } & Partial<InterceptorSource>, target: SpringTarget & { kind: 'typeCode' }, file: string): string | undefined {
+  if (!project.types || !isMapping(project.spring, file, target)) return undefined;
+  const source = project.interceptors && project.interceptorKinds ? (project as InterceptorSource) : undefined;
+  return withInterceptors(typeMarkdown(project.types, target.code), source, target.code) ?? `**${target.code}**: no loaded extension declares this type, so this interceptor never runs`;
+}
+
+export function springCompletions(spring: SpringIndex, target: SpringTarget, text: string, file: string, types?: TypeIndex): CompletionItem[] {
   const lines = new LineIndex(text);
   const range = lines.range({ start: target.start, end: target.end });
+  if (target.kind === 'typeCode') {
+    if (!types || !isMapping(spring, file, target)) return [];
+    // The types interceptors are mapped to: item types, and enums and relations, which are items too.
+    return types
+      .all()
+      .filter((t) => (t.kind === 'item' || t.kind === 'enum' || t.kind === 'relation') && t.declarations.length)
+      .map((t) => ({ label: t.code, kind: CompletionItemKind.Class, detail: t.creator?.extension, textEdit: { range, newText: t.code } }));
+  }
+  if (target.kind !== 'reference') return [];
   return spring.namesIn(spring.contextFor(file)).map((name) => ({
     label: name,
     kind: CompletionItemKind.Reference,
@@ -161,7 +212,10 @@ function ownDeclaration(file: SpringFile, name: string): CoreLocation | undefine
 
 const springProperties = propertyFeatures('springXml');
 
-/** Spring XML files. References list the business process actions that run a bean too; `${…}` placeholders are properties. */
+/**
+ * Spring XML files. References list the business process actions that run a bean too; `${…}`
+ * placeholders are properties; an interceptor mapping's typeCode goes to its type.
+ */
 export const springFile: FileKind = {
   name: 'spring',
   inProject: (project, file) => project.isSpringFile(file),
@@ -181,7 +235,9 @@ export const springFile: FileKind = {
     if (!target) return null;
     // Business processes run beans by name too.
     const inProcesses = target.kind === 'reference' || target.kind === 'definition' ? processUsagesOfBean(here.project, target.name) : [];
-    return [...springReferences(here.project.spring, target, includeDeclaration), ...inProcesses];
+    // On a typeCode: the mappings of that type.
+    const mappings = target.kind === 'typeCode' ? interceptorMappingLocations(here.project, target.code) : [];
+    return [...springReferences(here.project.spring, target, includeDeclaration), ...inProcesses, ...mappings];
   },
   hover(here) {
     const property = springProperties.hover(here);
@@ -192,7 +248,7 @@ export const springFile: FileKind = {
   },
   completion(here) {
     const target = springTargetAt(here.text, here.offset, here.project.java);
-    return target ? springCompletions(here.project.spring, target, here.text, here.file) : null;
+    return target ? springCompletions(here.project.spring, target, here.text, here.file, here.project.types) : null;
   },
   highlights: {
     inProject(here) {

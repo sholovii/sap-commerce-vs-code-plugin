@@ -11,4 +11,16 @@
 	<bean id="defaultFlexibleSearchService" class="de.hybris.platform.servicelayer.search.impl.DefaultFlexibleSearchService"/>
 
 	<bean id="abstractPopulatingConverter" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter" abstract="true"/>
+
+	<!-- Interceptors: a validator for every item, and defaults for products (shopcore replaces this mapping bean). -->
+	<bean id="mandatoryAttributesValidator" class="de.hybris.platform.servicelayer.interceptor.impl.MandatoryAttributesValidator"/>
+	<bean id="mandatoryAttributesValidatorMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="mandatoryAttributesValidator"/>
+		<property name="typeCode" value="Item"/>
+	</bean>
+	<bean id="productDefaultsInterceptor" class="de.hybris.platform.servicelayer.interceptor.impl.ProductDefaultsInterceptor"/>
+	<bean id="productDefaultsMapping" class="de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping">
+		<property name="interceptor" ref="productDefaultsInterceptor"/>
+		<property name="typeCode" value="Product"/>
+	</bean>
 </beans>

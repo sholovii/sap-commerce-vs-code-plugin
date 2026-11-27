@@ -91,6 +91,17 @@ describe('outlines', () => {
       '(WarrantyConfig) (com.example.shop.core.config.WarrantyConfig)',
       'warrantyProcessDefinitionResource (de.hybris.platform.processengine.definition.ProcessDefinitionResource)',
       'warrantyReminderSettings (com.example.shop.core.warranty.impl.WarrantyReminderSettings)',
+      'warrantyInterceptor (com.example.shop.core.interceptors.WarrantyInterceptor)',
+      'warrantyInterceptorMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      'productCodePrepareInterceptor (com.example.shop.core.interceptors.ProductCodePrepareInterceptor)',
+      'productCodePrepareMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      'shopProductPrepareInterceptor (com.example.shop.core.interceptors.ShopProductPrepareInterceptor)',
+      'shopProductPrepareMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      'shopProductValidator (com.example.shop.core.interceptors.ShopProductValidator)',
+      'shopProductValidatorMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      '(InterceptorMapping) (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
+      'shopProductDefaultsInterceptor (com.example.shop.core.interceptors.ShopProductDefaultsInterceptor)',
+      'productDefaultsMapping (de.hybris.platform.servicelayer.interceptor.impl.InterceptorMapping)',
     ]);
   });
 

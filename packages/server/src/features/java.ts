@@ -17,6 +17,8 @@ import {
   type SpringIndex,
   type TypeIndex,
   type TypeInfo,
+  type InterceptorIndex,
+  type InterceptorKinds,
   readText,
 } from '@vscode-hybris/core';
 import { MarkupKind, type CodeLens, type Hover, type Location } from 'vscode-languageserver';
@@ -28,6 +30,8 @@ import { beanMarkdown } from './beansXml';
 import { showLocationsCommand } from './commands';
 import type { FileKind, Here } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
+import type { InterceptorSource } from './interceptors';
+import { withInterceptors } from './itemsXml';
 import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, type JavaQueryHere } from './javaQueries';
 import { modelClassLocation } from './modelClasses';
 import { propertyFeatures } from './properties';
@@ -42,6 +46,9 @@ export interface JavaProject {
   java: JavaFiles;
   /** For process names in strings. */
   processes?: ProcessIndex;
+  /** For the interceptors in a Model class's hover. */
+  interceptors?(): InterceptorIndex;
+  interceptorKinds?(className: string): InterceptorKinds;
 }
 
 /** A string literal at the position that names a loaded business process (`createProcess(code, "order-process")`). */
@@ -200,11 +207,17 @@ export function javaHover(project: JavaProject, file: string, text: string, posi
 function generatedHover(project: JavaProject, text: string, position: Position, outline: JavaOutline): Hover | undefined {
   const generated = generatedAt(project, text, position, outline);
   if (!generated) return undefined;
-  const summary = generated.kind === 'type' ? typeMarkdown(project.types, generated.type.code) : beanMarkdown(project.beans, generated.className);
+  const summary = generated.kind === 'type' ? withInterceptors(typeMarkdown(project.types, generated.type.code), interceptorSourceOf(project), generated.type.code) : beanMarkdown(project.beans, generated.className);
   if (!summary) return undefined;
   const classFile = URI.parse(generated.location.uri).fsPath;
   const link = `[${path.basename(classFile)}](${generated.location.uri}#L${generated.location.range.start.line + 1})`;
   return { contents: { kind: MarkupKind.Markdown, value: `${summary}\n\nGenerated class: ${link}` }, range: generated.range };
+}
+
+/** The project as a source of interceptors, when it is one. */
+function interceptorSourceOf(project: JavaProject): InterceptorSource | undefined {
+  const { interceptors, interceptorKinds } = project;
+  return interceptors && interceptorKinds ? { types: project.types, interceptors: () => interceptors.call(project), interceptorKinds: (c) => interceptorKinds.call(project, c) } : undefined;
 }
 
 /**

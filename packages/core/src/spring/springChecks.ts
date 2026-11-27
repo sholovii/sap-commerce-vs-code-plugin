@@ -12,6 +12,9 @@
 //   elements may register under another name than their id (Spring Integration's adapters take
 //   `<id>.adapter` beside a channel of their id), so they aren't counted. Nested
 //   `<beans profile>` elements count on their own; across files, replacing is SAP's way;
+// - an interceptor mapping's `typeCode` that no loaded extension declares: the registry warns
+//   when it starts, and the interceptor never runs (a `T(…Model)._TYPECODE` expression counts
+//   as the Model's type; other expressions and placeholders aren't checked);
 // - a `<property>` or `p:` attribute with no setter in the bean's class (its own, or its
 //   parent's) or its supertypes, when every class on the way up is known. Not for abstract
 //   beans, or beans a factory makes (their properties belong to what the factory returns).
@@ -21,12 +24,13 @@
 // skips). Names every application context has without a bean definition (`messageSource`, …)
 // count as known.
 import type { ProblemData } from '../checks';
+import { INTERCEPTOR_MAPPING_CLASS, interceptorTypeCode } from './interceptors';
 import { jarEntryOf } from '../java/jarContents';
 import type { SpringContext, SpringIndex } from './springIndex';
 import type { SpringBean, SpringFile } from './springXml';
 import type { Location } from '../text';
 
-export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property';
+export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property' | 'unknown-type';
 
 export interface SpringProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -51,6 +55,8 @@ export interface SpringCheckContext {
   classesNamed?(simpleName: string): string[];
   /** Whether a class or its supertypes have a setter for a property; undefined when that can't be told. Without it, properties aren't checked. */
   hasSetter?(className: string, property: string): boolean | undefined;
+  /** Whether a type code is declared by a loaded extension. Without it, interceptor mappings' types aren't checked. */
+  typeExists?(code: string): boolean;
 }
 
 /** Classes of the JDK, which the jars don't hold. */
@@ -72,17 +78,6 @@ function classpathPath(location: string, bare = false): string | undefined {
   const value = location.trim();
   if (value.startsWith('classpath:')) return value.slice('classpath:'.length).replace(/^\/+/, '');
   return bare && !value.includes(':') ? value.replace(/^\/+/, '') : undefined;
-}
-
-/** A bean's class: its own, or the nearest parent's (up a few levels). */
-function classOf(index: SpringIndex, bean: SpringBean, contextId: string | undefined): string | undefined {
-  let current: SpringBean | undefined = bean;
-  for (let depth = 0; current && depth < 10; depth++) {
-    if (current.className) return current.className;
-    if (current.factory || !current.parent || !contextId) return undefined;
-    current = index.resolve(contextId, current.parent)?.bean;
-  }
-  return undefined;
 }
 
 export function checkSpring(index: SpringIndex, context: SpringCheckContext): SpringProblem[] {
@@ -166,7 +161,7 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
       const contextId = index.contextsOf(file.file)[0];
       for (const bean of file.beans) {
         if (!bean.properties || bean.abstract || bean.factory || bean.implicit) continue;
-        const className = classOf(index, bean, contextId);
+        const className = contextId ? index.classOf(bean, contextId) : bean.className;
         if (!className || /[${#]/.test(className)) continue;
         for (const property of bean.properties) {
           // Nested paths (a.b, map[key]) set a property of another object.
@@ -175,6 +170,19 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
             problems.push({ severity: 'warning', code: 'unknown-property', message: `No setter for "${property.name}" in ${className} or its supertypes`, location: property.location });
           }
         }
+      }
+    }
+
+    if (context.typeExists) {
+      const contextId = index.contextsOf(file.file)[0];
+      for (const bean of file.beans) {
+        if (bean.abstract || (contextId ? index.classOf(bean, contextId) : bean.className) !== INTERCEPTOR_MAPPING_CLASS) continue;
+        const value = bean.properties?.find((p) => p.name === 'typeCode')?.values?.[0];
+        if (value?.kind !== 'value') continue;
+        const code = interceptorTypeCode(value.value);
+        if (!code || context.typeExists(code)) continue;
+        const expression = code !== value.value.trim() ? ` (the type of ${code}Model)` : '';
+        problems.push({ severity: 'warning', code: 'unknown-type', message: `No type "${code}"${expression} in the items.xml of the loaded extensions: this interceptor never runs`, location: value.location });
       }
     }
 
