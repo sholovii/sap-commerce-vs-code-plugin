@@ -30,6 +30,7 @@ import type { FileKind, Here } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
 import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, type JavaQueryHere } from './javaQueries';
 import { modelClassLocation } from './modelClasses';
+import { propertyFeatures } from './properties';
 import { resolutionMarkdown } from './springBeans';
 import { typeMarkdown } from './typeMarkdown';
 
@@ -280,16 +281,20 @@ function queriesHere(here: Here, partial = false): JavaQueryHere {
   return { project: here.project, uri: here.uri, text: here.text, offset: here.offset, queries: here.parsed(javaQueriesIn).of(here.project.types, partial) };
 }
 
-/** Java files: the queries in their strings answer first, then the rest of the Java features. */
+const javaProperties = propertyFeatures('java');
+
+/** Java files: configuration properties and the queries in their strings answer first, then the rest of the Java features. */
 export const javaFile: FileKind = {
   name: 'java',
   inProject: (_project, file) => file.endsWith('.java'),
   definition(here) {
+    const property = javaProperties.definition(here);
+    if (property) return property;
     const inQuery = javaQueryDefinition(queriesHere(here));
     return inQuery?.length ? inQuery : javaDefinition(here.project, here.file, here.text, here.position);
   },
-  references: (here, includeDeclaration) => javaQueryReferences(queriesHere(here), includeDeclaration) ?? null,
-  hover: (here) => javaQueryHover(queriesHere(here)) ?? javaHover(here.project, here.file, here.text, here.position) ?? null,
+  references: (here, includeDeclaration) => javaProperties.references(here, includeDeclaration) ?? javaQueryReferences(queriesHere(here), includeDeclaration) ?? null,
+  hover: (here) => javaProperties.hover(here) ?? javaQueryHover(queriesHere(here)) ?? javaHover(here.project, here.file, here.text, here.position) ?? null,
   // In a Java string that holds a query, or is starting to.
   completion: (here) => javaQueryCompletions(queriesHere(here, true), { start: here.position, end: here.position }) ?? null,
   codeLenses: (here) => javaCodeLenses(here.project, here.file, here.text),

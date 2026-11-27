@@ -5,7 +5,6 @@ import { URI } from 'vscode-uri';
 import type { ProjectState } from '../workspace';
 import { backofficeFile } from './backoffice';
 import { beansFile } from './beansXml';
-import { propertiesFile } from './documentFeatures';
 import { extensionInfoFile, localExtensionsFile } from './extensionConfig';
 import type { FileKind } from './fileKind';
 import { flexibleSearchFile, polyglotFile } from './flexibleSearch';
@@ -13,6 +12,7 @@ import { impexFile } from './impex';
 import { itemsFile } from './itemsXml';
 import { javaFile } from './java';
 import { processFile } from './processXml';
+import { propertiesFile } from './properties';
 import { springFile } from './springXml';
 
 /** In the order they're tried: the first kind a document matches is its kind. */

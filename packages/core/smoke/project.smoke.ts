@@ -9,6 +9,7 @@ import {
   buildBeanIndex,
   buildSpringIndex,
   buildTypeIndex,
+  buildPropertyIndex,
   debugPort,
   discoverProject,
   discoverTests,
@@ -164,7 +165,7 @@ function testReport(model: ProjectModel): string {
   const methods = tests.reduce((n, t) => n + t.methods.length, 0);
   const empty = tests.filter((t) => t.methods.length === 0).map((t) => t.simpleName);
   return (
-    `  debug port:    ${debugPort(model.layout, process.env.HYBRIS_OPT_CONFIG_DIR)}\n` +
+    `  debug port:    ${debugPort(buildPropertyIndex({ layout: model.layout, extensions: model.extensions, optionalConfigDir: process.env.HYBRIS_OPT_CONFIG_DIR }))}\n` +
     `  tests:         ${tests.length} classes (${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}), ${methods} methods; ${ms} ms` +
     (empty.length ? `\n    no @Test:    ${empty.length} (${empty.slice(0, 5).join(', ')})` : '')
   );

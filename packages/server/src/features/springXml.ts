@@ -22,6 +22,7 @@ import type { FileKind } from './fileKind';
 import { springFixes } from './springChecks';
 import { isSpringXml, springOutline } from './outline';
 import { processUsagesOfBean } from './processXml';
+import { propertyFeatures } from './properties';
 import { classLocation, registrationLocation, resolutionMarkdown, springReferences } from './springBeans';
 
 export type SpringTarget =
@@ -158,18 +159,24 @@ function ownDeclaration(file: SpringFile, name: string): CoreLocation | undefine
   return file.beans.find((b) => b.id === name || b.names.includes(name))?.location ?? file.aliases.find((a) => a.alias === name)?.location;
 }
 
-/** Spring XML files. References list the business process actions that run a bean too. */
+const springProperties = propertyFeatures('springXml');
+
+/** Spring XML files. References list the business process actions that run a bean too; `${…}` placeholders are properties. */
 export const springFile: FileKind = {
   name: 'spring',
   inProject: (project, file) => project.isSpringFile(file),
   withoutProject: (_path, text) => isSpringXml(text),
   definition(here) {
+    const property = springProperties.definition(here);
+    if (property) return property;
     const target = springTargetAt(here.text, here.offset, here.project.java);
     if (!target) return null;
     const loose = here.project.isLooseSpringFile(here.file) ? parseSpringXml(here.text, here.file, '') : undefined;
     return springDefinition(here.project, target, here.file, here.range(target), loose);
   },
   references(here, includeDeclaration) {
+    const property = springProperties.references(here, includeDeclaration);
+    if (property) return property;
     const target = springTargetAt(here.text, here.offset, here.project.java);
     if (!target) return null;
     // Business processes run beans by name too.
@@ -177,6 +184,8 @@ export const springFile: FileKind = {
     return [...springReferences(here.project.spring, target, includeDeclaration), ...inProcesses];
   },
   hover(here) {
+    const property = springProperties.hover(here);
+    if (property) return property;
     const target = springTargetAt(here.text, here.offset, here.project.java);
     const hover = target && springHover(here.project, target, here.file);
     return hover && target ? { ...hover, range: here.range(target) } : null;

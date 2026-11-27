@@ -3,7 +3,7 @@
 // and of the quick fixes that turn a check off or change its severity. Parser syntax errors
 // aren't here: they stay errors.
 
-export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml';
+export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml' | 'properties';
 
 export type CheckSeverity = 'error' | 'warning' | 'info' | 'hint';
 
@@ -27,6 +27,7 @@ export const CHECK_KINDS: Record<CheckKind, string> = {
   flexibleSearch: 'FlexibleSearch and Polyglot Query (files and Java strings)',
   businessProcess: 'Business process',
   springXml: 'Spring XML',
+  properties: 'Configuration properties',
 };
 
 const check = (kind: CheckKind, code: string, severity: CheckSeverity, description: string): CheckInfo => ({ kind, code, severity, description });
@@ -117,6 +118,9 @@ export const CHECKS: readonly CheckInfo[] = [
   check('springXml', 'duplicate-bean', 'error', 'A name used twice in one `<beans>` element: two `<bean>`s stop Spring (a warning for `util:` elements, where the later one replaces the earlier).'),
   check('springXml', 'unknown-property', 'warning', 'A `<property>` or `p:` attribute with no setter in the bean\'s class or its supertypes (checked when every class on the way up is known).'),
   check('springXml', 'unknown-class', 'error', 'A bean `class` that is in no source folder, jar or class folder, and isn\'t a Model, enum or DTO the build generates.'),
+
+  check('properties', 'duplicate-key', 'warning', 'A key defined twice in one properties file: the later one wins.'),
+  check('properties', 'unknown-key', 'info', 'A key Java or Spring XML reads without a default that no properties file defines (it may come from the environment or the cloud\'s configuration; not checked while the platform isn\'t on disk).'),
 ];
 
 /** `unknown-type` → `unknownType`. */

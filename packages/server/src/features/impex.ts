@@ -21,7 +21,6 @@ import {
   type ImpexTarget,
   type Location as CoreLocation,
   type TypeIndex,
-  readText,
 } from '@vscode-hybris/core';
 import {
   CodeActionKind,
@@ -41,6 +40,7 @@ import type { ProjectState } from '../workspace';
 import { impexFolding, impexHighlights } from './documentFeatures';
 import type { FileKind } from './fileKind';
 import { impexOutline } from './outline';
+import { propertyDefinition, propertyMarkdown, propertyReferences } from './properties';
 import { attributeFix, closestNames, typeFix, type FixHere, type QuickFixes } from './quickFixes';
 import { prepareRename, rename } from './rename';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
@@ -104,7 +104,7 @@ export function impexDefinition(project: ProjectState, doc: ImpexDocument, targe
     case 'macro':
       return target.definition && !target.isDefinition ? [{ uri, range: doc.lines.range(target.definition.nameSpan) }] : [];
     case 'config':
-      return propertyLocations(project, target.key).map(toLocation);
+      return propertyDefinition(project, target.key);
     default:
       return [];
   }
@@ -150,6 +150,8 @@ export function impexReferences(project: ProjectState, doc: ImpexDocument, targe
       const spans = [...(includeDeclaration ? [definition.nameSpan] : []), ...macroUsagesOf(doc, definition)];
       return spans.map((span) => ({ uri, range: doc.lines.range(span) }));
     }
+    case 'config':
+      return propertyReferences(project, target.key, includeDeclaration);
     default:
       return [];
   }
@@ -187,11 +189,9 @@ export function impexHover(project: ProjectState, target: ImpexTarget): Hover | 
     case 'macro':
       value = target.definition ? `**$${target.name}** = \`${target.definition.value}\`` : `**$${target.name}** isn't defined above`;
       break;
-    case 'config': {
-      const property = project.propertyMap().get(target.key);
-      value = property === undefined ? `**${target.key}** isn't set in any properties file` : `**${target.key}** = \`${property}\``;
+    case 'config':
+      value = propertyMarkdown(project.propertyIndex(), target.key);
       break;
-    }
   }
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
 }
@@ -244,23 +244,6 @@ export function impexCompletions(project: ProjectState, doc: ImpexDocument, comp
       return [];
     }
   }
-}
-
-/** Lines that set a property, in the files the project reads properties from. */
-function propertyLocations(project: ProjectState, key: string): CoreLocation[] {
-  const pattern = new RegExp(`^[ \\t]*${key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}[ \\t]*[=:\\s]`, 'm');
-  return project.propertyFiles().flatMap((file) => {
-    let text: string;
-    try {
-      text = readText(file);
-    } catch {
-      return [];
-    }
-    const match = pattern.exec(text);
-    if (!match) return [];
-    const start = match.index + match[0].indexOf(key);
-    return [{ file, range: new LineIndex(text).range({ start, end: start + key.length }) }];
-  });
 }
 
 /** The parsed document; the key of the document cache. */

@@ -11,6 +11,7 @@ export function readInitializationOptions(raw: unknown): InitializationOptions {
   }
   if (isRecord(raw) && isRecord(raw.checks)) options.checks = raw.checks;
   if (isRecord(raw) && isRecord(raw.impexFormat)) options.impexFormat = raw.impexFormat;
+  if (isRecord(raw) && isRecord(raw.testEnvironment)) options.testEnvironment = raw.testEnvironment;
   return options;
 }
 

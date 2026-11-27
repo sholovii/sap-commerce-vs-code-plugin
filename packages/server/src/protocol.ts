@@ -32,6 +32,8 @@ export interface InitializationOptions {
   checks?: unknown;
   /** The hybris.impex.format settings at start. */
   impexFormat?: unknown;
+  /** The hybris.tests.environment setting at start, for HYBRIS_OPT_CONFIG_DIR; changes come as configuration changes. */
+  testEnvironment?: unknown;
 }
 
 /** The scheme of files inside jars (`hybris-jar:/path/x.jar!/META-INF/a-spring.xml`), which the client serves read-only. */

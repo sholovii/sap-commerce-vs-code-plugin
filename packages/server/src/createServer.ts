@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beansXmlPath, discoverTests, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
+import { beansXmlPath, discoverTests, isInside, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
 import {
   CodeActionKind,
   DocumentHighlightRequest,
@@ -197,7 +197,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         // files; links on the files Spring XML and properties name.
         connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] }),
         connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, ...xml] }),
-        connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }] }),
+        connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }, { language: 'java-properties' }] }),
         // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
         connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true }),
       ]),
@@ -205,8 +205,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     // Ready whatever happens here: every request waits for it.
     try {
       workspace = new Workspace(options.layouts, options.storageDir, version, openText);
+      takeTestEnvironment(options.testEnvironment);
       const loaded = workspace.projects.filter(loadProject);
       for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
+      for (const project of loaded) inBackground(`Reading where ${project.layout.hybrisDir} reads properties`, () => readPropertyUses(project));
     } catch (error) {
       logFailure('Loading the projects', error);
     } finally {
@@ -452,8 +454,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     guard('Applying the changed settings', async () => {
       checks.update(settings);
       scheduleProjectChecks(0);
-      impexFormat = impexFormatOptions((settings as { hybris?: { impex?: { format?: unknown } } } | undefined)?.hybris?.impex?.format);
+      const hybris = (settings as { hybris?: { impex?: { format?: unknown }; tests?: { environment?: unknown } } } | undefined)?.hybris;
+      impexFormat = impexFormatOptions(hybris?.impex?.format);
       await ready;
+      // Another optional config folder: other properties, and maybe other Spring files.
+      if (hybris?.tests) takeTestEnvironment(hybris.tests.environment);
       publishDiagnostics();
       validateOpenScripts();
     }),
@@ -507,6 +512,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     }
     const loaded = [...reload].filter(loadProject);
     for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
+    for (const project of loaded) inBackground(`Reading where ${project.layout.hybrisDir} reads properties`, () => readPropertyUses(project));
     if (reload.size > 0 || problemsChanged) publishDiagnostics();
     if (reload.size > 0) {
       void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED));
@@ -551,6 +557,22 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const file = URI.parse(uri).scheme === 'file' ? fileOf(uri) : undefined;
     const project = file ? workspace?.projectFor(file) : undefined;
     if (!file || !project) return;
+    // A property read or no longer read: the check of keys no file defines.
+    if (/\.(java|xml)$/.test(file)) schedulePropertyReadCheck(project, file, delayMs);
+    if (file.endsWith('.properties') && project.isPropertiesFile(file)) {
+      cancel(pendingUpdates.get(file));
+      pendingUpdates.set(
+        file,
+        later(`Reading the properties again after an edit of ${file}`, delayMs, () => {
+          pendingUpdates.delete(file);
+          project.updateFile(file);
+          // The Spring contexts may list other files now; ImpEx's $config- keys may be defined now.
+          validateOpenScripts();
+          publishDiagnostics();
+        }),
+      );
+      return;
+    }
     if (project.isScannedJavaFile(file)) {
       // An edited class in a scanned package: rebuild the Spring index if its bean changed.
       cancel(pendingUpdates.get(file));
@@ -613,6 +635,46 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         inBackground(`Checking ${uri}`, () => validateScript(uri));
       }),
     );
+  }
+
+  const pendingPropertyReads = new Map<string, ReturnType<typeof setTimeout>>();
+
+  /** After an edit of a Java or Spring XML file: the project's problems again if it reads other properties now. */
+  function schedulePropertyReadCheck(project: ProjectState, file: string, delayMs: number): void {
+    cancel(pendingPropertyReads.get(file));
+    pendingPropertyReads.set(
+      file,
+      later(`Checking the properties ${file} reads`, delayMs, () => {
+        pendingPropertyReads.delete(file);
+        if (project.propertyUses.warmed && project.propertyUses.changed(file, 'edited')) schedulePublish(0);
+      }),
+    );
+  }
+
+  /**
+   * HYBRIS_OPT_CONFIG_DIR from the hybris.tests.environment setting, for every project (with
+   * `${workspaceFolder}` as the folder the project is in). Returns whether a project's changed.
+   */
+  function takeTestEnvironment(environment: unknown): boolean {
+    const raw = environment && typeof environment === 'object' ? (environment as Record<string, unknown>).HYBRIS_OPT_CONFIG_DIR : undefined;
+    let changed = false;
+    for (const project of workspace?.projects ?? []) {
+      const folder = (options.workspaceFolders ?? []).find((f) => isInside(f, project.layout.hybrisDir));
+      const dir = typeof raw === 'string' && raw.trim() ? path.resolve(folder ?? project.layout.hybrisDir, raw.replaceAll('${workspaceFolder}', folder ?? '')) : undefined;
+      if (project.setOptionalConfigDir(dir)) changed = true;
+    }
+    if (changed) validateOpenScripts();
+    return changed;
+  }
+
+  /** Reads where the project reads properties, then publishes the problems with the check of keys no file defines. */
+  async function readPropertyUses(project: ProjectState): Promise<void> {
+    const started = Date.now();
+    const uses = project.propertyUses;
+    await uses.warmInBackground();
+    if (project.propertyUses !== uses) return;
+    connection.console.info(`${project.layout.hybrisDir}: where properties are read, found in ${Date.now() - started} ms`);
+    publishDiagnostics();
   }
 
   /** The problems of an open document whose kind publishes them while it's open. */

@@ -1,7 +1,7 @@
 // "SAP Commerce: Attach Debugger to Server": attaches Debugger for Java to a server started
 // with `hybrisserver.sh debug`, on the port from tomcat.debugjavaoptions.
 import * as vscode from 'vscode';
-import { debugPort, type HybrisLayout } from '@vscode-hybris/core';
+import { buildPropertyIndex, debugPort, discoverProject, type HybrisLayout } from '@vscode-hybris/core';
 
 const JAVA_DEBUGGER = 'vscjava.vscode-java-debug';
 
@@ -16,7 +16,9 @@ export async function attachDebugger(layouts: readonly HybrisLayout[]): Promise<
   }
   const optionalConfig = vscode.workspace.getConfiguration('hybris.tests').get<Record<string, string>>('environment', {}).HYBRIS_OPT_CONFIG_DIR;
   const folder = vscode.workspace.getWorkspaceFolder(vscode.Uri.file(layout.hybrisDir));
-  const port = debugPort(layout, optionalConfig?.replaceAll('${workspaceFolder}', folder?.uri.fsPath ?? ''));
+  const optionalConfigDir = optionalConfig?.replaceAll('${workspaceFolder}', folder?.uri.fsPath ?? '');
+  // The same properties the server reads: the extensions' too, and the optional config folder.
+  const port = debugPort(buildPropertyIndex({ layout, extensions: discoverProject(layout).extensions, optionalConfigDir }));
   await vscode.debug.startDebugging(folder, {
     type: 'java',
     request: 'attach',

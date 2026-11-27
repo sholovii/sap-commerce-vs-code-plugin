@@ -1,7 +1,7 @@
 # Implementation plan
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
-on). Phase 19 is planned, nothing of it started. Last updated 2026-11-27.
+on). Phase 19: 19.1 done. Last updated 2026-11-27.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -173,7 +173,7 @@ docs/        spike results and decisions
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
-| 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | todo |
+| 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | todo |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | todo |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
@@ -2048,6 +2048,46 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
 - Done when Go to Definition works from all three kinds of use on both reference projects, the
   winning value of 20 keys picked on the ant project (which has an optional config folder) is
   right, each checked by hand, and every reported key was looked at.
+- Outcome: `core/project/propertyIndex.ts` (every key with each definition, in the platform's
+  order), `propertyUses.ts` (the reads in Java, Spring XML and ImpEx, from the tokens of
+  `javaQueries`), `propertyChecks.ts` (`duplicate-key`, `unknown-key`), and in the server the
+  reads of every source folder, Spring file and own ImpEx file, kept per file and read in the
+  background after loading, and `features/properties.ts`. The Spring contexts, the ImpEx
+  `$config-` keys and the debug port read the index (the client discovers the project for the
+  port). What the platform reads, found first in `ConfigUtil` (its bytecode): the build's
+  `data/build.number` (`build.version.api` and the like) before `advanced.properties` and the
+  platform's `project.properties`; each extension's `production.properties` after its
+  `project.properties` when `development.mode` isn't `true`; `HYBRIS_RUNTIME_PROPERTIES` before
+  the optional folder; the optional folder from `HYBRIS_OPT_CONFIG_DIR`, else from
+  `hybris.optional.config.dir` in what was read so far (the Gradle project's build writes it
+  into `local.properties`), and of it only the `NN-local.properties` files, by their number (the
+  debug port read every `.properties` file by name); then `y_` variables and runtime files.
+  Tenant files apply to other tenants only and aren't read; the names the platform sets itself
+  (`tenantId`, the `HYBRIS_*_DIR` folders) count as defined. The index has 155 files and 3,139
+  keys on the Gradle project, 187 and 4,943 on the ant project, built in 9–11 ms and 15–17 ms.
+  Reads in the own extensions: Java 52 / 398 (15 / 112 through a constant, 28 / 154 with a
+  default), Spring XML 80 / 156, ImpEx 16 / 276. Go to Definition over the protocol from every
+  read whose key is defined landed on the definition that wins: 117 on the Gradle project (34
+  Java, 67 Spring XML, 16 ImpEx), 776 on the ant project (347, 153, 276); 0.3–2.5 ms each
+  (median). Reading every file in the background takes 0.87–0.93 s and 1.55–1.56 s (three
+  runs), checking 2–3 ms. The 20 keys picked on the ant project (winners in the optional folder,
+  local.properties, extensions, the platform and `advanced.properties`) were each checked with
+  grep against every properties file: all right, and the optional folders of the project's other
+  environments rightly not read. One shows a slip of the project: its
+  `email.regex=\A…\z` reaches the platform as `A…z`, as Java's properties format drops a
+  backslash before a letter. Counted first, `unknown-key` gave 3 / 16 reads; the noise was
+  `${tenantId}`, `build.version.api` (from `data/build.number`, now read), `HYBRIS_BIN_DIR`, a
+  test that mocks `Config` (tests are left out now) and `@Value("${" + KEY + ":}")` read as a
+  key `"` (literals and constants are joined now). Left: 0 / 12 reads of 9 keys, each looked at,
+  all real: keys no file of this environment sets, read with a null check (settings of a payment
+  provider's extension, one of them in four controllers, credentials of a review service, a
+  licence file set only in the production environment's folder), so it stays on, as
+  information. `duplicate-key`: 2 / 0, the Gradle project's generated `local.properties` sets
+  one key three times (SAP's `advanced.properties` sets some twice too, not reported). Off
+  without the platform: `unknown-key` only; a key set twice is a slip with or without it. Beyond
+  the chunk: completion also in the optional folder's files; the extension tests found that
+  Language Support for Java gives `.properties` files the language `java-properties`, which
+  the client didn't serve (the links on Spring files there never worked with it installed).
 
 **19.2 What Spring assembles: interceptors, populators, merge directives** (4–6 days). Needs: 15.1.
 - Why: the index knows every bean, but not what SAP Commerce builds out of them. "Which

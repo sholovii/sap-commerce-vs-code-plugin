@@ -47,6 +47,15 @@ closest names.
 
 ![An unknown bean in Spring XML, with the closest bean name as the quick fix](packages/client/images/screenshots/spring-quick-fix.png)
 
+### Configuration properties
+
+From `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in Spring XML or `$config-` in ImpEx,
+**Go to Definition** goes to the value that wins, and the hover lists every file that sets the
+key, in the order the platform reads them: `advanced.properties`, each extension's
+`project.properties`, `local.properties` and the optional config folder. In the properties
+files, **Find References** lists where a key is read, and `local.properties` completes the keys
+the other files set. Keys set twice in one file and keys read that no file sets are reported.
+
 ### Java
 
 A Model class, enum or DTO used in your code goes to its `items.xml` or `beans.xml`; classes

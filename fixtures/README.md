@@ -59,6 +59,16 @@ Cases it covers:
   It has no problems; the tests rely on that.
 - **Generated code.** Model classes, an enum and DTOs in
   `bin/platform/bootstrap/gensrc`, and generated constants in `shopcore/gensrc`.
+- **Configuration properties.** `shop.warranty.default.years` is set in `shopcore`'s
+  `project.properties` and again in `config/local.properties` (which wins), and once more in
+  `config/optional/10-local.properties`, read when the tests name `config/optional` as
+  `HYBRIS_OPT_CONFIG_DIR`; `config/optional/readme.properties` isn't a `NN-local.properties`
+  file, so the platform doesn't read it. `bin/platform/resources/advanced.properties` sets
+  `shop.warranty.reminder.days`, which `shopcore` replaces. `WarrantyReminderSettings` in
+  `shopcore` reads keys through `Config`, `getConfiguration()` with a constant of the class,
+  and `@Value`, and one with a default that no file sets; a bean of `shopcore-spring.xml` reads
+  a `${…}` placeholder. Every key read without a default is set: the property checks find
+  nothing, and the tests make their problems in the editor.
 - **ImpEx.** Macros, `$config-` macros backed by `project.properties` and
   `config/local.properties`, nested references, modifiers, quoted and multi-line values,
   a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section. Both files

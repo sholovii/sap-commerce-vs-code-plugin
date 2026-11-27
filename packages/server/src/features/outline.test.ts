@@ -90,6 +90,7 @@ describe('outlines', () => {
       'com.example.shop.core.process (component scan)',
       '(WarrantyConfig) (com.example.shop.core.config.WarrantyConfig)',
       'warrantyProcessDefinitionResource (de.hybris.platform.processengine.definition.ProcessDefinitionResource)',
+      'warrantyReminderSettings (com.example.shop.core.warranty.impl.WarrantyReminderSettings)',
     ]);
   });
 

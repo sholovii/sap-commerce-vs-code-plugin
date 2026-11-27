@@ -2,6 +2,23 @@
 
 One minor version per phase of the plan.
 
+## 0.18.0
+
+- Configuration properties: Go to Definition from `Config.getParameter("…")`,
+  `getConfiguration().getString("…")`, `@Value("${…}")`, `${…}` in Spring XML and `$config-` in
+  ImpEx to the value that wins, and a hover with every file that sets the key, in the order the
+  platform reads them: `advanced.properties`, the extensions' `project.properties`,
+  `local.properties`, and the optional config folder of `HYBRIS_OPT_CONFIG_DIR` (or
+  `hybris.optional.config.dir`). In the properties files: the same hover, Find References, and
+  in `local.properties` completion of the keys the other files set.
+- Checks of properties: a key set twice in one of your files, and a key your code reads without
+  a default that no file sets (information).
+- **Attach Debugger to Server** reads its port from the same properties, the extensions' and
+  the optional folder's too; the optional folder's files are read only when named
+  `NN-local.properties`, as the platform reads them.
+- Links in properties files work with Language Support for Java installed too (it gives them a
+  language of its own).
+
 ## 0.17.0
 
 - A project that fails to load no longer keeps the extension starting forever (you're told once),

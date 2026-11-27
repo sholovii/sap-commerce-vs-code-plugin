@@ -176,6 +176,8 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     workspaceFolders: (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
     checks: vscode.workspace.getConfiguration('hybris').get('checks'),
     impexFormat: vscode.workspace.getConfiguration('hybris.impex').get('format'),
+    // HYBRIS_OPT_CONFIG_DIR: the optional config folder's properties.
+    testEnvironment: vscode.workspace.getConfiguration('hybris.tests').get('environment'),
   };
   if (context.storageUri) initializationOptions.storageDir = context.storageUri.fsPath;
   const clientOptions: LanguageClientOptions = {
@@ -186,13 +188,16 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       { language: 'impex' },
       { language: 'flexiblesearch' },
       { language: 'polyglotquery' },
-      // For the links on the Spring files project.properties names.
+      // Configuration properties, and the links on the Spring files project.properties names.
+      // Red Hat Java gives .properties files a language of its own.
       { language: 'properties' },
+      { language: 'java-properties' },
     ],
     initializationOptions,
     synchronize: {
-      // Changes of the check settings go to the server, which publishes the problems again.
-      configurationSection: ['hybris.checks', 'hybris.impex.format'],
+      // Changes of the check settings go to the server, which publishes the problems again; of the
+      // test environment too, for the optional config folder in HYBRIS_OPT_CONFIG_DIR.
+      configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests'],
       fileEvents: [
         vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq}'),
         // Generated classes, and classes component scans find.

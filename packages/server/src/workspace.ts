@@ -20,8 +20,9 @@ import {
   itemsFilesOf,
   JavaFiles,
   parseBeansXml,
-  projectProperties,
-  readProperties,
+  buildPropertyIndex,
+  readText,
+  type PropertyIndex,
   parseItemsXml,
   parseSpringXml,
   springContextsOf,
@@ -44,6 +45,10 @@ import { ClassMembersIndex } from './classMembers';
 import { FileCache, parsedFileCodec, SplitCache, type Cache, type CacheCodec } from './fileCache';
 import { ImpexIndex } from './impexIndex';
 import { ProcessIndex } from './processIndex';
+import { PropertyUseIndex } from './propertyUses';
+
+/** The files of the optional config folder the platform reads. */
+const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
 const CACHE_FORMAT = 10;
@@ -132,8 +137,13 @@ export class ProjectState {
   java!: JavaFiles;
   impex!: ImpexIndex;
   processes!: ProcessIndex;
+  /** Where the project reads properties: Java, Spring XML, ImpEx. */
+  propertyUses!: PropertyUseIndex;
   private scanner!: ComponentScanner;
-  private properties?: Map<string, string>;
+  private properties?: PropertyIndex;
+  private propertyValues?: Map<string, string>;
+  /** HYBRIS_OPT_CONFIG_DIR from the hybris.tests.environment setting. */
+  private optionalConfigDir: string | undefined;
   private itemsFileOrder: { file: string; extension: string }[] = [];
   private beansFileOrder: { file: string; extension: string }[] = [];
   private readonly itemsFiles = new Map<string, ItemsFile>();
@@ -212,6 +222,16 @@ export class ProjectState {
     this.impex = new ImpexIndex(this.model, this.openText);
     this.processes = new ProcessIndex(this.model, this.openText);
     this.properties = undefined;
+    this.propertyValues = undefined;
+    this.propertyUses = new PropertyUseIndex(
+      {
+        model: this.model,
+        java: this.java,
+        springFiles: () => [...this.springFiles.keys()].filter((f) => !jarEntryOf(f)),
+        impexFiles: () => this.impex.impexFiles(),
+      },
+      this.openText,
+    );
 
     const timed = (build: () => void) => {
       const started = performance.now();
@@ -288,12 +308,16 @@ export class ProjectState {
       if (file.endsWith('.java')) {
         // A component scan may find a new class, lose one, or see a bean renamed.
         if (this.javaFileChanged(file, change)) indexes.add('spring');
+        // A property read or no longer read.
+        if (this.propertyUses.changed(file, change)) problems = true;
         continue;
       }
       if (file.endsWith('.impex')) {
         if (change !== 'changed') this.impex.forgetFileList();
+        this.propertyUses.changed(file, change);
         continue;
       }
+      if (file.endsWith('.xml')) this.propertyUses.changed(file, change);
       // A file added or removed can change what a classpath location or a pattern stands for.
       if (change !== 'changed' && file.endsWith('.xml')) this.springLayout = undefined;
       if (open) continue;
@@ -329,9 +353,9 @@ export class ProjectState {
       }
       return 'spring';
     }
-    const name = path.basename(file);
-    if (name === 'project.properties' || name === 'local.properties' || name === 'web.xml') {
+    if (this.isPropertiesFile(file) || path.basename(file) === 'web.xml') {
       this.properties = undefined;
+      this.propertyValues = undefined;
       this.springLayout = undefined;
       return 'spring';
     }
@@ -497,23 +521,62 @@ export class ProjectState {
     this.saveCaches();
   }
 
-  /** Properties of the platform, the extensions' project.properties and local.properties, later ones winning. */
-  propertyMap(): Map<string, string> {
-    if (!this.properties) {
-      const merged = this.layout.platformDir ? readProperties(path.join(this.layout.platformDir, 'project.properties')) : new Map<string, string>();
-      for (const [k, v] of projectProperties(this.model)) merged.set(k, v);
-      this.properties = merged;
-    }
+  /** Every property with each file that defines it, in the order the platform reads them (open files as edited). */
+  propertyIndex(): PropertyIndex {
+    this.properties ??= buildPropertyIndex({
+      layout: this.layout,
+      extensions: this.model.extensions,
+      ...(this.optionalConfigDir ? { optionalConfigDir: this.optionalConfigDir } : {}),
+      readText: (file) => {
+        const open = this.openText(file);
+        if (open !== undefined) return open;
+        try {
+          return readText(file);
+        } catch {
+          return undefined;
+        }
+      },
+    });
     return this.properties;
   }
 
-  /** The files propertyMap reads, in order. */
+  /** Every property with its winning value. */
+  propertyMap(): Map<string, string> {
+    return (this.propertyValues ??= this.propertyIndex().map());
+  }
+
+  /** The files the properties are read from, in order. */
   propertyFiles(): string[] {
-    return [
-      ...(this.layout.platformDir ? [path.join(this.layout.platformDir, 'project.properties')] : []),
-      ...this.model.extensions.map((e) => path.join(e.dir, 'project.properties')),
-      path.join(this.layout.configDir, 'local.properties'),
-    ];
+    return this.propertyIndex().files();
+  }
+
+  /**
+   * A properties file the platform reads, or would once it exists: a project.properties or
+   * production.properties of an extension, local.properties, a `NN-local.properties` of the
+   * optional config folder, and the platform's advanced.properties and build numbers.
+   */
+  isPropertiesFile(file: string): boolean {
+    if (this.propertyIndex().sources.some((s) => s.file === file)) return true;
+    const name = path.basename(file);
+    if (name === 'local.properties') return path.dirname(file) === this.layout.configDir;
+    if (name === 'project.properties' || name === 'production.properties') return this.model.extensions.some((e) => path.dirname(file) === e.dir) || path.dirname(file) === this.layout.platformDir;
+    const optional = this.propertyIndex().optionalConfig?.dir;
+    return Boolean(optional) && path.dirname(file) === optional && OPTIONAL_PROPERTIES_FILE.test(name);
+  }
+
+  /**
+   * HYBRIS_OPT_CONFIG_DIR, from the hybris.tests.environment setting. Returns whether it changed;
+   * the properties and the Spring index are read again then.
+   */
+  setOptionalConfigDir(dir: string | undefined): boolean {
+    const value = dir?.trim() || undefined;
+    if (value === this.optionalConfigDir) return false;
+    this.optionalConfigDir = value;
+    this.properties = undefined;
+    this.propertyValues = undefined;
+    this.springLayout = undefined;
+    if (this.model) this.rebuildSpring();
+    return true;
   }
 
   private parseItems(file: string, extension: string): ItemsFile {
@@ -626,7 +689,7 @@ export class ProjectState {
     const readImports = (file: string, extension: string) => this.parseSpring(file, extension).imports.map((i) => i.resource);
     // Once the jars are read, classpath locations no resources folder has are looked for in them.
     const resources = springResources(this.model, readImports, this.jarContents);
-    return { model: this.model, jars: this.jarContents, resources, contexts: springContextsOf(this.model, readImports, resources) };
+    return { model: this.model, jars: this.jarContents, resources, contexts: springContextsOf(this.model, readImports, resources, this.propertyMap()) };
   }
 
   /** What a Java file declares for component scanning: from the editor if open, else cached. */

@@ -21,4 +21,8 @@
 	<bean id="warrantyProcessDefinitionResource" class="de.hybris.platform.processengine.definition.ProcessDefinitionResource">
 		<property name="resource" value="classpath:/shopcore/processes/warranty-process.xml"/>
 	</bean>
+
+	<bean id="warrantyReminderSettings" class="com.example.shop.core.warranty.impl.WarrantyReminderSettings">
+		<property name="reminderDays" value="${shop.warranty.reminder.days}"/>
+	</bean>
 </beans>

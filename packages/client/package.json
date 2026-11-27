@@ -11,7 +11,7 @@
     "spring",
     "backoffice"
   ],
-  "version": "0.17.0",
+  "version": "0.18.0",
   "publisher": "local",
   "private": true,
   "license": "UNLICENSED",
@@ -197,7 +197,7 @@
             "additionalProperties": {
               "type": "string"
             },
-            "markdownDescription": "Extra environment variables for ant, for example `{\"HYBRIS_OPT_CONFIG_DIR\": \"${workspaceFolder}/core-customize/hybris/config/_local\"}`. `${workspaceFolder}` is replaced."
+            "markdownDescription": "Extra environment variables for ant, for example `{\"HYBRIS_OPT_CONFIG_DIR\": \"${workspaceFolder}/core-customize/hybris/config/_local\"}`. `${workspaceFolder}` is replaced. `HYBRIS_OPT_CONFIG_DIR` is also the optional config folder whose `NN-local.properties` files the configuration properties read last (without it, `hybris.optional.config.dir` in local.properties names the folder)."
           },
           "hybris.tests.antArguments": {
             "type": "array",
@@ -2162,6 +2162,55 @@
             "default": "default",
             "markdownDescription": "A bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or DTO the build generates. Usually an error.",
             "order": 5
+          }
+        }
+      },
+      {
+        "title": "SAP Commerce: Configuration properties checks",
+        "properties": {
+          "hybris.checks.properties.duplicateKey": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A key defined twice in one properties file: the later one wins. Usually a warning.",
+            "order": 0
+          },
+          "hybris.checks.properties.unknownKey": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A key Java or Spring XML reads without a default that no properties file defines (it may come from the environment or the cloud's configuration; not checked while the platform isn't on disk). Usually a information.",
+            "order": 1
           }
         }
       }

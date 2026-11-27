@@ -88,7 +88,10 @@ describe('ImpEx in the server', () => {
       return typeof value === 'object' && 'value' in value ? value.value : undefined;
     };
     expect(hover(warranties, '$defaultYears]')).toBe('**$defaultYears** = `$config-shop.warranty.default.years`');
-    expect(hover(warranties, '$config-shop.warranty')).toMatch(/^\*\*shop\.warranty\.default\.years\*\* = `\d+`$/);
+    // The value that wins, and the files that define the key in the order they're read.
+    const config = hover(warranties, '$config-shop.warranty')!;
+    expect(config).toMatch(/^\*\*shop\.warranty\.default\.years\*\* = `3`\n/);
+    expect(config).toMatch(/1\. \[shopcore, project\.properties\]\(.*#L3\) `2`\n2\. \[local\.properties\]\(.*#L1\) `3` \(wins\)$/);
     expect(hover(warranties, 'unique=true];name')).toMatch(/^\*\*unique\*\* \(column modifier\)/);
   });
 

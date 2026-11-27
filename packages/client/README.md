@@ -19,6 +19,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   own Spring files (unknown beans, classes, properties, names defined twice).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
+- **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
+  Spring XML and `$config-` in ImpEx to the value that wins, with every file that sets the key.
 - **Business processes, Backoffice config, `localextensions.xml`:** navigation and checks.
 - **Tests and ant:** JUnit tests in the Test Explorer, run through ant; ant targets as tasks.
 
@@ -81,6 +83,34 @@ are. After an update, a note names what's new, with the changelog a click away.
 - **Quick fixes**: an unknown type, attribute, enum value, macro, process node or bean offers
   the closest known names; a `$START_USERRIGHTS` without its end gets one added. **Rename**
   (F2) renames an ImpEx macro or a process node everywhere in its file.
+
+### Configuration properties
+
+- The properties files are read as the platform reads them, the last one winning: the build's
+  `data/build.number`, the platform's `resources/advanced.properties` and `project.properties`,
+  each loaded extension's `project.properties` in load order (and its `production.properties`
+  when `development.mode` isn't `true`), `config/local.properties`, then the
+  `NN-local.properties` files of the optional config folder, by their number. That folder is
+  `HYBRIS_OPT_CONFIG_DIR` in `hybris.tests.environment`, or else `hybris.optional.config.dir` in
+  the files read before it; other files in it aren't read, as the platform doesn't read them.
+- Where a key is read: `Config.getParameter("…")` and Config's typed getters,
+  `getConfiguration().getString("…")` and the other getters of the configuration, and
+  `@Value("${…}")` in Java; `${…}` in Spring XML; `$config-…` in ImpEx. A key given by a
+  `static final String` constant of the same class is followed (also from the constant's
+  declaration); other expressions aren't.
+- **Go to Definition** goes to the definition that wins. The **hover** shows the value (and what
+  `${…}` in it expands to) and every file that sets the key, in the order they're read.
+- In the properties files: the same hover on a key, **Go to Definition** to the key's other
+  definitions, **Find References** lists where Java, Spring XML and ImpEx read it, and in
+  `local.properties` and the optional folder's files, completion offers the keys the other files
+  set, with their value to change.
+- Checks (kind `properties`):
+  - a key set twice in one file of yours (`local.properties`, the optional folder, your own
+    extensions): a warning on each line that a later one replaces;
+  - a key that your own Java (not tests) or Spring XML reads without a default, and that no
+    properties file sets: information only, as an environment variable or the cloud's
+    configuration may set it. Not while the platform isn't on disk. Names the platform sets
+    at startup (`tenantId`, the `HYBRIS_*_DIR` folders) count as set.
 
 ### Type system
 
@@ -320,7 +350,8 @@ published there at all.
   results, failure messages and failing lines come from ant's JUnit report. Running tests
   is turned off until the workspace is trusted.
 - **SAP Commerce: Attach Debugger to Server** attaches Debugger for Java to
-  `hybrisserver.sh debug`, on the port from `tomcat.debugjavaoptions`.
+  `hybrisserver.sh debug`, on the port from the `tomcat.debugjavaoptions` that wins (see
+  Configuration properties).
 - **Ant targets as tasks** (**Tasks: Run Task** › SAP Commerce): `all`, `build`, `clean`,
   `updatesystem` and `initialize` (which asks first: it drops the database), run from the
   platform folder after setantenv with the JDK and environment of the `hybris.tests` settings.
@@ -332,7 +363,7 @@ published there at all.
 | Setting | Default | What it does |
 |---|---|---|
 | `hybris.tests.javaHome` | empty | JDK that runs ant (for example a JDK 21 for 2211-jdk21), also given to Red Hat Java by **Set Up Java Navigation**. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced. |
-| `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. |
+| `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. `HYBRIS_OPT_CONFIG_DIR` is also the optional config folder the configuration properties read last. |
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
@@ -342,8 +373,8 @@ published there at all.
 `hybris.checks.scope`: `openFiles` (default) checks ImpEx, query and business process files
 while they're open; `customExtensions` also checks every ImpEx, query and loaded process file of
 your own extensions in the background, so the Problems view lists them, and again as they
-change. items.xml, beans.xml, Spring XML, Backoffice config and the configuration files are
-always checked whole.
+change. items.xml, beans.xml, Spring XML, Backoffice config, the configuration files and the
+properties checks are always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
@@ -443,6 +474,12 @@ Click **SAP Commerce** in the status bar to see what was found.
   for in the same extension. Jars in `WEB-INF/lib` (third-party libraries) aren't read.
 - Spring XML checks don't see beans registered in code (a bean factory post processor's), or
   check constructor arguments.
+- Configuration properties come from the files only: `y_` environment variables,
+  `HYBRIS_RUNTIME_PROPERTIES`, the runtime property files, the cloud's configuration
+  (`manifest.json` and the Cloud Portal) and the tenants' own files aren't read. An optional
+  config folder outside the workspace isn't watched: a change there shows after
+  **Developer: Reload Window**. A key built from a variable or a method call, a constant
+  of another class, and Spring XML files that no context reads (test contexts) aren't followed.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.

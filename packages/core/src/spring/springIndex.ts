@@ -14,7 +14,7 @@ import path from 'node:path';
 import { isInside } from '../paths';
 import { jarEntryOf, jarEntryPath } from '../java/jarContents';
 import type { LoadedExtension, ProjectModel } from '../project/discovery';
-import { readProperties } from '../project/properties';
+import { buildPropertyIndex } from '../project/propertyIndex';
 import { ComponentScanner } from './componentScan';
 import { JavaFiles } from '../java/javaFiles';
 import { parseSpringXml, type SpringAlias, type SpringBean, type SpringFile, type SpringReference, type SpringScan } from './springXml';
@@ -67,14 +67,9 @@ export interface Resolution {
   uncertain: Registration[];
 }
 
-/** Reads the extension's project.properties, with config/local.properties on top. */
+/** The project's properties with their winning values, from the property index (without an optional config folder). */
 export function projectProperties(project: ProjectModel): Map<string, string> {
-  const merged = new Map<string, string>();
-  for (const extension of project.extensions) {
-    for (const [k, v] of readProperties(path.join(extension.dir, 'project.properties'))) merged.set(k, v);
-  }
-  for (const [k, v] of readProperties(path.join(project.layout.configDir, 'local.properties'))) merged.set(k, v);
-  return merged;
+  return buildPropertyIndex({ layout: project.layout, extensions: project.extensions }).map();
 }
 
 /** Finds the Spring files that locations stand for, as the platform's contexts load them. */
@@ -237,8 +232,9 @@ export function springContextsOf(
   project: ProjectModel,
   readImports: (file: string, extension: string) => string[],
   resources: SpringResources = springResources(project, readImports),
+  /** The project's properties (the property index's winning values). */
+  properties: ReadonlyMap<string, string> = projectProperties(project),
 ): SpringContext[] {
-  const properties = projectProperties(project);
   const { resolveAll, expand } = resources;
   const extensionOfFile = (file: string) => resources.extensionOf(file);
   const resourcesFolder = (e: LoadedExtension) => path.join(e.dir, 'resources');
