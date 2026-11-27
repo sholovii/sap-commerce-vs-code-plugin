@@ -3,7 +3,7 @@
 import type { ProblemData } from '../checks';
 import { isFullyKnown, isLocalized } from '../impex/analysis';
 import type { Span } from '../impex/parser';
-import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeIndex';
+import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
 import { onLiteral, onUnknown, type JavaQuery } from './javaQueries';
 import { allQueries, type FxsColumn, type FxsDocument, type FxsName, type FxsQuery, type FxsToken, type FxsTypeRef } from './parser';
 

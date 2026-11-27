@@ -1,8 +1,8 @@
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { discoverProject } from '../discovery';
-import { findLayoutsInFolder } from '../layout';
-import { buildTypeIndex } from '../typeIndex';
+import { discoverProject } from '../project/discovery';
+import { findLayoutsInFolder } from '../project/layout';
+import { buildTypeIndex } from '../typeSystem/typeIndex';
 import { headerTypeCode, validateImpex, type ValidationContext } from './analysis';
 import { parseImpex } from './parser';
 

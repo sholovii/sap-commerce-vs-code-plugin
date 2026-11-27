@@ -1,5 +1,5 @@
 // What can be completed at a cursor position in an ImpEx file.
-import type { TypeIndex, TypeInfo } from '../typeIndex';
+import type { TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
 import { referencedType, type ResolvedNode } from './analysis';
 import { headerType, resolveColumn } from './navigation';
 import type { ImpexColumn, ImpexDocument, ImpexHeader, ImpexMacro, Span } from './parser';

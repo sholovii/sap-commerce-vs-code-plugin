@@ -1,0 +1,211 @@
+// Checks of Spring XML, in the Spring files of your own extensions (SAP's aren't yours to fix),
+// in each context that reads them, and only with the platform on disk (without it nothing of
+// SAP's resolves):
+// - a reference (`ref`, `parent`, `depends-on`, `factory-bean`, an alias, `<ref bean>`,
+//   `<idref bean>`, a lookup method, `p:`/`c:` `…-ref`) to a name no bean or alias of the context
+//   (or its parents) has; a name only some of the file's contexts have;
+// - an `<import>` of a file that is neither in an extension nor in one of the project's jars;
+// - a bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or
+//   DTO the build generates (JDK classes aren't checked);
+// - a name used twice in one `<beans>` element: an error for two `<bean>`s, where Spring stops,
+//   a warning for `util:` elements, where the later one replaces the earlier. Other namespace
+//   elements may register under another name than their id (Spring Integration's adapters take
+//   `<id>.adapter` beside a channel of their id), so they aren't counted. Nested
+//   `<beans profile>` elements count on their own; across files, replacing is SAP's way;
+// - a `<property>` or `p:` attribute with no setter in the bean's class (its own, or its
+//   parent's) or its supertypes, when every class on the way up is known. Not for abstract
+//   beans, or beans a factory makes (their properties belong to what the factory returns).
+// A context that reads XML from jars (the Backoffice's cockpit beans), or from a location with a
+// placeholder, is known only in part: names aren't checked there. A location that names no file
+// at all hides nothing (SAP's own extensions list some that don't exist, which the platform
+// skips). Names every application context has without a bean definition (`messageSource`, …)
+// count as known.
+import type { ProblemData } from '../checks';
+import { jarEntryOf } from '../java/jarContents';
+import type { SpringContext, SpringIndex } from './springIndex';
+import type { SpringBean, SpringFile } from './springXml';
+import type { Location } from '../text';
+
+export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property';
+
+export interface SpringProblem {
+  severity: 'error' | 'warning' | 'info' | 'hint';
+  code: SpringProblemCode;
+  message: string;
+  location: Location;
+  /** For the quick fixes: the context of an unknown name (whose names they offer), classes of the same simple name for an unknown class. */
+  data?: ProblemData;
+}
+
+export interface SpringCheckContext {
+  isOwn(extension: string): boolean;
+  platformInstalled: boolean;
+  /**
+   * The jar with an XML file at a classpath path. Without it, imports that name no file aren't
+   * checked, and their contexts count as known in part.
+   */
+  xmlInJar?(resource: string): string | undefined;
+  /** Whether a class is in the project (sources, jars, class folders, generated). Without it, classes aren't checked. */
+  classExists?(className: string): boolean;
+  /** Classes with a simple name, for a class that moved package. */
+  classesNamed?(simpleName: string): string[];
+  /** Whether a class or its supertypes have a setter for a property; undefined when that can't be told. Without it, properties aren't checked. */
+  hasSetter?(className: string, property: string): boolean | undefined;
+}
+
+/** Classes of the JDK, which the jars don't hold. */
+const JDK_PACKAGES = /^(java|javax|jdk|sun|com\.sun|org\.w3c\.dom|org\.xml\.sax|org\.ietf\.jgss)\./;
+
+/** Beans every application context registers itself (AbstractApplicationContext). */
+const CONTEXT_SINGLETONS = new Set(['messageSource', 'applicationEventMulticaster', 'lifecycleProcessor', 'environment', 'systemProperties', 'systemEnvironment', 'applicationStartup']);
+/** And a web application context (WebApplicationContextUtils). */
+const WEB_SINGLETONS = new Set(['servletContext', 'servletConfig', 'contextParameters', 'contextAttributes']);
+
+const isPattern = (location: string) => location.includes('*') || location.includes('${');
+const localOf = (bean: SpringBean) => bean.element.slice(bean.element.indexOf(':') + 1);
+const isBeanElement = (bean: SpringBean) => localOf(bean) === 'bean';
+/** Spring's util namespace, whose elements are registered under their id. */
+const UTIL_ELEMENTS = new Set(['map', 'list', 'set', 'properties', 'constant', 'property-path']);
+
+/** A classpath location as a path inside a jar; undefined for a file location (unless `bare` names are classpath paths too). */
+function classpathPath(location: string, bare = false): string | undefined {
+  const value = location.trim();
+  if (value.startsWith('classpath:')) return value.slice('classpath:'.length).replace(/^\/+/, '');
+  return bare && !value.includes(':') ? value.replace(/^\/+/, '') : undefined;
+}
+
+/** A bean's class: its own, or the nearest parent's (up a few levels). */
+function classOf(index: SpringIndex, bean: SpringBean, contextId: string | undefined): string | undefined {
+  let current: SpringBean | undefined = bean;
+  for (let depth = 0; current && depth < 10; depth++) {
+    if (current.className) return current.className;
+    if (current.factory || !current.parent || !contextId) return undefined;
+    current = index.resolve(contextId, current.parent)?.bean;
+  }
+  return undefined;
+}
+
+export function checkSpring(index: SpringIndex, context: SpringCheckContext): SpringProblem[] {
+  if (!context.platformInstalled || !index.resources) return [];
+  const resources = index.resources;
+  const problems: SpringProblem[] = [];
+
+  // Contexts known only in part: a location among its roots or imports that is in a jar, or has
+  // a placeholder (or names no file, when the jars aren't known).
+  const hides = (location: string, bare: boolean) => {
+    if (location.includes('${')) return true;
+    if (!context.xmlInJar) return true;
+    const inJar = classpathPath(location, bare);
+    return inJar !== undefined && context.xmlInJar(inJar) !== undefined;
+  };
+  const partly = new Set<string>();
+  const unresolvedImports = new Map<SpringFile, SpringFile['imports']>();
+  for (const file of index.files.values()) {
+    const unresolved = file.imports.filter((i) => resources.resolveImport(i.resource, file.file, file.extension).length === 0 && !i.resource.includes('*'));
+    if (unresolved.length) unresolvedImports.set(file, unresolved);
+  }
+  for (const c of index.contexts) {
+    // The properties' locations are classpath paths without the prefix.
+    if (c.unresolvedRoots?.some((r) => hides(r, true))) partly.add(c.id);
+    if (c.files.some((f) => (unresolvedImports.get(index.files.get(f)!) ?? []).some((i) => hides(i.resource, false)))) partly.add(c.id);
+  }
+  const byId = new Map(index.contexts.map((c) => [c.id, c]));
+  const knownInPart = (id: string): boolean => {
+    for (let c: SpringContext | undefined = byId.get(id); c; c = c.parent ? byId.get(c.parent) : undefined) if (partly.has(c.id)) return true;
+    return false;
+  };
+
+  for (const file of index.files.values()) {
+    // Files in jars aren't yours to change, even in your own extensions' jars.
+    if (!context.isOwn(file.extension) || jarEntryOf(file.file)) continue;
+
+    // Imports Spring can't follow either.
+    if (context.xmlInJar) {
+      for (const i of unresolvedImports.get(file) ?? []) {
+        if (isPattern(i.resource)) continue;
+        const inJar = classpathPath(i.resource);
+        if (inJar !== undefined && context.xmlInJar(inJar)) continue;
+        problems.push({ severity: 'error', code: 'missing-import', message: `No file for the import "${i.resource}": Spring stops here when it starts`, location: i.location });
+      }
+    }
+
+    const used = new Map<string, SpringBean>();
+    for (const bean of file.beans) {
+      if (bean.block === undefined || bean.implicit || !(isBeanElement(bean) || UTIL_ELEMENTS.has(localOf(bean)))) continue;
+      for (const name of bean.names) {
+        const key = `${bean.block}:${name}`;
+        const first = used.get(key);
+        if (!first) {
+          used.set(key, bean);
+          continue;
+        }
+        const line = first.location.range.start.line + 1;
+        const both = isBeanElement(bean) && isBeanElement(first);
+        problems.push({
+          severity: both ? 'error' : 'warning',
+          code: 'duplicate-bean',
+          message: both
+            ? `"${name}" is already a bean of this <beans> element (line ${line}): Spring stops here when it starts`
+            : `"${name}" is defined again in this <beans> element: this one replaces the one on line ${line}`,
+          location: bean.location,
+        });
+      }
+    }
+
+    if (context.classExists) {
+      for (const bean of file.beans) {
+        const name = bean.className;
+        if (!name || !bean.classLocation || bean.implicit || /[${#]/.test(name) || JDK_PACKAGES.test(name) || context.classExists(name)) continue;
+        const simple = name.slice(Math.max(name.lastIndexOf('.'), name.lastIndexOf('$')) + 1);
+        const replacements = (context.classesNamed?.(simple) ?? []).filter((c) => c !== name).sort().slice(0, 3);
+        problems.push({ severity: 'error', code: 'unknown-class', message: `No class "${name}" in the project's sources, jars or generated classes`, location: bean.classLocation, ...(replacements.length ? { data: { replacements } } : {}) });
+      }
+    }
+
+    if (context.hasSetter) {
+      const contextId = index.contextsOf(file.file)[0];
+      for (const bean of file.beans) {
+        if (!bean.properties || bean.abstract || bean.factory || bean.implicit) continue;
+        const className = classOf(index, bean, contextId);
+        if (!className || /[${#]/.test(className)) continue;
+        for (const property of bean.properties) {
+          // Nested paths (a.b, map[key]) set a property of another object.
+          if (/[.[]/.test(property.name)) continue;
+          if (context.hasSetter(className, property.name) === false) {
+            problems.push({ severity: 'warning', code: 'unknown-property', message: `No setter for "${property.name}" in ${className} or its supertypes`, location: property.location });
+          }
+        }
+      }
+    }
+
+    const contexts = index.contextsOf(file.file).filter((id) => !knownInPart(id));
+    if (contexts.length === 0) continue;
+    const labelOf = (id: string) => byId.get(id)?.label ?? id;
+    const known = (id: string, name: string) => CONTEXT_SINGLETONS.has(name) || (byId.get(id)?.kind === 'web' && WEB_SINGLETONS.has(name)) || index.resolve(id, name) !== undefined;
+    for (const reference of file.references) {
+      const missing = contexts.filter((id) => !known(id, reference.name));
+      if (missing.length === 0) continue;
+      if (missing.length === contexts.length) {
+        const where = contexts.length === 1 ? `the ${labelOf(contexts[0]!)}` : `the contexts that read this file (${contexts.map(labelOf).join(', ')})`;
+        problems.push({
+          // An alias to a missing bean is accepted until something uses it.
+          severity: reference.role === 'alias' ? 'warning' : 'error',
+          code: 'unknown-bean',
+          message: `No Spring bean or alias "${reference.name}" in ${where}`,
+          location: reference.location,
+          data: { context: contexts[0]! },
+        });
+      } else {
+        const found = contexts.filter((id) => !missing.includes(id));
+        problems.push({
+          severity: 'warning',
+          code: 'bean-not-in-every-context',
+          message: `"${reference.name}" is in the ${found.map(labelOf).join(', ')}, but not in the ${missing.map(labelOf).join(', ')}, which reads this file too`,
+          location: reference.location,
+          data: { context: missing[0]! },
+        });
+      }
+    }
+  }
+  return problems;
+}

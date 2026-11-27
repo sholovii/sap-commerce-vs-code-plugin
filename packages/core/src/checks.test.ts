@@ -13,14 +13,14 @@ function codesIn(file: string): string[] {
 describe('the checks', () => {
   it('are all in the registry, and nothing else is', () => {
     const sources: Record<CheckKind, string> = {
-      configuration: 'problems.ts',
-      itemsXml: 'itemsChecks.ts',
-      beansXml: 'beansChecks.ts',
-      backoffice: 'backofficeChecks.ts',
+      configuration: 'project/problems.ts',
+      itemsXml: 'typeSystem/itemsChecks.ts',
+      beansXml: 'typeSystem/beansChecks.ts',
+      backoffice: 'backoffice/backofficeChecks.ts',
       impex: 'impex/analysis.ts',
       flexibleSearch: 'flexibleSearch/analysis.ts',
-      businessProcess: 'processXml.ts',
-      springXml: 'springChecks.ts',
+      businessProcess: 'processes/processXml.ts',
+      springXml: 'spring/springChecks.ts',
     };
     for (const [kind, file] of Object.entries(sources) as [CheckKind, string][]) {
       expect(CHECKS.filter((c) => c.kind === kind).map((c) => c.code).sort(), kind).toEqual(codesIn(file).sort());

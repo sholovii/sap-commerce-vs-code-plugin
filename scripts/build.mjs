@@ -2,7 +2,8 @@
 // and the extension tests into packages/client/out/test.
 //   node scripts/build.mjs               development build
 //   node scripts/build.mjs --watch       rebuild on change
-//   node scripts/build.mjs --production  minified, no tests, no source maps
+//   node scripts/build.mjs --production  for the VSIX: whitespace and syntax minified, no tests,
+//                                        no source maps
 import * as esbuild from 'esbuild';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -21,7 +22,9 @@ const common = {
   target: 'node22',
   external: ['vscode'],
   sourcemap: !production,
-  minify: production,
+  // Identifiers stay as written: errors reach us as stack traces pasted from the Output panel.
+  minifyWhitespace: production,
+  minifySyntax: production,
   logLevel: 'info',
   define: { __EXTENSION_VERSION__: JSON.stringify(version) },
 };

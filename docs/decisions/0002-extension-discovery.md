@@ -1,6 +1,6 @@
 # 0002: How extensions are discovered and ordered
 
-Date: 2026-11-25. Chunk 0.3. Code: `packages/core/src/discovery.ts`, `loadOrder.ts`,
+Date: 2026-11-25. Chunk 0.3. Code: `packages/core/src/project/discovery.ts`, `loadOrder.ts`,
 `localExtensions.ts`, `extensionInfo.ts`.
 
 ## Which extensions are loaded

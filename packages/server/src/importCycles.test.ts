@@ -1,11 +1,12 @@
-// No two modules of the server import each other at runtime, directly or through others. Type-only
-// imports (`import type`, `export type`) don't count: they're gone once compiled.
+// No two modules of the server, or of core, import each other at runtime, directly or through
+// others. Type-only imports (`import type`, `export type`) don't count: they're gone once compiled.
 import { readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import ts from 'typescript';
 import { describe, expect, it } from 'vitest';
 
 const SRC = import.meta.dirname;
+const CORE = path.resolve(SRC, '../../core/src');
 
 function sourceFiles(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
@@ -67,6 +68,15 @@ describe('imports between the modules of server/src', () => {
     const graph = new Map(sourceFiles(SRC).map((file) => [file, runtimeImports(file, readFileSync(file, 'utf8'))]));
     expect(graph.size).toBeGreaterThan(30);
     const cycles = findCycles(graph).map((cycle) => cycle.map((file) => path.relative(SRC, file)).join(' → '));
+    expect(cycles).toEqual([]);
+  });
+});
+
+describe('imports between the modules of core/src', () => {
+  it('has no cycle', () => {
+    const graph = new Map(sourceFiles(CORE).map((file) => [file, runtimeImports(file, readFileSync(file, 'utf8'))]));
+    expect(graph.size).toBeGreaterThan(40);
+    const cycles = findCycles(graph).map((cycle) => cycle.map((file) => path.relative(CORE, file)).join(' → '));
     expect(cycles).toEqual([]);
   });
 });

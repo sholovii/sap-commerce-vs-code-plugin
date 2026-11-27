@@ -1,6 +1,6 @@
 // Builds a FlexibleSearch query that finds the item a data row stands for: the row's unique
 // columns (all of its columns when none is unique) become conditions, references subqueries.
-import type { TypeIndex } from '../typeIndex';
+import type { TypeIndex } from '../typeSystem/typeIndex';
 import { effectiveModifiers, headerTypeCode, type ResolvedNode } from './analysis';
 import { resolveColumn } from './navigation';
 import type { ImpexAttribute, ImpexDocument, ImpexRow } from './parser';

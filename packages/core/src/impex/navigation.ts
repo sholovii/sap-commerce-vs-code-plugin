@@ -1,5 +1,5 @@
 // What the cursor is on in an ImpEx file, and where an ImpEx file uses types and attributes.
-import type { TypeIndex, TypeInfo } from '../typeIndex';
+import type { TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
 import { headerTypeCode, resolveAttribute, type ResolvedNode } from './analysis';
 import type { ImpexColumn, ImpexDocument, ImpexHeader, ImpexMacro, ImpexModifier, Span } from './parser';
 

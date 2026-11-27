@@ -5,7 +5,7 @@
 // navigation map back. What can't be resolved (a variable, a method call) becomes a placeholder
 // name, and the query is marked incomplete.
 import type { Span } from '../impex/parser';
-import type { TypeIndex } from '../typeIndex';
+import type { TypeIndex } from '../typeSystem/typeIndex';
 import { parseFlexibleSearch, type FxsDocument } from './parser';
 
 interface JavaToken {

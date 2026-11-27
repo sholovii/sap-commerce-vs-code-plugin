@@ -2,7 +2,7 @@ import { cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:f
 import os from 'node:os';
 import path from 'node:path';
 import { findLayoutsInFolder, type SpringFile } from '@vscode-hybris/core';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { FileCache } from './fileCache';
 import { sameImports, Workspace } from './workspace';
 
@@ -183,6 +183,7 @@ describe('Workspace', () => {
 describe('FileCache', () => {
   it('starts empty when the saved cache has another version', () => {
     const dir = mkdtempSync(path.join(os.tmpdir(), 'vscode-hybris-cache-'));
+    onTestFinished(() => rmSync(dir, { recursive: true, force: true }));
     const file = path.join(dir, 'a.txt');
     writeFileSync(file, 'x');
     const cacheFile = path.join(dir, 'cache.json');
@@ -192,6 +193,5 @@ describe('FileCache', () => {
     const v2 = new FileCache<string>(cacheFile, 'v2');
     v2.get(file, (t) => t);
     expect([v2.hits, v2.misses]).toEqual([0, 1]);
-    rmSync(dir, { recursive: true, force: true });
   });
 });

@@ -1,7 +1,7 @@
 # Implementation plan
 
-Status: phases 0–17 done (16.3 skipped), phase 18 (architecture) in progress; 7.2 is out of
-scope (no Windows machine to run it on). Last updated 2026-11-27.
+Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
+on). Last updated 2026-11-27.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -39,7 +39,10 @@ What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ```
 packages/
-  core/      pure TypeScript, no VS Code imports: project discovery, parsers, indexes
+  core/      pure TypeScript, no VS Code imports: project discovery, parsers, indexes;
+             src/ in folders by area (project, typeSystem, spring, java, backoffice,
+             processes, testRunning, impex, flexibleSearch), shared pieces at the top,
+             all behind the one barrel src/index.ts
   server/    language server: definition, hover, completion, diagnostics, symbols
   client/    the VS Code extension: activation, tree view, commands, Test Explorer,
              links to Red Hat Java and Red Hat XML
@@ -168,7 +171,7 @@ docs/        spike results and decisions
 | 18.6 | Caches: SAP's files apart from the project's | 1 | 18.5 | done |
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
-| 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | todo |
+| 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | | **Total** | **about 162–213** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -1927,4 +1930,52 @@ Needs: 18.2.
 - `npm run package` builds with `--production`. The production build keeps identifiers
   (whitespace and syntax only), so a stack trace from the Output panel stays readable.
 - A decision record for the phase in `docs/decisions`.
+- Outcome: `core/src` is in folders by area, moved with `git mv` (56 files, tests with their
+  modules), only import paths and the fixture paths relative to a test's folder changed:
+  `project/` (layout, discovery, localExtensions, extensionInfo, loadOrder, properties, and
+  problems, the configuration's problem type, which only those use), `typeSystem/` (itemsXml,
+  typeIndex, itemsChecks, beansXml, beansChecks), `spring/` (springXml, springIndex,
+  springChecks, componentScan, javaSpring, with `spring.test.ts` and `backofficeModules.test.ts`,
+  which tests the Spring index's Backoffice contexts), `java/` (javaFiles, javaOutline,
+  classFile, jarContents, jarWriter, javaClasspath, classpathBundles, librarySources,
+  `java.test.ts`), `backoffice/`, `processes/` (processXml), `testRunning/` (testDiscovery,
+  junitReport, debugPort, `tests.test.ts`), beside `impex/` and `flexibleSearch/`. At the top:
+  index, xml, text, readText, checks and paths (path comparisons that layout, extensionInfo,
+  localExtensions, javaFiles, processXml, componentScan and springIndex all use). The barrel
+  exports the same 190 values (listed before and after, identical); `tsc` over server, client
+  and core's smoke files checks the types. `checks.test.ts` names the checkers' sources by path,
+  updated. Core has no import cycle; `importCycles.test.ts` now checks `core/src` too (+1). The
+  paths in the Outcomes above predate the move.
+- The tests named after phases: client `phase2` → `springAndJava`, `phase8` →
+  `processesAndComponentScan`, `phase15` → `springChecks`, `phase10` → `settings` (check
+  settings, ImpEx formatting, the project-wide scope), split along its suites into `java` (the
+  Java navigation status, Model classes from your own code) and `antTasks`, `phase16` →
+  `springJars`, split into `gitViews` (read-only views of a Java file); server
+  `features/phase2` → `features/navigation`. Tests and suite titles unchanged (the client's
+  suite is still called "Phase 2 on fixtures/shop"); the extension profiles run 60, 2 and 64
+  as before. The old compiled files in `client/out/test` were removed by hand: the build doesn't
+  clean that folder, and vscode-test runs whatever `*.test.js` is in it.
+- `npm run package` builds with `--production`, which now minifies whitespace and syntax and
+  keeps identifiers, with no source maps and no test bundles. Sizes of extension.js and
+  server.js: development 1,178,387 and 1,050,162 bytes, fully minified 564,861 and 525,983, the
+  new production 831,358 and 772,321. The VSIX (48 files: manifest, readme, changelog, the two
+  bundles, icons, grammars, snippets, walkthrough, screenshots; no sources, maps or tests) went
+  from 3,539,948 bytes (development bundles) to 3,472,765: the screenshots are most of it and
+  JavaScript compresses well. The production server.js run over stdio on the shop fixture
+  answers initialize, serverInfo and a hover and exits with 0 after shutdown and exit; a throw
+  put into a copy of it is logged as `at validateImpex (…/server.js:16:15899)`, `at
+  impexDiagnostics (…)`, `at async guard (…)`.
+- `docs/decisions/0004-server-structure.md`: the structure of phase 18 and the rule that keeps
+  each part.
+- Folders left in the temp directory: `npm test` left one `hybris-classpath-`, `jdk-`,
+  `library-sources-`, `jar-contents-` and `backoffice-modules-` folder and 13 `jar-` folders per
+  run (javaClasspath, librarySources, jarContents and backofficeModules tests in core; the jar
+  folders were what librarySources' jars were packed from), and workspace.test.ts's cache test
+  removed its folder only when it passed. Each now removes what it made, pass or fail
+  (`afterAll`, `onTestFinished`); nothing of ours is left after `npm test` and the extension
+  tests. The 5,544 folders earlier runs left were not removed.
+- A business process file named with `.XML` was real: its closed-file problems were published,
+  but opened it had no kind (no hover, navigation or fixes). The open-file test and `whileOpen`
+  now take `.xml` in any case, like the closed-file test; `serverFeatures.test.ts` (+1, on a copy
+  of the fixture) failed before the fix.
 

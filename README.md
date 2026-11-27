@@ -137,7 +137,7 @@ npm install
 | `npm run test:smoke` | The same tests on a real project (see below) |
 | `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java, `items.xml`, `beans.xml`, Backoffice config) on all its files |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
-| `npm run package` | Build and package the extension as `vscode-hybris.vsix` |
+| `npm run package` | Build for production (whitespace and syntax minified, names kept so stack traces stay readable; no source maps) and package the extension as `vscode-hybris.vsix` |
 | `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |
 
 To try the extension, press F5 in VS Code and pick **Run extension (fixture)**, which

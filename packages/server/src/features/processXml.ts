@@ -185,10 +185,13 @@ const parseDefinition = (text: string): ProcessDefinition => parseProcessXml(tex
 
 const processHere = (here: Here): ProcessHere => ({ project: here.project, uri: here.uri, file: here.file, text: here.text, offset: here.offset, definition: here.parsed(parseDefinition) });
 
+/** `.xml` in any case: an open file and a closed one are recognised alike. */
+const isXmlFile = (fileOrUri: string) => fileOrUri.toLowerCase().endsWith('.xml');
+
 /** Business process definitions: XML files known by their root element. */
 export const processFile: FileKind = {
   name: 'process',
-  inProject: (_project, file, text) => file.endsWith('.xml') && isProcessDefinition(text),
+  inProject: (_project, file, text) => isXmlFile(file) && isProcessDefinition(text),
   withoutProject: (_path, text) => isProcessDefinition(text),
   definition: (here) => processDefinition(processHere(here)),
   references: (here, includeDeclaration) => processReferences(processHere(here), includeDeclaration),
@@ -201,10 +204,10 @@ export const processFile: FileKind = {
   compiledBean: (here) => processBeanAt(processHere(here)),
   problems: {
     checks: 'businessProcess',
-    whileOpen: (document) => document.uri.endsWith('.xml') && isProcessDefinition(document.getText()),
+    whileOpen: (document) => isXmlFile(document.uri) && isProcessDefinition(document.getText()),
     open: (here) => processDiagnostics(processHere(here)),
     saved: {
-      of: (file, text) => file.toLowerCase().endsWith('.xml') && isProcessDefinition(text),
+      of: (file, text) => isXmlFile(file) && isProcessDefinition(text),
       check(project, file, text) {
         const definition = parseProcessXml(text);
         return definition ? processDiagnostics({ project, uri: toUri(file), file, text, definition }) : undefined;

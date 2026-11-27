@@ -1,5 +1,8 @@
 // The requests server.test.ts doesn't cover, over the protocol: what each kind of file answers.
+import { cpSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { findLayoutsInFolder } from '@vscode-hybris/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CodeActionRequest,
@@ -16,6 +19,7 @@ import {
   DocumentSymbolRequest,
   FileChangeType,
   FoldingRangeRequest,
+  HoverRequest,
   PrepareRenameRequest,
   ReferencesRequest,
   RenameRequest,
@@ -388,5 +392,39 @@ describe('an open file over its problems as saved, with the project-wide checks 
     await server.diagnostics(uri, (d) => d.some((p) => String(p.message).includes('Warrantie')));
     await server.settled();
     expect(messages()).toEqual([['Unknown type "Warrantie"'], [], ['Unknown type "Warranti"'], ['Unknown type "Warrantie"']]);
+  });
+});
+
+describe('a business process file named with .XML, with the project-wide checks on', () => {
+  let root: string;
+  let file: string;
+
+  beforeAll(async () => {
+    // A copy of the fixture whose process file has an upper-case extension and an unknown node.
+    root = mkdtempSync(path.join(os.tmpdir(), 'vscode-hybris-process-'));
+    cpSync(path.dirname(HYBRIS_DIR), root, { recursive: true });
+    const resources = path.join(root, 'hybris', shopcore, 'resources');
+    file = path.join(resources, 'shopcore/processes/warranty-process.XML');
+    renameSync(path.join(resources, 'shopcore/processes/warranty-process.xml'), file);
+    writeFileSync(file, readFileSync(file, 'utf8').replace('to="success"', 'to="sucess"'));
+    const spring = path.join(resources, 'shopcore-spring.xml');
+    writeFileSync(spring, readFileSync(spring, 'utf8').replace('processes/warranty-process.xml', 'processes/warranty-process.XML'));
+    server = await startServer({ initializationOptions: { layouts: findLayoutsInFolder(root), workspaceFolders: [root], checks: { scope: 'customExtensions' } } });
+  });
+  afterAll(async () => {
+    await server?.stop();
+    rmSync(root, { recursive: true, force: true });
+  });
+
+  it('is a process file when open as well as when closed', async () => {
+    const uri = URI.file(file).toString();
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: { scope: 'customExtensions' } } } });
+    expect((await server.diagnostics(uri, (d) => d.length > 0)).map((d) => d.code)).toEqual(['unknown-node']);
+    const process = await server.open(file);
+    const hover = await server.client.sendRequest(HoverRequest.type, { textDocument: process.textDocument, position: process.at('id="checkWarranty"', 0, 5) });
+    expect((hover?.contents as { value: string } | undefined)?.value ?? '').toContain('**checkWarranty**: action');
+    const problems = await server.diagnostics(uri, (d) => d.length > 0);
+    const actions = (await server.client.sendRequest(CodeActionRequest.type, { textDocument: process.textDocument, range: problems[0]!.range, context: { diagnostics: problems } })) as CodeAction[];
+    expect(actions.map((a) => a.title)).toContain('Change to "success"');
   });
 });

@@ -1,6 +1,6 @@
 # 0003: Spring contexts and which bean wins
 
-Date: 2026-11-25. Chunks 2.4 and 2.5. Code: `packages/core/src/springXml.ts`,
+Date: 2026-11-25. Chunks 2.4 and 2.5. Code: `packages/core/src/spring/springXml.ts`,
 `springIndex.ts`.
 
 ## Contexts

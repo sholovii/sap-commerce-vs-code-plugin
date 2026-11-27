@@ -1,6 +1,6 @@
 // What the parts of an ImpEx header mean in the type system, and what's wrong with them.
 import type { ProblemData } from '../checks';
-import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeIndex';
+import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
 import type { ImpexAttribute, ImpexBlock, ImpexDocument, ImpexHeader, ImpexModifier, Span } from './parser';
 
 export interface ResolvedNode {
