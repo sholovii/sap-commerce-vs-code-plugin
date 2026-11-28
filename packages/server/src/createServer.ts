@@ -806,6 +806,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   /** After an edit of a Java or Spring XML file: the project's problems again if it reads other properties now. */
   function schedulePropertyReadCheck(project: ProjectState, file: string, delayMs: number): void {
+    if (disposed) return;
     cancel(pendingPropertyReads.get(file));
     pendingPropertyReads.set(
       file,
@@ -1146,7 +1147,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       cancel(pendingProjectChecks);
       cancel(pendingReview);
       flushCacheSave();
-      for (const pending of [pendingUpdates, pendingValidations]) {
+      for (const pending of [pendingUpdates, pendingValidations, pendingPropertyReads]) {
         for (const timer of pending.values()) cancel(timer);
         pending.clear();
       }

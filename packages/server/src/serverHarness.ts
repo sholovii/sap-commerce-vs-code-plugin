@@ -23,6 +23,7 @@ import {
   type Diagnostic,
   type FileChangeType,
   type InitializeResult,
+  type Logger,
   type Registration,
   type Position,
   type WatchDog,
@@ -97,7 +98,7 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   // The node entry's watchdog ends the process on exit and when the parent process is gone; here
   // exit only ends the test's server.
   const watchDog: WatchDog = { shutdownReceived: false, initialize: () => {}, exit: () => exited() };
-  const connection = createConnection((logger) => createProtocolConnection(toServer, toClient, logger), watchDog, ProposedFeatures.all);
+  const connection = createConnection((logger) => createProtocolConnection(toServer, toClient, quietOnceClosed(logger)), watchDog, ProposedFeatures.all);
   const server = createServer(connection, { version: options.version ?? '0.0.0-test' });
 
   const client = createProtocolConnection(toClient, toServer);
@@ -153,17 +154,30 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
     });
   }
 
+  // The server writes one message at a time, in order: once an answer arrives, what it sent
+  // before has arrived too (an error answers, as no handler has the method).
+  // A connection closed meanwhile (the test stopped the server) throws at once: nothing to wait for.
+  async function flush(): Promise<void> {
+    try {
+      await client.sendRequest('harness/flush');
+    } catch {
+      // No handler, or closed.
+    }
+  }
+
+  // A settled() can still be running when the test stops the server: diagnostics() starts one
+  // and doesn't wait for it. Once stop() has begun it sends nothing more, and stop() waits for
+  // the round trips under way, so no request reaches the server while the streams close.
+  let stopping = false;
+  const roundTrips = new Set<Promise<void>>();
+  function roundTrip(): Promise<void> {
+    if (stopping) return Promise.resolve();
+    const trip: Promise<void> = flush().finally(() => roundTrips.delete(trip));
+    roundTrips.add(trip);
+    return trip;
+  }
+
   async function settled(): Promise<void> {
-    // The server writes one message at a time, in order: once an answer arrives, what it sent
-    // before has arrived too (an error answers, as no handler has the method).
-    // A connection closed meanwhile (the test stopped the server) throws at once: nothing to wait for.
-    const roundTrip = async () => {
-      try {
-        await client.sendRequest('harness/flush');
-      } catch {
-        // No handler, or closed.
-      }
-    };
     await roundTrip();
     await server.idle();
     await roundTrip();
@@ -234,19 +248,46 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
       await client.sendNotification(DidChangeWatchedFilesNotification.type, { changes: changes.map(({ file, type }) => ({ uri: URI.file(path.resolve(HYBRIS_DIR, file)).toString(), type })) });
     },
     async stop() {
+      stopping = true;
       await client.sendRequest(ShutdownRequest.type);
       await client.sendNotification(ExitNotification.type);
       await exit;
       await server.dispose();
+      await Promise.all(roundTrips);
       // The server writes one message at a time, in order: once the answer to a request sent now
       // arrives (an error, as no handler has the method), the notifications it queued before
       // (problems, log lines) are written too. Closing with them pending fails their writes.
-      await client.sendRequest('harness/flush').catch(() => {});
+      await flush();
       client.dispose();
       connection.dispose();
       toServer.destroy();
       toClient.destroy();
     },
+  };
+}
+
+/**
+ * The server connection's logger, which writes to the client. A request the test didn't wait for
+ * can still be in the server's hands when stop() closes the streams: its answer isn't written,
+ * the connection library reports that to this logger, and the connection, disposed by then,
+ * throws instead of logging. Nothing catches that throw (an unhandled rejection in the test run),
+ * and there is no one left to tell, so the line is dropped. In VS Code the process ends at exit.
+ */
+function quietOnceClosed(logger: Logger): Logger {
+  const quiet =
+    (write: (message: string) => void) =>
+    (message: string): void => {
+      try {
+        write(message);
+      } catch {
+        // The connection is closed or disposed.
+      }
+    };
+  return {
+    error: quiet((message) => logger.error(message)),
+    warn: quiet((message) => logger.warn(message)),
+    info: quiet((message) => logger.info(message)),
+    log: quiet((message) => logger.log(message)),
   };
 }
 
