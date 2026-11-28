@@ -140,7 +140,15 @@
       {
         "language": "impex",
         "scopeName": "source.impex",
-        "path": "./syntaxes/impex.tmLanguage.json"
+        "path": "./syntaxes/impex.tmLanguage.json",
+        "embeddedLanguages": {
+          "meta.embedded.line.beanshell": "java",
+          "meta.embedded.block.beanshell": "java",
+          "meta.embedded.line.groovy": "groovy",
+          "meta.embedded.block.groovy": "groovy",
+          "meta.embedded.line.javascript": "javascript",
+          "meta.embedded.block.javascript": "javascript"
+        }
       },
       {
         "language": "flexiblesearch",
@@ -2702,6 +2710,26 @@
         "category": "SAP Commerce"
       },
       {
+        "command": "hybris.impex.moveColumnLeft",
+        "title": "Move ImpEx Column Left",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.impex.moveColumnRight",
+        "title": "Move ImpEx Column Right",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.impex.insertColumn",
+        "title": "Insert ImpEx Column After",
+        "category": "SAP Commerce"
+      },
+      {
+        "command": "hybris.impex.removeColumn",
+        "title": "Remove ImpEx Column",
+        "category": "SAP Commerce"
+      },
+      {
         "command": "hybris.java.setUp",
         "title": "Set Up Java Navigation",
         "category": "SAP Commerce",
@@ -2752,6 +2780,12 @@
         }
       ]
     },
+    "submenus": [
+      {
+        "id": "hybris.impex.column",
+        "label": "ImpEx Column"
+      }
+    ],
     "menus": {
       "view/title": [
         {
@@ -2788,6 +2822,22 @@
           "when": "hybris.active && editorLangId == impex"
         },
         {
+          "command": "hybris.impex.moveColumnLeft",
+          "when": "hybris.active && editorLangId == impex"
+        },
+        {
+          "command": "hybris.impex.moveColumnRight",
+          "when": "hybris.active && editorLangId == impex"
+        },
+        {
+          "command": "hybris.impex.insertColumn",
+          "when": "hybris.active && editorLangId == impex"
+        },
+        {
+          "command": "hybris.impex.removeColumn",
+          "when": "hybris.active && editorLangId == impex"
+        },
+        {
           "command": "hybris.java.setUp",
           "when": "hybris.active"
         },
@@ -2820,11 +2870,34 @@
           "when": "hybris.active"
         }
       ],
+      "hybris.impex.column": [
+        {
+          "command": "hybris.impex.moveColumnLeft",
+          "group": "1_move@1"
+        },
+        {
+          "command": "hybris.impex.moveColumnRight",
+          "group": "1_move@2"
+        },
+        {
+          "command": "hybris.impex.insertColumn",
+          "group": "2_change@1"
+        },
+        {
+          "command": "hybris.impex.removeColumn",
+          "group": "2_change@2"
+        }
+      ],
       "editor/context": [
         {
           "command": "hybris.impex.rowToFlexibleSearch",
           "when": "hybris.active && editorLangId == impex",
           "group": "navigation@90"
+        },
+        {
+          "submenu": "hybris.impex.column",
+          "when": "hybris.active && editorLangId == impex",
+          "group": "navigation@91"
         },
         {
           "command": "hybris.java.goToDeclaration",

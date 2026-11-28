@@ -108,6 +108,40 @@ async function eventually<T>(probe: () => Promise<T | undefined> | T | undefined
     await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
   });
 
+  test('moves, inserts and removes a column, the cursor following it, and says why when it cannot', async () => {
+    const document = await vscode.workspace.openTextDocument({ language: 'impex', content: 'INSERT Warranty;code;years\n;a;1\n;b;"two;\nlines"\n' });
+    const editor = await vscode.window.showTextDocument(document);
+    editor.selection = new vscode.Selection(0, 17, 0, 17);
+    assert.equal(await vscode.commands.executeCommand('hybris.impex.moveColumnRight'), true);
+    assert.equal(document.getText(), 'INSERT Warranty;years;code\n;1;a\n;"two;\nlines";b\n');
+    assert.deepEqual([editor.selection.active.line, editor.selection.active.character], [0, 22]);
+    assert.equal(await vscode.commands.executeCommand('hybris.impex.moveColumnRight'), 'This is the last column already.');
+    assert.equal(await vscode.commands.executeCommand('hybris.impex.insertColumn'), true);
+    assert.equal(document.getText(), 'INSERT Warranty;years;code;\n;1;a\n;"two;\nlines";b\n');
+    assert.equal(await vscode.commands.executeCommand('hybris.impex.removeColumn'), true);
+    // One undo step each.
+    await vscode.commands.executeCommand('undo');
+    await vscode.commands.executeCommand('undo');
+    await vscode.commands.executeCommand('undo');
+    assert.equal(document.getText(), 'INSERT Warranty;code;years\n;a;1\n;b;"two;\nlines"\n');
+    await vscode.commands.executeCommand('workbench.action.revertAndCloseActiveEditor');
+  });
+
+  test('highlights script lines in their language, with VS Code\'s grammars', async () => {
+    const scripts = vscode.Uri.file(path.join(importDir, 'sampledata-scripts.impex'));
+    await vscode.window.showTextDocument(scripts);
+    const tokens = await vscode.commands.executeCommand<{ c: string; t: string }[]>('_workbench.captureSyntaxTokens', scripts);
+    const scopes = (text: string) => tokens.find((t) => t.c.trim() === text)?.t ?? '';
+    assert.match(scopes('if'), /meta\.embedded\.line\.groovy .*keyword\.control\.groovy/);
+    assert.match(scopes('def'), /meta\.embedded\.block\.groovy/);
+    assert.match(scopes('getBoolean'), /meta\.embedded\.line\.beanshell .*\.java/);
+    assert.match(scopes('JavaScript runs too'), /meta\.embedded\.line\.javascript .*string\.quoted\.single\.js/);
+    // The rows after a script are ImpEx again.
+    assert.doesNotMatch(scopes('scripted-2'), /meta\.embedded/);
+    assert.doesNotMatch(scopes('scripted-3'), /meta\.embedded/);
+    await vscode.commands.executeCommand('workbench.action.closeActiveEditor');
+  });
+
   test('completes attributes after ;', async () => {
     const document = await vscode.workspace.openTextDocument({ language: 'impex', content: 'INSERT_UPDATE Warranty;' });
     await vscode.window.showTextDocument(document);

@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { scopesOf, tokenize } from './tokenize';
+import { createTokenizer, scopesOf, tokenize } from './tokenize';
 
 const shopcore = path.resolve(import.meta.dirname, '../../../../fixtures/shop/hybris/bin/custom/shop/shopcore/resources');
 const read = (file: string) => readFileSync(path.join(shopcore, file), 'utf8');
@@ -14,7 +14,7 @@ describe('ImpEx grammar', async () => {
   it('highlights comments and BeanShell lines', () => {
     expect(last(scopesOf(essential, '# Warranties shipped with every installation.'))).toBe('comment.line.number-sign.impex');
     expect(last(scopesOf(sample, '#%'))).toBe('punctuation.definition.directive.impex');
-    expect(last(scopesOf(sample, 'impex.setLocale(Locale.ENGLISH);'))).toBe('meta.embedded.line.script.impex');
+    expect(last(scopesOf(sample, 'impex.setLocale(Locale.ENGLISH);'))).toBe('meta.embedded.line.beanshell');
   });
 
   it('highlights macro definitions and uses', () => {
@@ -43,6 +43,53 @@ describe('ImpEx grammar', async () => {
     expect(last(scopesOf(sample, '$START_USERRIGHTS'))).toBe('keyword.control.userrights.begin.impex');
     expect(last(scopesOf(sample, '$END_USERRIGHTS'))).toBe('keyword.control.userrights.end.impex');
     expect(last(scopesOf(sample, '+'))).toBe('constant.language.permission.impex');
+  });
+});
+
+describe('ImpEx script lines', async () => {
+  // Stands for the grammars VS Code embeds: a rule over several lines and strings, as Java's and Groovy's have.
+  const stub = (scopeName: string, suffix: string) => ({
+    scopeName,
+    patterns: [
+      { begin: '\\(', end: '\\)', name: `meta.parens.${suffix}`, patterns: [{ include: '$self' }] },
+      { begin: '"', end: '"', name: `string.quoted.double.${suffix}` },
+      { match: '\\b(if|def)\\b', name: `keyword.control.${suffix}` },
+    ],
+  });
+  const tokenizeWith = createTokenizer({ 'source.groovy': stub('source.groovy', 'groovy'), 'source.java': stub('source.java', 'java'), 'source.js': stub('source.js', 'js') });
+  const scripts = await tokenizeWith('source.impex', read('shopcore/import/sampledata-scripts.impex'));
+  const onLine = (tokens: typeof scripts, line: number) => tokens.filter((t) => t.line === line && t.text.trim());
+
+  it('embeds the language of each line: BeanShell without one, Groovy and JavaScript with one', () => {
+    expect(scopesOf(scripts, 'groovy')).toContain('keyword.other.script-language.impex');
+    expect(scopesOf(scripts, 'beforeEach')).toContain('keyword.control.marker.impex');
+    expect(scopesOf(scripts, 'if')).toEqual(['source.impex', 'meta.script.groovy.impex', 'meta.embedded.line.groovy', 'keyword.control.groovy']);
+    expect(scopesOf(scripts, 'def')).toEqual(['source.impex', 'meta.script.groovy.impex', 'meta.embedded.block.groovy', 'keyword.control.groovy']);
+    expect(last(scopesOf(scripts, 'js'))).toBe('keyword.other.script-language.impex');
+    expect(onLine(scripts, 14).at(-1)?.scopes).toContain('meta.embedded.line.javascript');
+    // #% if: … is BeanShell, and #% endif: only a marker.
+    expect(onLine(scripts, 11).at(-1)?.scopes).toContain('meta.embedded.line.beanshell');
+    expect(onLine(scripts, 13).map((t) => last(t.scopes))).toEqual(['punctuation.definition.directive.impex', 'keyword.control.marker.impex']);
+    expect(onLine(scripts, 10).map((t) => last(t.scopes))).toEqual(['punctuation.definition.directive.impex', 'keyword.control.marker.impex']);
+  });
+
+  it('reads a quoted script over several lines up to its closing quote', () => {
+    // "" is a quote, also inside the embedded code's brackets, so the text between stays code, and nothing runs on.
+    expect(last(scopesOf(scripts, '""'))).toBe('constant.character.escape.impex');
+    expect(scopesOf(scripts, '""')).toContain('meta.parens.groovy');
+    expect(scopesOf(scripts, 'imported ${item.code}; done')).toEqual(['source.impex', 'meta.script.groovy.impex', 'meta.embedded.block.groovy', 'meta.parens.groovy']);
+    expect(onLine(scripts, 8).map((t) => last(t.scopes))).toEqual(['punctuation.definition.string.end.impex', 'punctuation.separator.impex']);
+    expect(onLine(scripts, 9).every((t) => !t.scopes.some((s) => s.startsWith('meta.script')))).toBe(true);
+  });
+
+  it('ends an unquoted script line with its line, whatever its code leaves open', async () => {
+    const tokens = await tokenizeWith('source.impex', 'INSERT Warranty;code\n#% impex.info("x" + (1\n;w1\n#%groovy% def s = "never closed\n;w2\n');
+    expect(onLine(tokens, 1).at(-1)?.scopes).toContain('meta.parens.java');
+    for (const line of [2, 4]) expect(onLine(tokens, line).flatMap((t) => t.scopes.filter((s) => s.startsWith('meta.')))).toEqual([]);
+  });
+
+  it('leaves embedded code untokenized without the embedded grammars', async () => {
+    expect(scopesOf(await tokenize('source.impex', '#% impex.setLocale(Locale.ENGLISH);'), 'impex.setLocale(Locale.ENGLISH);')).toEqual(['source.impex', 'meta.script.beanshell.impex', 'meta.embedded.line.beanshell']);
   });
 });
 

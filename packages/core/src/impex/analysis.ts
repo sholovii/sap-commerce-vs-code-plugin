@@ -259,7 +259,7 @@ export function documentIdRepeats(
 }
 
 function repeatOf(doc: ImpexDocument, types: TypeIndex, rowsOf: Map<ImpexRow, ImpexBlock>, a: DocumentIdValue, b: DocumentIdValue): DocumentIdRepeat {
-  const between = doc.directives.some((d) => d.start > a.span.start && d.start < b.span.start && /^"?#%\s*if\s*:/.test(doc.text.slice(d.start, d.end)));
+  const between = doc.directives.some((d) => d.marker === 'if' && d.start > a.span.start && d.start < b.span.start);
   if (between) return 'alternative';
   const blockA = rowsOf.get(a.row);
   const blockB = rowsOf.get(b.row);

@@ -26,7 +26,9 @@ Completion for types, attributes, modifiers, enum values and macros; validation 
 values and macros as you type, with quick fixes; formatting that lines up the columns; and
 navigation from any column to its `items.xml`. Document ids (`&name`) go from a use to the row
 that defines them, and rename in the file; translator and processor classes go to their source,
-a job's `springId` to its Spring bean, and a trigger's cron expression reads in words.
+a job's `springId` to its Spring bean, and a trigger's cron expression reads in words. Script
+lines are highlighted as Groovy, BeanShell or JavaScript; a value's hover names its column; and
+commands move, insert and remove a column with its values.
 
 ![Completion of a Warranty's attributes in an ImpEx header](packages/client/images/screenshots/impex-completion.png)
 

@@ -2,9 +2,9 @@
 // notification with the types of its parameters and result, which both sides use, so they can't
 // disagree. Bundled into both the extension and the server: at runtime this imports only
 // vscode-jsonrpc's message types, which both bundles have already (no server or client library).
-import type { ExtensionArea, HybrisLayout, JavaClasspath, LoadReason, PackedClassFolder, Range, TestClass, TypeKind } from '@vscode-hybris/core';
+import type { ExtensionArea, HybrisLayout, ImpexColumnCommand, JavaClasspath, LoadReason, PackedClassFolder, Range, TestClass, TypeKind } from '@vscode-hybris/core';
 import { NotificationType0, RequestType, RequestType0 } from 'vscode-jsonrpc';
-import type { Command, TextDocumentPositionParams } from 'vscode-languageserver';
+import type { Command, Position, TextDocumentPositionParams, TextEdit } from 'vscode-languageserver';
 
 /** Same shape as an LSP Location. */
 export interface Location {
@@ -147,6 +147,19 @@ export interface ServerInfo {
 /** Custom request: the FlexibleSearch query for the ImpEx data row at a position. */
 export const IMPEX_ROW_QUERY_METHOD = 'hybris/impexRowQuery';
 export const IMPEX_ROW_QUERY_REQUEST = new RequestType<TextDocumentPositionParams, ImpexRowQuery | null, void>(IMPEX_ROW_QUERY_METHOD);
+
+/**
+ * Custom request: a column command on the ImpEx block at a position: the edits and where the
+ * cursor goes after them, or why it isn't done. Null when the document isn't an ImpEx file.
+ */
+export const IMPEX_COLUMN_METHOD = 'hybris/impexColumn';
+export const IMPEX_COLUMN_REQUEST = new RequestType<ImpexColumnParams, ImpexColumnAnswer | null, void>(IMPEX_COLUMN_METHOD);
+
+export interface ImpexColumnParams extends TextDocumentPositionParams {
+  command: ImpexColumnCommand;
+}
+
+export type ImpexColumnAnswer = { edits: TextEdit[]; cursor: Position } | { refused: string };
 
 /**
  * For a bean name at a position whose bean is a compiled class without source (a component in

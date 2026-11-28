@@ -1,0 +1,15 @@
+# Script lines: BeanShell without a language, Groovy and JavaScript with one, and the markers
+# that run code around every row of a block or import rows only when a condition holds.
+INSERT_UPDATE Warranty;code[unique=true];name[lang=en];years;type(code)
+#%groovy% beforeEach: if (line.get(1) == 'skip') { line.clear() }
+;scripted-1;Scripted warranty one;1;STANDARD
+"#%groovy% afterEach:
+    def item = impex.lastImportedItem
+    impex.info(""imported ${item.code}; done"")
+";
+;scripted-2;Scripted warranty two;2;EXTENDED
+#% afterEach:end
+#% if: de.hybris.platform.util.Config.getBoolean("shop.scripts.extra", false)
+;scripted-3;Scripted warranty three;3;STANDARD
+#% endif:
+#%js% impex.info('JavaScript runs too')

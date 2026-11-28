@@ -110,7 +110,9 @@ Cases it covers:
   cron expression, products with a `&productRef` column that warranties use (one defined further
   down), a translator given by a macro (`WarrantyYearsTranslator`, a source of `shopcore`) and a
   cell decorator in `commercefacadesserver.jar`. `core-items.xml` has stubs of the cron job types
-  (`Job`, `ServicelayerJob`, `CronJob`, `Trigger`), at its end. All three files validate without
+  (`Job`, `ServicelayerJob`, `CronJob`, `Trigger`), at its end. `sampledata-scripts.impex` has
+  script lines in BeanShell, Groovy and JavaScript, a quoted one over several lines, and the
+  `beforeEach:`, `afterEach:` and `if:` markers with their ends. All four files validate without
   problems; the ImpEx tests rely on that, and on the line numbers of the declarations in
   `shopcore-items.xml` and `core-items.xml`.
 - **FlexibleSearch.** A `.fxs` file (a join, a localized attribute, a parameter), a `.pgq`

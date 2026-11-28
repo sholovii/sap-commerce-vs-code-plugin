@@ -32,7 +32,7 @@ import {
 } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
 import { polyglotFile } from './features/flexibleSearch';
-import { SERVER_INFO_METHOD } from './protocol';
+import { IMPEX_COLUMN_REQUEST, SERVER_INFO_METHOD } from './protocol';
 import { HYBRIS_DIR, startServer, type TestDocument, type TestServer } from './serverHarness';
 
 const shopcore = 'bin/custom/shop/shopcore';
@@ -107,12 +107,14 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
+        `${shopcore}/resources/shopcore/import/sampledata-scripts.impex:3:14`,
         `${shopcore}/resources/shopcore-spring.xml:33:35`,
       ]);
       expect(await references(items, 'qualifier="years"', 12)).toEqual([
         `${shopcore}/resources/shopcore-items.xml:46:27`,
         `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:62`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`,
+        `${shopcore}/resources/shopcore/import/sampledata-scripts.impex:3:55`,
       ]);
     });
 
@@ -153,6 +155,7 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
+        `${shopcore}/resources/shopcore/import/sampledata-scripts.impex:3:14`,
       ];
       const impex = await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`);
       expect(await references(impex, 'INSERT_UPDATE Warranty', 15)).toEqual(declarations);
@@ -325,9 +328,32 @@ describe('requests by kind of file', () => {
       // springId: the bean of the core context, from a row and from the column's default.
       expect(await definition(impex, ';warrantyReminderJob', 3)).toEqual([`${shopcore}/resources/shopcore-spring.xml:125:11`]);
       expect(await definition(impex, 'default=warrantyReminderJob', 10)).toEqual([`${shopcore}/resources/shopcore-spring.xml:125:11`]);
-      expect(await hover(';warrantyReminderJob', 3)).toMatch(/^\*\*warrantyReminderJob\*\* \(`com\.example\.shop\.core\.warranty\.impl\.WarrantyReminderJob`\)/);
-      expect(await hover('0 0 2 ? * MON-FRI', 3)).toMatch(/^\*\*Cron expression\*\* \(Quartz, seconds first\)\n\nAt 02:00, on Monday through Friday\.\n\n\| Field \| Value \| Means \|/);
+      // On a value: its column, then what the value is.
+      expect(await hover(';warrantyReminderJob', 3)).toMatch(
+        /^\*\*Column 2 of 2\*\*: `springId\[default=warrantyReminderJob\]`\n\n`ServicelayerJob\.springId`: `java\.lang\.String` · default `warrantyReminderJob`\n\n---\n\n\*\*warrantyReminderJob\*\* \(`com\.example\.shop\.core\.warranty\.impl\.WarrantyReminderJob`\)/,
+      );
+      expect(await hover('0 0 2 ? * MON-FRI', 3)).toMatch(/\n\n---\n\n\*\*Cron expression\*\* \(Quartz, seconds first\)\n\nAt 02:00, on Monday through Friday\.\n\n\| Field \| Value \| Means \|/);
+      // Elsewhere in a row, the column alone, for the value under the cursor.
+      const plain = await server.client.sendRequest(HoverRequest.type, { textDocument: impex.textDocument, position: impex.at(';coffee-basic;', 0, 3) });
+      expect(plain).toEqual({ contents: { kind: 'markdown', value: '**Column 1 of 4**: `code[unique=true]`\n\n`Warranty.code`: `java.lang.String` · unique' }, range: { start: { line: 21, character: 1 }, end: { line: 21, character: 13 } } });
       await impex.close();
+    });
+
+    it('column commands: the edits and where the cursor goes, or why not', async () => {
+      const text = 'INSERT Warranty; code; years\n               ; a   ; 1\n';
+      const untitled = await openUri('untitled:Untitled-4', 'impex', text);
+      const column = (character: number, command: 'moveLeft' | 'moveRight' | 'insert' | 'remove') =>
+        server.client.sendRequest(IMPEX_COLUMN_REQUEST, { textDocument: untitled.textDocument, position: { line: 0, character }, command });
+      // A formatted block stays formatted.
+      expect(await column(18, 'moveRight')).toEqual({
+        edits: [
+          { range: { start: { line: 0, character: 0 }, end: { line: 0, character: 28 } }, newText: 'INSERT Warranty; years; code' },
+          { range: { start: { line: 1, character: 0 }, end: { line: 1, character: 24 } }, newText: '               ; 1    ; a' },
+        ],
+        cursor: { line: 0, character: 24 },
+      });
+      expect(await column(18, 'moveLeft')).toEqual({ refused: 'This is the first column already.' });
+      await untitled.close();
     });
 
     it('the checks: an id no row defines, a class and a job bean that exist nowhere', async () => {

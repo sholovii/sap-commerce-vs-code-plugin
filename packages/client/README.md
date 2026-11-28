@@ -321,18 +321,32 @@ nothing, alters no existing column and moves no data.
 
 ### ImpEx
 
-- Highlighting, snippets, and **Format Document** to line up the columns of each block, with
-  the options of the IntelliJ plugin's ImpEx code style (see Settings). Values are never changed.
-- Checks: unknown types, attributes, macros and modifiers, invalid modifier values, `lang` on
+- **Highlighting** of headers, values, macros and user rights, and snippets. Script lines (`#%`)
+  are highlighted in their language with VS Code's own grammars, as ImpEx picks it: BeanShell
+  without a prefix, Groovy after `#%groovy%`, JavaScript after `#%javascript%` or `#%js%`, with
+  the markers `beforeEach:`, `afterEach:`, `if:` and their ends (`beforeEach:end`,
+  `afterEach:end`, `endif:`). A quoted script (`"#% …"`) may span lines and hold `;`, with `""`
+  for a quote; ImpEx splits an unquoted one at its `;` like any line. Comments and brackets
+  inside follow the script's language. Groovy, JavaScript and `afterEach:` run only with
+  `impex.legacy.scripting=false`: with the default `true`, ImpEx runs every `#%` line as
+  BeanShell and knows only `beforeEach:`, `if:` and their ends.
+- **Format Document** lines up the columns of each block, with the options of the IntelliJ
+  plugin's ImpEx code style (see Settings). Values are never changed.
+- **Checks**: unknown types, attributes, macros and modifiers, invalid modifier values, `lang` on
   an attribute that isn't localized, unknown `$config-` keys, rows with more values than
   columns, values that the enum of their column doesn't have, UPDATE or REMOVE without a
   unique column, and a `$START_USERRIGHTS` that is never ended (SAP then imports none of
   its rights and reads the rows below as rights too). As in SAP's ImpEx, a header column may
   name an attribute that only subtypes have, and a file of rows only (the data of another
-  file's `impex.includeExternalData`) needs no header.
-- Go to definition, find references and hover for types, attributes (also through
-  references and macros), macros and `$config-` keys; find references in `items.xml` lists
-  ImpEx usages too.
+  file's `impex.includeExternalData`) needs no header. The checks of document ids, classes and
+  job beans are below.
+- **Navigation**: Go to Definition, Find References and hover for types, attributes (also
+  through references and macros), macros and `$config-` keys; Find References in `items.xml`
+  lists ImpEx usages too.
+- **The column of a value**: hovering a value names its column, which a wide table hides: the
+  header cell, its number, and the attribute with its type (`Warranty.type`: `WarrantyType`),
+  with `unique`, `lang` and `default`. On a document id, a job bean or a cron expression, the
+  column comes first, then what the value is.
 - **Document ids**: a `&name` column gives each row's item an id, and `&name` inside a reference
   (`product(&productRef)`) names an item by it. Go to Definition goes from a use to the row that
   defines the id, also one further down; Find References lists the uses, highlights show both,
@@ -353,13 +367,23 @@ nothing, alters no existing column and moves no data.
   of the same simple name as quick fixes, and a `springId` no bean or alias of the core context
   has, which fails only when the job runs. A value given by a macro is checked too. A REMOVE
   block's `springId` isn't checked.
-- The hover of a Trigger's `cronExpression` reads it in words ("At 02:00, on Monday through
-  Friday") with its fields named, in Quartz's syntax: seconds first, 6 or 7 fields, `?`, `L`,
-  `W`, `#`, names of days and months. Where it doesn't describe an expression for certain (`L`
-  or `W` in a list, a name with a step), it shows the fields only; one Quartz doesn't accept
-  says why.
-- Completion of modes, types, attributes, modifiers and their values, macros, `$config-`
+- **Cron expressions**: the hover of a Trigger's `cronExpression` reads it in words ("At 02:00,
+  on Monday through Friday") with its fields named, in Quartz's syntax: seconds first, 6 or 7
+  fields, `?`, `L`, `W`, `#`, names of days and months. Where it doesn't describe an expression
+  for certain (`L` or `W` in a list, a name with a step), it shows the fields only; one Quartz
+  doesn't accept says why.
+- **Completion** of modes, types, attributes, modifiers and their values, macros, `$config-`
   keys and enum values.
+- **Columns** (editor context menu, **ImpEx Column**, or the command palette): **Move ImpEx
+  Column Left** and **Right**, **Insert ImpEx Column After** (on the mode and type: as the first
+  column) and **Remove ImpEx Column**, for the column under the cursor, in the header or on any
+  row of the block. Each value moves with its header: quoted values (with `;` inside, or over
+  several lines) and macros stay as they're written, a row shorter than the header gets empty
+  fields where a value moves past its end, and the empty fields a row ends with stay. A block
+  that was formatted is formatted again with your options. The edited block is read back before
+  it's changed; where a command can't be done safely (a line that can't be read, a header or
+  value continued with `\` at the end of a line, a macro whose value has a `;`), nothing changes
+  and a message says why. One undo step each; no default keybindings.
 - **SAP Commerce: Open Row as FlexibleSearch Query** (editor context menu): the query that
   finds the item of the data row under the cursor.
 
@@ -574,6 +598,9 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Show Language Server Info | What the language server found |
 | SAP Commerce: Attach Debugger to Server | Attach to a server started in debug mode |
 | SAP Commerce: Open Row as FlexibleSearch Query | In an ImpEx file: the query for the row under the cursor |
+| SAP Commerce: Move ImpEx Column Left, Move ImpEx Column Right | In an ImpEx file: move the column under the cursor, its values with it |
+| SAP Commerce: Insert ImpEx Column After | In an ImpEx file: an empty column after the one under the cursor |
+| SAP Commerce: Remove ImpEx Column | In an ImpEx file: remove the column under the cursor and its values |
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
 | SAP Commerce: Download Library Sources | Sources for the libraries Red Hat Java opens decompiled, from Maven Central or a mirror |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |

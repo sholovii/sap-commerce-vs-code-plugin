@@ -3,8 +3,9 @@
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
 on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, merge directives;
 not compared with a started server), 19.3 done (rules read in SAP's classes, not tried on a
-started server; `ordered` left out), 19.4 parts 1–2 of 4 done (document ids, classes and job
-beans, the cron hover; not tried by hand in the Extension Development Host).
+started server; `ordered` left out), 19.4 done (document ids, classes and job beans, the cron
+hover, script lines, the column of a value and column commands; not tried by hand in the
+Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -180,7 +181,7 @@ docs/        spike results and decisions
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
-| 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | parts 1–2 of 4 done |
+| 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | todo |
@@ -2504,6 +2505,72 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   apart from the 2 ids above. **Not done: trying the navigation into a jar with Language Support
   for Java running, and the features by hand in the Extension Development Host**; they're
   covered by tests over the protocol.
+- Outcome, parts 3–4: script lines in the parser (`ImpexDirective` in `core/impex/parser.ts`:
+  the language, the marker and the code of each `#%` line; `documentIdRepeats` now asks for the
+  `if` marker instead of a regular expression) and in the grammar (`impex.tmLanguage.json`: a
+  rule per language, quoted and unquoted, embedding VS Code's `source.groovy`, `source.java` for
+  BeanShell and `source.js`, declared as `embeddedLanguages` so comments and brackets follow the
+  script's language). Confirmed in impexserver.jar (2211, bytecode): `ScriptCodeLineFactory`
+  drops `#%`, reads an end marker alone (`beforeEach:end`, `afterEach:end`, `endif:`), else a
+  language right after `#%` and its `%`, then maybe `beforeEach:`, `afterEach:` or `if:` (in any
+  case), else BeanShell (`bsh`); the languages are the engines of `scriptEnginesRegistry`
+  (scripting-spring.xml: `groovy`, `beanshell`/`bsh`, `javascript`/`js`), named exactly, else
+  "Engine name … is not supported". `ImpExConstants.Syntax.CodeMarkers` also has `forEach:`,
+  which nothing reads, so it's left out. The script is cell 0 of the line as `CSVReader`
+  (coreserver.jar) reads it, trimmed: unquoted it ends at the first `;`, quoted it may hold `;`
+  and line breaks, with `""` for a quote. Code runs when the import's `enableCodeExecution` is
+  on; `ImportConfig` leaves it to `ImpExImportCronJob`, whose default is true (impex-items.xml),
+  and system setup (`DefaultSetupImpexService`) doesn't change it. What the chunk didn't say:
+  `impex.legacy.scripting` is true by default (the impex extension's project.properties; neither
+  project changes it), and then `ImpExReader.createCodeLineLegacyWay` runs every line as
+  BeanShell, joins its cells and knows only `beforeEach:`, `beforeEach:end`, `if:` and `endif:`;
+  Groovy, JavaScript and `afterEach:` need it false. The grammar highlights them as written
+  anyway, and the user guide says so; a check for them under legacy scripting would be a small
+  follow-up. Three things were found by tokenizing: vscode-textmate drops a rule whose only
+  pattern is a grammar it doesn't have, so each line rule has a second, never-matching pattern;
+  an unquoted line is a begin/while rule, so whatever its code leaves open ends with the line;
+  and Java reads `""""` in a quoted script as a text block, so `""` is injected as an escape
+  into the embedded code. Tests: the grammar with stub grammars in the unit tests (the bounds of
+  a line, the closing quote), with VS Code's own in the extension tests
+  (`_workbench.captureSyntaxTokens` on the new fixture `sampledata-scripts.impex`), and in
+  `npm run smoke`, which now tokenizes with the grammars of the VS Code the extension tests
+  download: 1,566 script lines on the Gradle project (BeanShell 1,204, end markers
+  358, Groovy 4) and 2,122 on the ant project (BeanShell 1,454, end markers 664, Groovy 4), all
+  files counted; every one read as a script and the line after it as
+  ImpEx again, headers recognized and quotes closed as before.
+  Part 4: `core/impex/columns.ts` (`impexCellAt`, `editImpexColumn`), the hover of a value in the
+  server (the column first, then what a document id, job bean or cron expression says; the
+  column alone elsewhere, nothing on an empty subtype field), and the request
+  `hybris/impexColumn`, which the client's four commands (**Move ImpEx Column Left** and
+  **Right**, **Insert ImpEx Column After**, **Remove ImpEx Column**) apply as one undo step, the
+  cursor following the column; they're in the command palette and in an **ImpEx Column** submenu
+  of the editor context menu. No default keybindings: none could be shown free on macOS,
+  Windows and Linux. A command cuts each line at the `;` that separate its fields as the parser
+  reads them and moves the pieces whole; a short row gets empty fields where a value moves past
+  its end, which a move back drops again, and the empty fields a row ends with stay. A block the
+  formatter would leave as it is gets formatted again with the user's options (an empty column
+  inserted at the end is laid out as the formatter lays it out once it has a name). Before
+  anything changes, the edited text is parsed again: every row must have its values in the new
+  order and every other block its own, else nothing changes. Refused, with a message: a block
+  with a syntax error, a header or value continued with `\`, a macro whose value has a `;`, a
+  value past the header's columns, and an unnamed column moved to the end (the parser drops an
+  empty last header cell, so there'd be no way back; found by the smoke). Round trips
+  (`core/smoke/impexColumns.smoke.ts`, in memory: each block with the macros above it, a column
+  moved right and back from the first, the middle and the second-last, and one inserted and
+  removed after the type, the middle and the last; on the files as they are and after Format
+  Document, where each block must also stay formatted): the Gradle project's 54 files, 241
+  blocks, 1,160 round trips in each pass, none failed or refused; the ant project's 2,056 files,
+  8,370 blocks, 43,841 round trips in each pass, none failed, 4 refused (the unnamed column, in
+  four copies of one file). The first runs found two bugs, fixed and now in the unit tests: a
+  `;` at the very end of a row, which starts no field of the parser's, and edits applied with one
+  copy of the text per row, which took minutes on a block of 100,000 rows. A command on the ant
+  project's largest file (16 MB) takes 252–301 ms (two runs of three), most of it reading the
+  file back; on the Gradle project's largest (55 KB) 4–10 ms. Parsing all 4,972 ImpEx files of
+  the ant project (111 MB), old and new parser alternating in one process, seven times each, in
+  three runs: 1,613–1,667 ms before, 1,614–1,696 ms after; its own 2,056 files 838–861 ms before,
+  841–862 ms after. The other reports of `npm run smoke` are as before on both projects, timings aside. Not done: trying the commands, the hover and the
+  highlighting by hand in the Extension Development Host; the extension tests and the tests over
+  the protocol cover them.
 
 **19.5 Type localization files** (2–3 days). Needs: 1.1.
 - Why: `resources/localization/*-locales_*.properties` name types and attributes by key, and

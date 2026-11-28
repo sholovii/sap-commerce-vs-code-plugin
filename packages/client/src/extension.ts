@@ -6,6 +6,7 @@ import {
   XML_LANGUAGES,
   COMPILED_BEAN_CLASS_REQUEST,
   EXTENSIONS_REQUEST,
+  IMPEX_COLUMN_REQUEST,
   IMPEX_ROW_QUERY_REQUEST,
   declarationLink,
   JAVA_HOVER_LINKS_REQUEST,
@@ -15,6 +16,7 @@ import {
   TESTS_REQUEST,
   TYPES_REQUEST,
   type ExtensionListEntry,
+  type ImpexColumnParams,
   type InitializationOptions,
   type ProjectSummary,
   type ServerInfo,
@@ -99,6 +101,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
     vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
+    vscode.commands.registerCommand('hybris.impex.moveColumnLeft', () => editColumn(languageClient, 'moveLeft')),
+    vscode.commands.registerCommand('hybris.impex.moveColumnRight', () => editColumn(languageClient, 'moveRight')),
+    vscode.commands.registerCommand('hybris.impex.insertColumn', () => editColumn(languageClient, 'insert')),
+    vscode.commands.registerCommand('hybris.impex.removeColumn', () => editColumn(languageClient, 'remove')),
     vscode.commands.registerCommand('hybris.java.setUp', async (options?: JavaSetupOptions) => {
       const done = await setUpJavaNavigation(layouts, context, languageClient, options);
       await java?.update();
@@ -306,6 +312,33 @@ async function openRowQuery(languageClient: LanguageClient): Promise<vscode.Text
   const document = await vscode.workspace.openTextDocument({ language: 'flexiblesearch', content: `${result.query}\n` });
   await vscode.window.showTextDocument(document, { viewColumn: vscode.ViewColumn.Beside, preview: true });
   return document;
+}
+
+/**
+ * A column command on the ImpEx block under the cursor, as one undo step; the cursor follows the
+ * column. Says why when the server doesn't do it. Returns whether the text changed, or the reason.
+ */
+async function editColumn(languageClient: LanguageClient, command: ImpexColumnParams['command']): Promise<boolean | string> {
+  const editor = vscode.window.activeTextEditor;
+  if (!editor || editor.document.languageId !== 'impex') return false;
+  const { document } = editor;
+  const version = document.version;
+  const answer = await languageClient.sendRequest(IMPEX_COLUMN_REQUEST, { textDocument: { uri: document.uri.toString() }, position: editor.selection.active, command });
+  if (!answer) return false;
+  if ('refused' in answer) {
+    void vscode.window.showInformationMessage(answer.refused);
+    return answer.refused;
+  }
+  // Typed into meanwhile: the edits are for the text before.
+  if (document.version !== version) return false;
+  const done = await editor.edit((builder) => {
+    for (const edit of answer.edits) builder.replace(new vscode.Range(edit.range.start.line, edit.range.start.character, edit.range.end.line, edit.range.end.character), edit.newText);
+  });
+  if (!done) return false;
+  const cursor = new vscode.Position(answer.cursor.line, answer.cursor.character);
+  editor.selection = new vscode.Selection(cursor, cursor);
+  editor.revealRange(new vscode.Range(cursor, cursor));
+  return answer.edits.length > 0;
 }
 
 /** Checks the usual folders first; searches the whole workspace only if that finds nothing. */

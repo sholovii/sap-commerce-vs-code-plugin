@@ -87,11 +87,30 @@ export function formatImpex(doc: ImpexDocument, range: Span = { start: 0, end: d
   return edits.sort((a, b) => a.span.start - b.span.start);
 }
 
+/** Edits that format one block, or none when it's left alone (spans lines, or between formatter markers). */
+export function formatImpexBlock(doc: ImpexDocument, block: ImpexBlock, options: Partial<ImpexFormatOptions> = {}): ImpexEdit[] {
+  const o: ImpexFormatOptions = { ...DEFAULT_IMPEX_FORMAT, ...options };
+  if (o.formatterMarkers && offRegions(doc.text).some((r) => block.header.span.start >= r.start && block.header.span.start < r.end)) return [];
+  return formatBlock(doc, block, o);
+}
+
+/** Whether the formatter would format this block and leave it as it is. */
+export function isImpexBlockFormatted(doc: ImpexDocument, block: ImpexBlock, options: Partial<ImpexFormatOptions> = {}): boolean {
+  const o: ImpexFormatOptions = { ...DEFAULT_IMPEX_FORMAT, ...options };
+  if (o.formatterMarkers && offRegions(doc.text).some((r) => block.header.span.start >= r.start && block.header.span.start < r.end)) return false;
+  if (spansLines(doc.text, block)) return false;
+  return formatBlock(doc, block, o).length === 0;
+}
+
+function spansLines(text: string, block: ImpexBlock): boolean {
+  const multiLine = (span: Span) => /[\r\n]/.test(text.slice(span.start, span.end));
+  return multiLine(block.header.span) || block.rows.some((r) => multiLine(r.span));
+}
+
 function formatBlock(doc: ImpexDocument, block: ImpexBlock, o: ImpexFormatOptions): ImpexEdit[] {
   const text = doc.text;
   const header = block.header;
-  const spansLines = (span: Span) => /[\r\n]/.test(text.slice(span.start, span.end));
-  if (spansLines(header.span) || block.rows.some((r) => spansLines(r.span))) return [];
+  if (spansLines(text, block)) return [];
 
   const firstColumn = header.columns[0];
   // The ; before the first column. An empty column's span starts at the next ;, hence the - 1.

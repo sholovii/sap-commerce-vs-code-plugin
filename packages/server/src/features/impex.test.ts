@@ -1,11 +1,11 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { findLayoutsInFolder, impexCompletionAt, impexTargetAt, parseImpex } from '@vscode-hybris/core';
+import { findLayoutsInFolder, impexCellAt, impexCompletionAt, impexTargetAt, parseImpex } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { toUri } from '../lsp';
 import { Workspace } from '../workspace';
-import { cronMarkdown, impexCompletions, impexDefinition, impexDiagnostics, impexHover, impexReferences, impexUsagesOfAttribute, impexUsagesOfType } from './impex';
+import { cronMarkdown, impexColumnMarkdown, impexCompletions, impexDefinition, impexDiagnostics, impexHover, impexReferences, impexUsagesOfAttribute, impexUsagesOfType } from './impex';
 
 const shop = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
 const hybris = path.join(shop, 'hybris');
@@ -16,6 +16,7 @@ const importDir = path.join(hybris, 'bin/custom/shop/shopcore/resources/shopcore
 const warranties = path.join(importDir, 'essentialdata-warranties.impex');
 const products = path.join(importDir, 'sampledata-products.impex');
 const jobs = path.join(importDir, 'essentialdata-jobs.impex');
+const scripts = path.join(importDir, 'sampledata-scripts.impex');
 const where = (l: { uri: string; range: { start: { line: number } } }) => `${path.relative(hybris, URI.parse(l.uri).fsPath)}:${l.range.start.line + 1}`;
 
 /** The fixture file parsed, with the cursor inside the `nth` occurrence of `needle`. */
@@ -32,7 +33,7 @@ describe('ImpEx in the server', () => {
   it('validates the fixture files, with their classes once the jars are read', async () => {
     await project!.readCompiledInBackground();
     await project!.readJarsInBackground();
-    for (const file of [warranties, products, jobs]) {
+    for (const file of [warranties, products, jobs, scripts]) {
       const diagnostics = impexDiagnostics(project!, parseImpex(readFileSync(file, 'utf8')));
       expect(diagnostics.map((d) => `${d.code} ${d.message}`), file).toEqual([]);
     }
@@ -81,6 +82,7 @@ describe('ImpEx in the server', () => {
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:21',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:7',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:16',
+      'bin/custom/shop/shopcore/resources/shopcore/import/sampledata-scripts.impex:3',
     ]);
     expect(impexUsagesOfAttribute(project!, 'ShopProduct', 'refurbished').map(where)).toEqual([
       'bin/custom/shop/shopcore/resources/shopcore/import/sampledata-products.impex:7',
@@ -108,6 +110,24 @@ describe('ImpEx in the server', () => {
     expect(impexDefinition(project!, bean.doc, bean.target!, bean.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-spring.xml:125']);
     const fromDefault = open(jobs, '=warrantyReminderJob]');
     expect(fromDefault.target).toMatchObject({ kind: 'bean', name: 'warrantyReminderJob' });
+  });
+
+  it('names the column of a value: the header cell, the attribute and its type', () => {
+    const column = (file: string, needle: string, inside = 1) => {
+      const { doc, offset } = open(file, needle);
+      const cell = impexCellAt(doc, offset + inside - 1);
+      return cell && impexColumnMarkdown(project!, doc, cell);
+    };
+    expect(column(warranties, 'Basic warranty')).toBe('**Column 2 of 5**: `name[lang=$lang]`\n\n`Warranty.name`: `localized:java.lang.String` · lang `$lang`');
+    expect(column(warranties, ';EXTENDED;', 2)).toBe('**Column 3 of 5**: `type(code)`\n\n`Warranty.type`: `WarrantyType`');
+    // A column given by a macro, and a value with a ; inside quotes.
+    expect(column(warranties, ';;2')).toMatch(/^\*\*Column 2 of 3\*\*: `\$catalogVersion`\n\n`Product.catalogVersion`: `CatalogVersion` · unique · default `\$productCatalog:Staged`$/);
+    expect(column(warranties, 'covers accidents')).toMatch(/^\*\*Column 2 of 5\*\*/);
+    expect(column(jobs, 'coffeeMachine;P-2000')).toBe("**Column 1 of 3**: `&productRef`\n\nA document id column: the value names the row's item for references in this file.");
+    // The empty subtype field says nothing; a value past the header has no column.
+    expect(column(jobs, ';coffeeMachine', 0)).toBeUndefined();
+    const extra = parseImpex('INSERT Warranty;code\n;w1;extra\n');
+    expect(impexColumnMarkdown(project!, extra, impexCellAt(extra, 26)!)).toBe('**No column**: the header has 1 column, and this is value 2');
   });
 
   it('reads a cron expression in a hover', () => {

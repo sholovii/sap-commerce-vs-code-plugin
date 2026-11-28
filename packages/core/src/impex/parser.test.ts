@@ -157,6 +157,40 @@ describe('parseImpex', () => {
     expect(doc.errors).toEqual([]);
   });
 
+  it('reads the language and the marker of script lines, as ImpEx does', () => {
+    const text = [
+      '#% impex.setLocale(Locale.GERMAN);',
+      '#%groovy% afterEach: impex.lastImportedItem.code = "x"',
+      '#%bsh% IF: 5==5',
+      '#% if: "TST".equals(Config.getParameter("env"))',
+      '#% endif:   ',
+      '#%js% print(1)',
+      // A language needs to follow #% directly: this is BeanShell code.
+      '#% groovy% print(1)',
+      '"#%groovy% beforeEach:',
+      '   line.clear(); impex.info(""a;b"");',
+      '";',
+      '#% beforeEach:end',
+    ].join('\n');
+    const doc = parseImpex(text);
+    const read = doc.directives.map((d) => [d.language, d.marker, text.slice(d.code.start, d.code.end).trim(), d.quoted]);
+    expect(read).toEqual([
+      ['beanshell', undefined, 'impex.setLocale(Locale.GERMAN)', false],
+      ['groovy', 'afterEach', 'impex.lastImportedItem.code = "x"', false],
+      ['beanshell', 'if', '5==5', false],
+      ['beanshell', 'if', '"TST".equals(Config.getParameter("env"))', false],
+      [undefined, 'endif', '', false],
+      ['javascript', undefined, 'print(1)', false],
+      ['beanshell', undefined, 'groovy% print(1)', false],
+      ['groovy', 'beforeEach', 'line.clear(); impex.info(""a;b"");', true],
+      [undefined, 'beforeEach:end', '', false],
+    ]);
+    const groovy = doc.directives[1]!;
+    expect(text.slice(groovy.languageSpan!.start, groovy.languageSpan!.end)).toBe('groovy');
+    expect(text.slice(groovy.markerSpan!.start, groovy.markerSpan!.end)).toBe('afterEach:');
+    expect(doc.blocks).toEqual([]);
+  });
+
   it('reports what is really broken and keeps going', () => {
     const doc = parseImpex(['INSERT_UPDATE Product;code[unique=true;name(', ';P1;x', '', ';P2;"open'].join('\n'));
     expect(doc.errors.map((e) => e.message)).toEqual(expect.arrayContaining(['Quote is never closed']));

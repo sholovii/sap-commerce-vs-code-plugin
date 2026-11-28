@@ -56,6 +56,18 @@ One minor version per phase of the plan.
   source (or into its jar), a `ServicelayerJob`'s `springId` to its bean in the core context;
   both are checked with the platform on disk (a class in no source folder or jar, a bean the
   core context doesn't have). A Trigger's `cronExpression` gets a hover that reads it in words.
+- ImpEx script lines: `#%` lines are highlighted in their language with VS Code's own grammars
+  (BeanShell without a prefix, `#%groovy%`, `#%javascript%` or `#%js%`), with the markers
+  `beforeEach:`, `afterEach:`, `if:` and their ends; a quoted script may span lines. Comments and
+  brackets inside follow the script's language. The user guide says what runs with ImpEx's
+  default `impex.legacy.scripting=true` (BeanShell only, no `afterEach:`).
+- ImpEx values: the hover of a value names its column (the header cell, its number, the attribute
+  and its type), before what a document id, job bean or cron expression says.
+- ImpEx columns: **Move ImpEx Column Left**, **Move ImpEx Column Right**, **Insert ImpEx Column
+  After** and **Remove ImpEx Column**, in the editor context menu (**ImpEx Column**) and the
+  command palette. Values move with their header, quoted and multi-line values whole; a
+  formatted block stays formatted; a block where it can't be done safely isn't changed, and a
+  message says why.
 
 ## 0.17.0
 

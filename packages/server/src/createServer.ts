@@ -34,6 +34,7 @@ import {
   COMPILED_BEAN_CLASS_REQUEST,
   EXTENSIONS_REQUEST,
   GIT_CHANGED,
+  IMPEX_COLUMN_REQUEST,
   IMPEX_ROW_QUERY_REQUEST,
   JAVA_CLASSPATH_CURRENT_REQUEST,
   JAVA_CLASSPATH_REQUEST,
@@ -280,6 +281,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   connection.onRequest(IMPEX_ROW_QUERY_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);
     return here?.kind.rowQuery?.(here) ?? null;
+  });
+
+  connection.onRequest(IMPEX_COLUMN_REQUEST, async ({ textDocument, position, command }) => {
+    const here = await locate(textDocument.uri, position);
+    return here?.kind.column?.(here, command, { impex: impexFormat }) ?? null;
   });
 
   connection.onRequest(COMPILED_BEAN_CLASS_REQUEST, async ({ textDocument, position }) => {

@@ -1,7 +1,7 @@
 // What the server answers for one kind of file. Each kind has one entry, next to its features;
 // the table in fileKinds.ts lists them, and a handler finds the entry once and calls its member.
 // A member left out means the kind doesn't answer that request.
-import type { CheckKind, ImpexFormatOptions, SpringBean } from '@vscode-hybris/core';
+import type { CheckKind, ImpexColumnCommand, ImpexFormatOptions, SpringBean } from '@vscode-hybris/core';
 import type {
   CodeLens,
   CompletionItem,
@@ -18,7 +18,7 @@ import type {
 } from 'vscode-languageserver';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { Parse } from '../documentCache';
-import type { ImpexRowQuery, JavaHoverLink } from '../protocol';
+import type { ImpexColumnAnswer, ImpexRowQuery, JavaHoverLink } from '../protocol';
 import type { ProjectState } from '../workspace';
 import type { QuickFixes } from './quickFixes';
 
@@ -88,6 +88,8 @@ export interface FileKind {
   compiledClass?(here: Here): string | undefined;
   /** An ImpEx row as a FlexibleSearch query. */
   rowQuery?(here: Here): ImpexRowQuery | null;
+  /** A command on the ImpEx column at the cursor; formatted blocks stay formatted with these settings. */
+  column?(here: Here, command: ImpexColumnCommand, settings: FormattingSettings): ImpexColumnAnswer | null;
   /** Links for the Java extension's hover. */
   hoverLinks?(here: Here): JavaHoverLink[];
 

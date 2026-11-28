@@ -1,7 +1,8 @@
 // An error-tolerant ImpEx parser with source offsets.
 //
 // A file is a sequence of records, each starting at a line start:
-// - `#…` comment; `#%…` or a quoted `"#%…"` (may span lines) BeanShell/Groovy directive
+// - `#…` comment; `#%…` or a quoted `"#%…"` (may span lines) script line: BeanShell, Groovy or
+//   JavaScript code, maybe after a marker (`if:`, `beforeEach:`, …), see ImpexDirective
 // - `$name=value` macro definition (a `\` at the end of a line continues it)
 // - `MODE Type[modifiers];column;column…` header, MODE being INSERT, UPDATE, INSERT_UPDATE or
 //   REMOVE in any case (`\` continues it)
@@ -110,6 +111,33 @@ export interface ImpexParseError {
   data?: ProblemData;
 }
 
+export type ImpexScriptLanguage = 'beanshell' | 'groovy' | 'javascript';
+
+/** `if:` … `endif:` wraps rows imported only when the condition holds; the others run around every row of the block. */
+export type ImpexScriptMarker = 'beforeEach' | 'afterEach' | 'if' | 'beforeEach:end' | 'afterEach:end' | 'endif';
+
+/**
+ * A `#%` line, read as ImpEx's ScriptCodeLineFactory reads it (impexserver.jar, 2211): after
+ * `#%`, an end marker alone (`endif:`, `beforeEach:end`, `afterEach:end`); else a language and `%`
+ * right after `#%` (`groovy`, `beanshell` or `bsh`, `javascript` or `js`; BeanShell without
+ * one), then maybe a marker (`beforeEach:`, `afterEach:` or `if:`, in any case), then the code.
+ * The line is a cell like any other: unquoted it ends at the first `;`, quoted (`"#%…"`) it may
+ * hold `;` and line breaks, with `""` for a quote. That's how ImpEx reads it with
+ * `impex.legacy.scripting=false`; with the default `true` (the impex extension's
+ * project.properties), ImpExReader runs every line as BeanShell and knows only `beforeEach:`,
+ * `if:` and their ends, so a language and `afterEach:` are read here as written, for highlighting.
+ */
+export interface ImpexDirective extends Span {
+  /** Undefined for an end marker, which runs nothing. */
+  language?: ImpexScriptLanguage;
+  languageSpan?: Span;
+  marker?: ImpexScriptMarker;
+  markerSpan?: Span;
+  quoted: boolean;
+  /** The code after the language and the marker: up to the closing quote of a quoted line, or the first `;` of another. */
+  code: Span;
+}
+
 export interface ImpexDocument {
   text: string;
   lines: LineIndex;
@@ -118,7 +146,7 @@ export interface ImpexDocument {
   blocks: ImpexBlock[];
   /** Data rows with no header above them. */
   orphanRows: ImpexRow[];
-  directives: Span[];
+  directives: ImpexDirective[];
   comments: Span[];
   userRights: Span[];
   errors: ImpexParseError[];
@@ -190,11 +218,11 @@ export function parseImpex(text: string): ImpexDocument {
     if (start >= end) {
       pos = nextLine(start);
     } else if (line.startsWith('#%')) {
-      doc.directives.push({ start, end });
+      doc.directives.push(readDirective(text, start, end, false));
       pos = nextLine(start);
     } else if (line.startsWith('"#%')) {
       const close = closeQuote(start);
-      doc.directives.push({ start, end: close });
+      doc.directives.push(readDirective(text, start, close, true));
       pos = nextLine(close - 1 < start ? start : close - 1);
     } else if (line.startsWith('#')) {
       doc.comments.push({ start, end });
@@ -276,6 +304,44 @@ export function parseImpex(text: string): ImpexDocument {
     }
   }
   return doc;
+}
+
+const END_MARKER = /^\s*(beforeEach:end|afterEach:end|endif:)\s*$/;
+const LANGUAGE = /^(groovy|beanshell|bsh|javascript|js)%/;
+const MARKER = /^\s*(beforeEach|afterEach|if):/i;
+const LANGUAGES: Record<string, ImpexScriptLanguage> = { groovy: 'groovy', beanshell: 'beanshell', bsh: 'beanshell', javascript: 'javascript', js: 'javascript' };
+const MARKERS: Record<string, ImpexScriptMarker> = { beforeeach: 'beforeEach', aftereach: 'afterEach', if: 'if' };
+
+/** A `#%` line from `start` (at `#`, or at the quote) to `end` (after the closing quote). */
+function readDirective(text: string, start: number, end: number, quoted: boolean): ImpexDirective {
+  const contentStart = start + (quoted ? 3 : 2);
+  // Without the closing quote (an unclosed one runs to the end); unquoted, up to the first ;.
+  const semicolon = quoted ? -1 : text.indexOf(';', contentStart);
+  const contentEnd = quoted ? (end > contentStart && text[end - 1] === '"' ? end - 1 : end) : semicolon >= 0 && semicolon < end ? semicolon : end;
+  const content = text.slice(contentStart, contentEnd);
+  const endMarker = END_MARKER.exec(content);
+  if (endMarker) {
+    const markerStart = contentStart + content.indexOf(endMarker[1]!);
+    const marker = endMarker[1] === 'endif:' ? 'endif' : (endMarker[1] as ImpexScriptMarker);
+    return { start, end, quoted, marker, markerSpan: { start: markerStart, end: markerStart + endMarker[1]!.length }, code: { start: contentEnd, end: contentEnd } };
+  }
+  const directive: ImpexDirective = { start, end, quoted, language: 'beanshell', code: { start: contentStart, end: contentEnd } };
+  let at = contentStart;
+  const language = LANGUAGE.exec(content);
+  if (language) {
+    directive.language = LANGUAGES[language[1]!]!;
+    directive.languageSpan = { start: at, end: at + language[1]!.length };
+    at += language[0].length;
+  }
+  const marker = MARKER.exec(text.slice(at, contentEnd));
+  if (marker) {
+    const markerStart = at + marker[0].length - marker[1]!.length - 1;
+    directive.marker = MARKERS[marker[1]!.toLowerCase()]!;
+    directive.markerSpan = { start: markerStart, end: markerStart + marker[1]!.length + 1 };
+    at += marker[0].length;
+  }
+  directive.code = { start: at, end: contentEnd };
+  return directive;
 }
 
 /** Replaces `[$u]`, a macro standing for modifiers (`$u=unique=true`), with the modifiers it stands for. */

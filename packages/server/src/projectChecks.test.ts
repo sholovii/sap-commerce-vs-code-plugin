@@ -13,6 +13,7 @@ describe('the files the project-wide checks look at', () => {
       'essentialdata-jobs.impex',
       'essentialdata-warranties.impex',
       'sampledata-products.impex',
+      'sampledata-scripts.impex',
       'warranties-by-type.fxs',
       'warranty-by-code.pgq',
       'warranty-process.xml',

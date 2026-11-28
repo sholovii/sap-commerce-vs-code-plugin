@@ -1,10 +1,15 @@
 // ImpEx: diagnostics, go to definition, find usages, hover and completion.
 import {
+  applyImpexEdits,
   ATTRIBUTE_MODIFIERS,
   attributeKey,
   definitionsOf,
   documentIds,
+  editImpexColumn,
+  effectiveModifiers,
   formatImpex,
+  headerTypeCode,
+  impexCellAt,
   impexCompletionAt,
   impexTargetAt,
   LineIndex,
@@ -14,10 +19,12 @@ import {
   MODIFIER_DOCS,
   parseImpex,
   readCronExpression,
+  resolveColumn,
   rowToFlexibleSearch,
   TYPE_MODIFIERS,
   usesOf,
   validateImpex,
+  type ImpexCell,
   type ImpexCompletion,
   type ImpexDocument,
   type ImpexProblem,
@@ -31,6 +38,7 @@ import {
   CompletionItemKind,
   DiagnosticSeverity,
   DiagnosticTag,
+  MarkupContent,
   MarkupKind,
   type CodeAction,
   type CompletionItem,
@@ -49,7 +57,7 @@ import { attributeFix, beanFix, classFix, closestNames, typeFix, type FixHere, t
 import { prepareRename, rename } from './rename';
 import { classExists } from './springChecks';
 import { classLocation, resolutionMarkdown, springReferences } from './springBeans';
-import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
+import { attributeMarkdown, formatType, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
 const SEVERITY: Record<ImpexProblem['severity'], DiagnosticSeverity> = {
@@ -291,6 +299,39 @@ function documentIdMarkdown(project: ProjectState, doc: ImpexDocument, target: E
   return [`**&${target.qualifier}** \`${target.value}\``, '', `${where}; used ${times(uses.length)} in this file.`].join('\n');
 }
 
+/** What a value's column is: its header cell, the attribute and its type. Undefined for an empty subtype field. */
+export function impexColumnMarkdown(project: ProjectState, doc: ImpexDocument, cell: ImpexCell): string | undefined {
+  const header = cell.block.header;
+  const count = header.columns.length;
+  const typeCode = headerTypeCode(doc, header) ?? header.typeCode;
+  if (cell.index === 0) {
+    const value = cell.field?.value.trim();
+    return value ? `**Type of this row**: \`${value}\`, instead of the header's \`${typeCode}\`` : undefined;
+  }
+  const column = cell.column;
+  if (!column) return `**No column**: the header has ${count} ${count === 1 ? 'column' : 'columns'}, and this is value ${cell.index}`;
+  const lines = [`**Column ${column.index} of ${count}**: \`${column.text}\``];
+  const attribute = column.attribute;
+  if (attribute) {
+    const resolved = resolveColumn(doc, project.types, header, column);
+    const kind = (resolved.expansion?.node ?? attribute).kind;
+    if (resolved.attribute) {
+      const found = resolved.attribute;
+      const flags = effectiveModifiers(attribute)
+        .filter((m) => ['unique', 'lang', 'default', 'mode', 'translator'].includes(m.key.toLowerCase()) && !(m.key.toLowerCase() === 'unique' && m.value.trim().toLowerCase() !== 'true'))
+        .map((m) => (m.key.toLowerCase() === 'unique' ? 'unique' : `${m.key} \`${m.value}\``));
+      lines.push('', [`\`${found.declaredOn}.${found.attribute.qualifier}\`: \`${formatType(found.attribute)}\``, ...flags].join(' · '));
+    } else if (kind === 'special') {
+      lines.push('', 'A special column: its translator reads the value, no attribute of the type.');
+    } else if (kind === 'documentId') {
+      lines.push('', "A document id column: the value names the row's item for references in this file.");
+    } else if (resolved.owner) {
+      lines.push('', `Not an attribute of \`${resolved.owner.code}\` here.`);
+    }
+  }
+  return lines.join('\n');
+}
+
 /** A cron expression in words, with its fields named. */
 export function cronMarkdown(expression: string): string {
   const reading = readCronExpression(expression);
@@ -372,11 +413,17 @@ export const impexFile: FileKind = {
     const target = impexTargetAt(doc, here.project.types, here.offset);
     return target ? impexReferences(here.project, doc, target, here.uri, includeDeclaration) : null;
   },
+  // On a value, its column first: a wide table hides the header.
   hover(here) {
     const doc = here.parsed(parseDocument);
     const target = impexTargetAt(doc, here.project.types, here.offset);
     const hover = target && impexHover(here.project, target, doc);
-    return hover && target ? { ...hover, range: here.range(target.span) } : null;
+    const cell = impexCellAt(doc, here.offset);
+    const column = cell?.row ? impexColumnMarkdown(here.project, doc, cell) : undefined;
+    if (!column) return hover && target ? { ...hover, range: here.range(target.span) } : null;
+    const value = hover && MarkupContent.is(hover.contents) ? `${column}\n\n---\n\n${hover.contents.value}` : column;
+    const span = hover && target ? target.span : (cell!.field?.span ?? cell!.span);
+    return { contents: { kind: MarkupKind.Markdown, value }, range: here.range(span) };
   },
   completion(here) {
     const doc = here.parsed(parseDocument);
@@ -395,6 +442,12 @@ export const impexFile: FileKind = {
   symbols: (here) => impexOutline(here.parsed(parseDocument)),
   folding: (here) => impexFolding(here.parsed(parseDocument)),
   rowQuery: (here) => rowToFlexibleSearch(here.parsed(parseDocument), here.project.types, here.offset, here.project.propertyMap()) ?? null,
+  column(here, command, settings) {
+    const result = editImpexColumn(here.parsed(parseDocument), here.offset, command, settings.impex);
+    if ('refused' in result) return result;
+    const edited = applyImpexEdits(here.text, result.edits);
+    return { edits: result.edits.map((edit) => ({ range: here.range(edit.span), newText: edit.newText })), cursor: new LineIndex(edited).positionAt(result.cursor) };
+  },
   problems: {
     checks: 'impex',
     whileOpen: isImpex,

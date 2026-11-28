@@ -2,8 +2,14 @@
   "$schema": "https://raw.githubusercontent.com/martinring/tmlanguage/master/tmlanguage.json",
   "name": "ImpEx",
   "scopeName": "source.impex",
+  "injections": {
+    "L:meta.embedded.block.beanshell, L:meta.embedded.block.groovy, L:meta.embedded.block.javascript": {
+      "comment": "In a quoted script \"\" is a quote, also inside the embedded language's strings and brackets, so it never starts a text block (\"\"\") or a string that runs past the closing quote.",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }]
+    }
+  },
   "patterns": [
-    { "include": "#directive" },
+    { "include": "#script" },
     { "include": "#comment" },
     { "include": "#userRights" },
     { "include": "#macroDefinition" },
@@ -15,14 +21,117 @@
       "name": "comment.line.number-sign.impex",
       "match": "^\\s*#(?!%).*$"
     },
-    "directive": {
-      "match": "^\\s*(#%)\\s*(?:(groovy|beanshell|javascript)(%))?(.*)$",
+    "script": {
+      "comment": "#% lines as ImpEx's ScriptCodeLineFactory reads them: a language and % right after #% (BeanShell without one), maybe a marker, then the code. A quoted line may span lines; \"\" in it is a quote.",
+      "patterns": [
+        { "include": "#scriptEnd" },
+        { "include": "#groovyQuoted" },
+        { "include": "#javascriptQuoted" },
+        { "include": "#beanshellQuoted" },
+        { "include": "#groovyLine" },
+        { "include": "#javascriptLine" },
+        { "include": "#beanshellLine" }
+      ]
+    },
+    "scriptEnd": {
+      "match": "^\\s*(#%)\\s*(beforeEach:end|afterEach:end|endif:)(?=\\s*(?:;|$))",
       "captures": {
+        "1": { "name": "punctuation.definition.directive.impex" },
+        "2": { "name": "keyword.control.marker.impex" }
+      }
+    },
+    "groovyQuoted": {
+      "name": "meta.script.groovy.impex",
+      "begin": "^\\s*(\")(#%)(groovy)(%)(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.impex" },
+        "2": { "name": "punctuation.definition.directive.impex" },
+        "3": { "name": "keyword.other.script-language.impex" },
+        "4": { "name": "punctuation.definition.directive.impex" },
+        "5": { "name": "keyword.control.marker.impex" },
+        "6": { "name": "punctuation.separator.marker.impex" }
+      },
+      "end": "\"(?!\")",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.impex" } },
+      "contentName": "meta.embedded.block.groovy",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }, { "include": "source.groovy" }]
+    },
+    "javascriptQuoted": {
+      "name": "meta.script.javascript.impex",
+      "begin": "^\\s*(\")(#%)(javascript|js)(%)(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.impex" },
+        "2": { "name": "punctuation.definition.directive.impex" },
+        "3": { "name": "keyword.other.script-language.impex" },
+        "4": { "name": "punctuation.definition.directive.impex" },
+        "5": { "name": "keyword.control.marker.impex" },
+        "6": { "name": "punctuation.separator.marker.impex" }
+      },
+      "end": "\"(?!\")",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.impex" } },
+      "contentName": "meta.embedded.block.javascript",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }, { "include": "source.js" }]
+    },
+    "beanshellQuoted": {
+      "name": "meta.script.beanshell.impex",
+      "begin": "^\\s*(\")(#%)(?:(beanshell|bsh)(%))?(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.string.begin.impex" },
+        "2": { "name": "punctuation.definition.directive.impex" },
+        "3": { "name": "keyword.other.script-language.impex" },
+        "4": { "name": "punctuation.definition.directive.impex" },
+        "5": { "name": "keyword.control.marker.impex" },
+        "6": { "name": "punctuation.separator.marker.impex" }
+      },
+      "end": "\"(?!\")",
+      "endCaptures": { "0": { "name": "punctuation.definition.string.end.impex" } },
+      "contentName": "meta.embedded.block.beanshell",
+      "patterns": [{ "match": "\"\"", "name": "constant.character.escape.impex" }, { "include": "source.java" }]
+    },
+    "groovyLine": {
+      "comment": "Ends with its line, whatever the code leaves open. The pattern after the include keeps the rule when VS Code lacks the embedded grammar: a rule whose only pattern is a missing grammar is dropped.",
+      "name": "meta.script.groovy.impex",
+      "begin": "^\\s*(#%)(groovy)(%)(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
         "1": { "name": "punctuation.definition.directive.impex" },
         "2": { "name": "keyword.other.script-language.impex" },
         "3": { "name": "punctuation.definition.directive.impex" },
-        "4": { "name": "meta.embedded.line.script.impex" }
-      }
+        "4": { "name": "keyword.control.marker.impex" },
+        "5": { "name": "punctuation.separator.marker.impex" }
+      },
+      "while": "^(?!)",
+      "contentName": "meta.embedded.line.groovy",
+      "patterns": [{ "include": "source.groovy" }, { "match": "(?!)" }]
+    },
+    "javascriptLine": {
+      "comment": "Ends with its line, whatever the code leaves open. The pattern after the include keeps the rule when VS Code lacks the embedded grammar: a rule whose only pattern is a missing grammar is dropped.",
+      "name": "meta.script.javascript.impex",
+      "begin": "^\\s*(#%)(javascript|js)(%)(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.impex" },
+        "2": { "name": "keyword.other.script-language.impex" },
+        "3": { "name": "punctuation.definition.directive.impex" },
+        "4": { "name": "keyword.control.marker.impex" },
+        "5": { "name": "punctuation.separator.marker.impex" }
+      },
+      "while": "^(?!)",
+      "contentName": "meta.embedded.line.javascript",
+      "patterns": [{ "include": "source.js" }, { "match": "(?!)" }]
+    },
+    "beanshellLine": {
+      "comment": "Ends with its line, whatever the code leaves open. The pattern after the include keeps the rule when VS Code lacks the embedded grammar: a rule whose only pattern is a missing grammar is dropped.",
+      "name": "meta.script.beanshell.impex",
+      "begin": "^\\s*(#%)(?:(beanshell|bsh)(%))?(?:\\s*((?i:beforeEach|afterEach|if))(:))?",
+      "beginCaptures": {
+        "1": { "name": "punctuation.definition.directive.impex" },
+        "2": { "name": "keyword.other.script-language.impex" },
+        "3": { "name": "punctuation.definition.directive.impex" },
+        "4": { "name": "keyword.control.marker.impex" },
+        "5": { "name": "punctuation.separator.marker.impex" }
+      },
+      "while": "^(?!)",
+      "contentName": "meta.embedded.line.beanshell",
+      "patterns": [{ "include": "source.java" }, { "match": "(?!)" }]
     },
     "userRights": {
       "name": "meta.userrights.impex",
