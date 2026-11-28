@@ -70,6 +70,15 @@ const SEVERITY: Record<ImpexProblem['severity'], DiagnosticSeverity> = {
 /** ServicelayerJob looks its springId up in the core context (Registry.getApplicationContext()). */
 const JOB_CONTEXT = 'core';
 
+/** The keys of a property map, made once per map (a project-wide check reads thousands of files with the same one). */
+const keySets = new WeakMap<ReadonlyMap<string, string>, ReadonlySet<string>>();
+
+function keysOf(properties: ReadonlyMap<string, string>): ReadonlySet<string> {
+  let keys = keySets.get(properties);
+  if (!keys) keySets.set(properties, (keys = new Set(properties.keys())));
+  return keys;
+}
+
 export function impexDiagnostics(project: ProjectState, doc: ImpexDocument): Diagnostic[] {
   const platformInstalled = Boolean(project.layout.platformDir);
   // Classes and beans are checked with the platform on disk, and classes once the jars are read.
@@ -78,7 +87,7 @@ export function impexDiagnostics(project: ProjectState, doc: ImpexDocument): Dia
   const sourceIndex = () => (sources ??= project.sourceClassIndex());
   const context = {
     types: project.types,
-    propertyKeys: new Set(project.propertyMap().keys()),
+    propertyKeys: keysOf(project.propertyMap()),
     platformInstalled,
     ...(jars
       ? {

@@ -36,10 +36,15 @@ export function projectProblemsByKind(project: ProjectState, checks: CheckSettin
     ['backoffice', widgetDiagnosticsByFile(project)],
     ['springXml', springDiagnosticsByFile(project)],
     ['properties', propertiesDiagnosticsByFile(project)],
-    ['localization', localizationDiagnosticsByFile(project, isTurnedOn(checks, checkSettingKey('localization', 'missing-name')))],
+    ['localization', localizationDiagnosticsByFile(project, checksMissingNames(checks))],
     ['typeSystemChanges', review?.diagnosticsByFile() ?? new Map()],
   ];
   return kinds.map(([kind, byFile]) => [kind, checks.applyByFile(kind, byFile)]);
+}
+
+/** Whether the localization check of names that no file gives runs: only it needs every localization file read (LocalizationFiles.warmed). */
+export function checksMissingNames(checks: CheckSettings): boolean {
+  return isTurnedOn(checks, checkSettingKey('localization', 'missing-name'));
 }
 
 /** A check that is off by default and turned on: its setting names a severity. Its work isn't done otherwise. */

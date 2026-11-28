@@ -161,6 +161,10 @@ One minor version per phase of the plan.
   keeps the problems of the files the branch changes and adds the review against its base;
   `--check` and `--scope` override the settings; the exit code is 1 when a problem at
   `--fail-on` (default `error`) is found, 2 when the run can't be made.
+- `hybris-check` takes about half the time it took at first: 5.1 s instead of 9.5 s on a project
+  with 184 extensions, 2.0 s instead of 3.5 s on one with 152. It reads only what its checks
+  need, checks the queries in Java files in a second thread, and with `--changed` checks only the
+  changed files.
 - The project for an agent: `hybris-mcp` (`dist/hybris-mcp.js`, run with `node`) is an MCP server
   over stdio with read-only tools that answer from the extension's indexes: `extensions` (and why
   one is loaded), `item_type`, `dto`, `spring_contexts`, `spring_bean` (the bean a name means in a

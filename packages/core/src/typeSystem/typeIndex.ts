@@ -47,6 +47,8 @@ export class TypeIndex {
   private readonly types = new Map<string, TypeInfo>();
   private readonly referencesByCode = new Map<string, TypeReference[]>();
   private readonly subtypes = new Map<string, string[]>();
+  /** Each type's own and inherited attributes by lower-case qualifier, made when first asked for (the index doesn't change). */
+  private readonly attributesByQualifier = new Map<string, Map<string, InheritedAttribute>>();
 
   /** `files` must be in extension load order. */
   constructor(readonly files: readonly ItemsFile[]) {
@@ -139,8 +141,15 @@ export class TypeIndex {
   }
 
   findAttribute(code: string, qualifier: string): InheritedAttribute | undefined {
-    const key = qualifier.toLowerCase();
-    return this.attributesOf(code).find((a) => a.attribute.qualifier.toLowerCase() === key);
+    const type = code.toLowerCase();
+    let byQualifier = this.attributesByQualifier.get(type);
+    if (!byQualifier) {
+      byQualifier = new Map();
+      // attributesOf has each lower-case qualifier once: the first, as find would take it.
+      for (const a of this.attributesOf(code)) byQualifier.set(a.attribute.qualifier.toLowerCase(), a);
+      this.attributesByQualifier.set(type, byQualifier);
+    }
+    return byQualifier.get(qualifier.toLowerCase());
   }
 
   /** The first subtype of `code`, at any depth, that has the attribute, with it. */

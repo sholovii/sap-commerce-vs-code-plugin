@@ -58,6 +58,24 @@ describe('TypeIndex on fixtures/shop', () => {
     expect(index.findAttribute('ShopProduct', 'CatalogVersion')?.declaredOn).toBe('Product');
   });
 
+  it('finds each attribute as a search of attributesOf does, whatever the case, asked once or again', () => {
+    let asked = 0;
+    for (const type of index.all()) {
+      for (const code of [type.code, type.code.toUpperCase(), type.code.toLowerCase()]) {
+        for (const { attribute } of index.attributesOf(type.code)) {
+          for (const qualifier of [attribute.qualifier, attribute.qualifier.toUpperCase()]) {
+            const searched = index.attributesOf(code).find((a) => a.attribute.qualifier.toLowerCase() === qualifier.toLowerCase());
+            expect(index.findAttribute(code, qualifier)).toEqual(searched);
+            asked++;
+          }
+        }
+      }
+      expect(index.findAttribute(type.code, 'noSuchAttribute')).toBeUndefined();
+    }
+    expect(asked).toBeGreaterThan(500);
+    expect(index.findAttribute('NoSuchType', 'code')).toBeUndefined();
+  });
+
   it('merges extensions of custom types', () => {
     expect(attributeNames('Warranty')).toEqual(
       expect.arrayContaining(['product@shopcore', 'extendedCoverage@shopextras', 'years@shopcore']),

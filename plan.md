@@ -25,7 +25,9 @@ both reference projects; the SARIF upload to GitHub not tried) and the MCP serve
 (both protocol eras, eleven read-only tools, the chunk's two questions answered on the fixture and
 both reference projects through its own test client, and on the fixture by Claude Code;
 VS Code's registration built behind `hybris.mcp.enabled`, VS Code asks for it, its own start of it
-not shown). Phase 19 is done.
+not shown). 19.12 done: `hybris-check` takes about half the time (5.1 s instead of 9.5 s on the
+ant project, 2.0 s instead of 3.5 s on the Gradle project), with the same reports. Phase 19 is
+done.
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -197,7 +199,7 @@ docs/        spike results and decisions
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
-| **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | done (with the qualifiers of its chunks) |
+| **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **35–52.5** | | done (with the qualifiers of its chunks) |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (the web-context rule of populator modifications compared with a started server; interceptors, the order of populators and the merge directives not) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
@@ -209,7 +211,8 @@ docs/        spike results and decisions
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | done (an own layered layout, not Mermaid; the view not looked at in the Extension Development Host) |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | done (rules from SAP's classes and sources, not tried on a started Backoffice; socket names navigated, not checked) |
-| | **Total** | **about 197–265** | | |
+| 19.12 | `hybris-check` faster on a large project | 0.5–1 | 19.6 | done (the same reports, byte for byte, on both reference projects; the same problems as the server) |
+| | **Total** | **about 198–266** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -3681,3 +3684,78 @@ Each piece stands alone; take them in any order, one commit each.
   their own and no schema; a widget's `slotId` isn't checked against the parent's view; template
   parameters aren't filled in. Not tried by hand in the Extension Development Host, and not
   compared with a started Backoffice.
+
+**19.12 `hybris-check` faster on a large project** (0.5–1 day). Needs: 19.6.
+- Why: 19.6 asked for "a few seconds". The ant project took about 9.5 s.
+- Profile first (`node --cpu-prof` on the bundle, the ant project, no cache). Then change only
+  what the profile supports. The reports must stay the same.
+- Done when the whole process is timed before and after on both reference projects, cold and with
+  a cache (three runs each, in one sitting), the reports are the same, and `hybrisCheck.smoke.ts`
+  shows no difference from the server on either project.
+- Outcome: the profile (ant project, development bundle, 9.9 s under the profiler): loading 1.1 s;
+  the jars without a cache entry 0.5 s; the jars' listings and the rest 1.7 s, of which the
+  classes of the own beans (`classMembers.warm`) took 0.96 s, and 0.7 s of that went to
+  `JavaFiles.find`, which tries each source folder with `existsSync`; where properties are read
+  1.4 s, as the Java of every loaded extension's source folders was read (SAP's too) for a check
+  that looks at the own extensions only; the localization files 0.33 s, all read for
+  `missing-name`, which is off by default; the checks of files 3.3 s: ImpEx 1.85 s (0.43 s of it
+  a new set of every property key for each file, 0.32 s the inherited attributes made again for
+  each lookup), the queries in Java files 1.3 s; garbage collection about 0.9 s throughout.
+  Changed:
+  - The source class index keeps, for each class, the source folder where it was found first,
+    which is where `JavaFiles.find` finds it. `ClassMembersIndex` takes the file from there. It
+    leaves the class to `find` after a folder with a dot in its name, a symbolic link or a folder
+    it can't list, and once its file comes or goes.
+  - `TypeIndex.findAttribute`: each type's attributes by qualifier, made once (the index doesn't
+    change). ImpEx: the set of property keys once per property map. `LineIndex`: `indexOf` for
+    text without `\r`.
+  - The command line reads only what its checks read (`loadProjects` with the check settings):
+    where properties are read only in the own extensions' Java (not tests) and Spring files
+    (`PropertyUseIndex.warmCheckedInBackground`; the check reads them through `checkedUses`, in
+    the editor too, the same files in the same order); every localization file only with
+    `missing-name` on.
+  - The queries in Java files need only the type index. The bundle checks them in a worker thread
+    of its own file from the moment a project is loaded, while the main thread reads the jars
+    (`cli/javaChecks.ts`: the items.xml files the type index is made of, the platform's presence,
+    `lang.packs` and the files, all plain data). Their problems are added last, as before. In
+    tests (in-process), and should the worker fail, the same function runs in the main thread;
+    the failure is named on stderr.
+  - `--changed`: the checks of one file run only on the changed files.
+  The first two points are in code the editor runs too, so it should gain as well (not measured).
+  Nothing else in it changes.
+  Timings (production bundle, the whole process, three runs each, old and new bundle alternated
+  in one sitting):
+
+  | | before | after |
+  |---|---|---|
+  | ant project, cold | 9.43–9.59 s | 5.06–5.07 s |
+  | ant project, with a cache | 8.34–8.48 s | 4.17–4.24 s |
+  | ant project, `--no-java` | 8.24–8.28 s | 4.88–4.94 s |
+  | ant project, `--changed` | 9.71–9.76 s | 3.92–4.01 s |
+  | Gradle project, cold | 3.50–3.54 s | 1.97–1.99 s |
+  | Gradle project, with a cache | 2.85–2.97 s | 1.37–1.38 s |
+  | Gradle project, `--no-java` | 3.23–3.27 s | 1.92–1.94 s |
+  | Gradle project, `--changed` | 3.58–3.65 s | 2.05–2.07 s |
+
+  Peak memory (one run each): 1.24 GB before, 0.93 GB after on the ant project; 446 and 352 MB on
+  the Gradle project. The bundle is 992,019 bytes (987,459 before). Where the time goes now (ant
+  project, one profile, main thread 5.3 s): loading 1.0 s, the jars without a cache entry 0.52 s,
+  the jars' listings and the rest 0.98 s, properties 0.34 s, the project's checks 0.43 s, the
+  checks of files 1.28 s (ImpEx about 1 s), garbage collection 0.5 s; the worker's 1.27 s runs
+  beside it. Same results: the ten reports of the old and the new bundle (JSON with hints, with
+  `--changed`, with `--no-java`, SARIF and text, on both projects) are the same byte for byte,
+  the timing left out. `hybrisCheck.smoke.ts`: the Gradle project 83 problems and 23 in Java
+  files, the ant project 4,676 and 26, no difference from the server either way. Tests:
+  `text.test.ts` (the new path of `LineIndex` against the old, for every kind of line end),
+  `typeIndex.test.ts` (`findAttribute` against a search of `attributesOf`, for every type and
+  attribute of the fixture, in any case), `classMembers.test.ts` (the file from the index against
+  `find` for every class; a dotted folder, a symbolic link and a file that came left to `find`),
+  `propertyUses.test.ts` (the own files alone give the same uses in the same order, and the same
+  problems), `hybrisCheck.test.ts` (the Java check elsewhere, its fallback, `missing-name` still
+  reading every file), `bundle.test.ts` (the bundle with its worker thread reports what this
+  thread reports, Java problems included). Tried, no gain: a larger young generation for V8
+  (`--max-semi-space-size` 32 and 64), within the noise (4.87–5.27 s), and a bundle can't set it.
+  Left: on a cold run the Spring index is built three times (on loading, after the jars without a
+  cache entry, after the listings; 1.2 s in all); the ImpEx check needs the jars and the Spring
+  index, so it stays in the main thread; the jars' listings aren't kept between runs. Each needs a
+  change in how the server loads a project.

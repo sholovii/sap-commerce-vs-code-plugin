@@ -189,19 +189,13 @@ const SEVERITY = { warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity
 /**
  * The problems of the `properties` checks: keys defined twice in local.properties, the optional
  * config folder and the own extensions' files; keys read without a default that no file defines,
- * in the own extensions' Java (not their tests) and Spring XML, once every file was read.
+ * in the own extensions' Java (not their tests) and Spring XML, once those files were read.
  */
 export function propertiesDiagnosticsByFile(project: ProjectState): Map<string, Diagnostic[]> {
   const own = new Set(project.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').map((e) => e.name));
   const index = project.propertyIndex();
   const problems = checkPropertyFiles(index, (s) => s.kind === 'local' || s.kind === 'optional' || Boolean(s.extension && own.has(s.extension)));
-  if (project.propertyUses.warmed) {
-    const reads = project.propertyUses
-      .all()
-      .filter(({ file }) => file.kind !== 'impex' && !file.inTests && file.extension !== undefined && own.has(file.extension))
-      .flatMap(({ uses }) => uses);
-    problems.push(...checkPropertyReads(index, reads, Boolean(project.layout.platformDir)));
-  }
+  if (project.propertyUses.checkedRead) problems.push(...checkPropertyReads(index, project.propertyUses.checkedUses(), Boolean(project.layout.platformDir)));
   const result = new Map<string, Diagnostic[]>();
   for (const p of problems) {
     const diagnostic: Diagnostic = { severity: SEVERITY[p.severity], range: p.location.range, message: p.message, source: 'SAP Commerce', code: p.code };

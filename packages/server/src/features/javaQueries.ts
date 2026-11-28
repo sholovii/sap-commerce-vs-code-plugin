@@ -15,6 +15,7 @@ import {
   validateJavaQuery,
   type FindJavaQueriesOptions,
   type FxsTarget,
+  type FxsValidationContext,
   type JavaConstantResolver,
   type JavaQuery,
   type TypeIndex,
@@ -68,9 +69,14 @@ export class JavaQueryCache {
 
 /** The problems of a file's string queries; `host` decides which value hints apply (see `valueProblems`). */
 export function javaQueryDiagnostics(project: ProjectState, queries: JavaQuery[], text: string, host: 'java' | 'groovy' = 'java'): Diagnostic[] {
+  return queries.length ? javaQueryDiagnosticsIn(fxsContext(project), queries, text, host) : [];
+}
+
+/** The same with the query check's context given: for the command line's worker thread, which has no project. */
+export function javaQueryDiagnosticsIn(fxs: FxsValidationContext, queries: JavaQuery[], text: string, host: 'java' | 'groovy' = 'java'): Diagnostic[] {
   if (!queries.length) return [];
   const lines = new LineIndex(text);
-  const context = { ...fxsContext(project), host };
+  const context = { ...fxs, host };
   return queries.flatMap((query) =>
     validateJavaQuery(query, context).map((p) => ({
       severity: SEVERITY[p.severity],

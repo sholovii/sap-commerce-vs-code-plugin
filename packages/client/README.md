@@ -938,12 +938,13 @@ And as a gate on a merge request, failing on errors in the files it changes:
 node hybris-check.js . --changed origin/develop
 ```
 
-Speed, measured on two real 2211 projects (the whole process, three runs each): 3.4–3.5 s on
-one with 152 extensions, 9.5 s on one with 184 extensions and 5,500 own Java files (8.1 s with
-`--no-java`). A `--cache-dir` saves 0.5–1.2 s on the next runs (11 and 16 MB). It waits for the
+Speed, measured on two real 2211 projects (the whole process, three runs each): 2.0 s on one
+with 152 extensions, 5.1 s on one with 184 extensions and 5,500 own Java files (4.9 s with
+`--no-java`). A `--cache-dir` saves 0.6–0.9 s on the next runs (11 and 16 MB). It waits for the
 jars' classes and the other files the checks need, as the editor does in the background after it
-starts. It writes nothing into the project: `--output` and `--cache-dir` inside the installation
-are refused.
+starts, and reads nothing the checks don't need. Meanwhile a second thread checks the queries in
+the Java files. It writes nothing into the project: `--output` and `--cache-dir` inside the
+installation are refused.
 
 ## MCP server: the project for an agent
 

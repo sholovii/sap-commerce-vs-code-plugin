@@ -6,7 +6,8 @@ import os from 'node:os';
 import path from 'node:path';
 import { CHECKS } from '@vscode-hybris/core';
 import { afterEach, describe, expect, it } from 'vitest';
-import { runCheck } from './hybrisCheck';
+import { runCheck, type CheckIo } from './hybrisCheck';
+import { javaQueryProblems, type JavaCheckInput } from './javaChecks';
 import { parseArguments, parseCheck } from './options';
 import { jsonReport, sarifReport, textReport, type Report, type ReportedProblem } from './reports';
 import { nestSettings, parseJsonc, readSettings, SettingsError } from './settingsFile';
@@ -24,10 +25,10 @@ afterEach(() => {
   for (const dir of temporary.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-async function run(args: string[], cwd = shop, env: NodeJS.ProcessEnv = {}): Promise<{ code: number; out: string; err: string }> {
+async function run(args: string[], cwd = shop, env: NodeJS.ProcessEnv = {}, javaChecks?: CheckIo['javaChecks']): Promise<{ code: number; out: string; err: string }> {
   let out = '';
   let err = '';
-  const code = await runCheck(args, '1.2.3', { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd, env });
+  const code = await runCheck(args, '1.2.3', { stdout: (t) => (out += t), stderr: (t) => (err += t), cwd, env, ...(javaChecks ? { javaChecks } : {}) });
   return { code, out, err };
 }
 
@@ -228,6 +229,32 @@ describe('a run on the shop fixture', { timeout: 20_000 }, () => {
     expect(off.code).toBe(0);
     expect(off.out).toMatch(/^0 errors, 0 warnings, 0 infos in 0 files/);
     expect((await run(['--fail-on', 'none', '--check', 'springXml.missing-dependency=error', '--quiet'])).code).toBe(0);
+  });
+
+  it('has the queries of Java files checked elsewhere when it can (the bundle: a worker thread), and here should that fail', async () => {
+    const problems = (out: string) => (JSON.parse(out) as { problems: ReportedProblem[] }).problems;
+    const args = ['--format', 'json', '--min-severity', 'hint', '--quiet', '--check', 'flexibleSearch.literal-value=info'];
+    const here = problems((await run(args)).out);
+    let given: JavaCheckInput | undefined;
+    const elsewhere = await run(args, shop, {}, async (input) => javaQueryProblems((given = structuredClone(input))));
+    expect(given?.files.length).toBeGreaterThan(10);
+    expect(given?.files.every((f) => f.endsWith('.java'))).toBe(true);
+    expect(problems(elsewhere.out)).toEqual(here);
+    const failed = await run(args, shop, {}, () => Promise.reject(new Error('no threads')));
+    expect(failed.err).toBe("hybris-check: the worker thread for the queries in Java files failed (no threads); they're checked in this thread\n");
+    expect(problems(failed.out)).toEqual(here);
+    // Without the Java check nothing is asked for.
+    let asked = false;
+    await run([...args, '--no-java'], shop, {}, async () => ((asked = true), []));
+    expect(asked).toBe(false);
+  });
+
+  it('reads every localization file only for the check of missing names, which needs them', async () => {
+    const missing = (out: string) => (JSON.parse(out) as { problems: ReportedProblem[] }).problems.filter((p) => p.code === 'missing-name');
+    expect(missing((await run(['--format', 'json', '--quiet'])).out)).toEqual([]);
+    const on = missing((await run(['--format', 'json', '--quiet', '--check', 'localization.missing-name=info'])).out);
+    expect(on.length).toBe(7);
+    expect(new Set(on.map((p) => `${p.kind} ${p.severity}`))).toEqual(new Set(['localization info']));
   });
 
   it('takes the settings of .vscode/settings.json, and the options over them', async () => {

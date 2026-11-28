@@ -8,7 +8,9 @@ import { CheckSettings } from '../checkSettings';
 import { realPath } from '../changedFiles';
 import { TypeSystemReview } from '../typeSystemReview';
 import { parseArguments, USAGE, type CheckOptions, type Scope } from './options';
-import { collectProblems, findProjectLayouts, loadProjects, optionalConfigDirOf, type FoundProblem } from './projectRun';
+import type { ProjectState } from '../workspace';
+import { javaCheckInput, javaQueryProblems, type JavaCheckInput, type JavaFileProblems } from './javaChecks';
+import { collectProblems, findProjectLayouts, javaFoundProblems, loadProjects, optionalConfigDirOf, ownJavaFiles, type FoundProblem } from './projectRun';
 import { atLeast, jsonReport, relativePath, sarifReport, severityOf, textReport, toReported, type Report } from './reports';
 import { readSettings, settingAt, SettingsError } from './settingsFile';
 
@@ -20,6 +22,12 @@ export interface CheckIo {
   /** The folder relative paths are taken from. */
   cwd: string;
   env: NodeJS.ProcessEnv;
+  /**
+   * Runs the check of the queries in Java files elsewhere while the project's jars are read: the
+   * bundle's main.ts gives a worker thread. Without it (and should it fail), the check runs in
+   * this thread after the others.
+   */
+  javaChecks?: (input: JavaCheckInput) => Promise<JavaFileProblems[]>;
 }
 
 export const EXIT_OK = 0;
@@ -82,7 +90,23 @@ async function check(options: CheckOptions, version: string, io: CheckIo): Promi
   const optionalConfigDir = optionalConfigDirOf(settingAt(settings, 'hybris.tests.environment'), folder, io.env);
   if (optionalConfigDir) log(`Optional config folder (HYBRIS_OPT_CONFIG_DIR): ${optionalConfigDir}`);
 
-  const { loaded, failed } = await loadProjects(layouts, { version, ...(cacheDir ? { cacheDir } : {}), ...(optionalConfigDir ? { optionalConfigDir } : {}) });
+  // The queries of the Java files need only the type index: with a worker thread, they're checked
+  // from the moment a project is loaded. With --changed only the changed files are, after the review.
+  const javaRuns = new Map<ProjectState, Promise<JavaFileProblems[]>>();
+  const inWorker = options.java && options.changed === undefined ? io.javaChecks : undefined;
+  const afterLoad = inWorker
+    ? (project: ProjectState) => {
+        const input = javaCheckInput(project, ownJavaFiles(project));
+        javaRuns.set(
+          project,
+          inWorker(input).catch((error: unknown) => {
+            io.stderr(`${TOOL_NAME}: the worker thread for the queries in Java files failed (${error instanceof Error ? error.message : String(error)}); they're checked in this thread\n`);
+            return javaQueryProblems(input, project.types);
+          }),
+        );
+      }
+    : undefined;
+  const { loaded, failed } = await loadProjects(layouts, { checks, version, ...(afterLoad ? { afterLoad } : {}), ...(cacheDir ? { cacheDir } : {}), ...(optionalConfigDir ? { optionalConfigDir } : {}) });
   for (const { layout, error } of failed) io.stderr(`${TOOL_NAME}: the installation in ${layout.hybrisDir} couldn't be loaded: ${error instanceof Error ? error.message : String(error)}\n`);
   if (failed.length) return EXIT_FAILURE;
 
@@ -107,7 +131,11 @@ async function check(options: CheckOptions, version: string, io: CheckIo): Promi
       log(`Changed against ${state.ref} (merge base ${state.mergeBase.slice(0, 10)}): ${state.changedFiles} files`);
     }
     const checkStarted = performance.now();
-    const problems = collectProblems(project, checks, { scope, java: options.java, ...(review ? { review } : {}) });
+    const javaRun = javaRuns.get(project);
+    const onlyFiles = review ? (file: string) => changedFiles.has(realPath(file)) : undefined;
+    const problems = collectProblems(project, checks, { scope, java: options.java && !javaRun, ...(review ? { review } : {}), ...(onlyFiles ? { onlyFiles } : {}) });
+    // Added last, as collectProblems adds them.
+    if (javaRun) problems.push(...javaFoundProblems(await javaRun, checks));
     log(`${project.layout.hybrisDir}: ${problems.length} problems found in ${Math.round(performance.now() - checkStarted)} ms`);
     found.push(...problems);
   }

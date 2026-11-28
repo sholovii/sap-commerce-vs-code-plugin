@@ -1,11 +1,13 @@
 // The command line as it ships: bundled by esbuild as scripts/build.mjs does, then run as a process
 // on the shop fixture. The bundle takes nothing of VS Code, nor the language server's connection.
 import { execFile } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import * as esbuild from 'esbuild';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { runCheck } from './hybrisCheck';
+import type { ReportedProblem } from './reports';
 
 const root = path.resolve(import.meta.dirname, '../../../..');
 const shop = path.join(root, 'fixtures/shop');
@@ -54,6 +56,25 @@ describe('the bundled command line', { timeout: 30_000 }, () => {
     const report = JSON.parse(stdout);
     expect(report).toMatchObject({ version: 1, tool: { name: 'hybris-check', version: '9.9.9' }, projects: [{ hybrisDir: 'hybris', extensions: 10 }], counts: { error: 0, warning: 1 } });
     expect(stderr).toContain(`${path.join(shop, 'hybris')}: 10 extensions`);
+  });
+
+  it('checks the queries of Java files in a worker thread, with what this thread would report', async () => {
+    const copy = path.join(dir, 'shop');
+    cpSync(shop, copy, { recursive: true });
+    const java = path.join(copy, 'hybris/bin/custom/shop/shopcore/src/com/example/shop/core/cli');
+    mkdirSync(java, { recursive: true });
+    writeFileSync(
+      path.join(java, 'CliQueries.java'),
+      'package com.example.shop.core.cli;\n\npublic class CliQueries\n{\n\tprivate static final String BROKEN = "SELECT {pk} FROM {NoSuchType}";\n\tprivate static final String JOINED = "SELECT {pk} FROM {Product} WHERE {code} = \'" + code() + "\'";\n}\n',
+    );
+    const args = [copy, '--format', 'json', '--min-severity', 'hint'];
+    const bundled = await node(...args);
+    expect(bundled.stderr).not.toContain('worker thread');
+    let out = '';
+    await runCheck(args, '9.9.9', { stdout: (t) => (out += t), stderr: () => {}, cwd: root, env: {} });
+    const problems = (text: string) => (JSON.parse(text) as { problems: ReportedProblem[] }).problems;
+    expect(problems(bundled.stdout).filter((p) => p.path.endsWith('.java')).map((p) => `${p.severity} ${p.code}`)).toEqual(['error unknown-type', 'hint joined-value']);
+    expect(problems(bundled.stdout)).toEqual(problems(out));
   });
 
   it('exits with 1 when an error is found, and with 2 for a usage error', async () => {

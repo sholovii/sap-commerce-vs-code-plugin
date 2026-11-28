@@ -180,7 +180,7 @@ export class ProjectState {
   /** OCC's field-level mappings, with what they were made from (the DTOs come from beans.xml and the jars' classes). */
   private fieldMappingIndex: { index: FieldMappingIndex; jars: JarContents | undefined; members: ClassMembersIndex } | undefined;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
-  private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
+  private sourceClasses: SourceClassIndex | undefined;
   /** Spring files inside jars, by the jar's size and time, kept across loads. */
   private readonly jarSpringFiles = new Map<string, { size: number; mtime: number; spring: SpringFile }>();
   /** The Groovy files of the own extensions, for the project-wide checks: found when first asked for, again after one comes or goes. */
@@ -228,7 +228,12 @@ export class ProjectState {
     this.model = model;
     this.java = new JavaFiles(this.model);
     this.sourceClasses = undefined;
-    this.classMembers = new ClassMembersIndex(this.java, () => this.jarContents, () => this.sourceClassIndex().names);
+    this.classMembers = new ClassMembersIndex(
+      this.java,
+      () => this.jarContents,
+      () => this.sourceClassIndex().names,
+      (className) => this.sourceFileOf(className),
+    );
     this.scanner = new ComponentScanner(
       this.model,
       this.java,
@@ -527,23 +532,32 @@ export class ProjectState {
   }
 
   /** The classes the source folders have (by their files' paths), and by simple name. */
-  sourceClassIndex(): { names: Set<string>; bySimpleName: Map<string, string[]> } {
+  sourceClassIndex(): SourceClassIndex {
     if (!this.sourceClasses) {
-      const index = { names: new Set<string>(), bySimpleName: new Map<string, string[]>() };
-      for (const root of this.java.roots) addSourceClasses(root.dir, index);
+      const index = emptySourceClassIndex();
+      this.java.roots.forEach((root, i) => addSourceClasses(root.dir, i, index));
       this.sourceClasses = index;
     }
     return this.sourceClasses;
   }
 
+  /**
+   * The source file of a class as JavaFiles.find gives it, from the source class index without
+   * looking at the disk; undefined when the index can't tell (then find has to look).
+   */
+  sourceFileOf(className: string): string | undefined {
+    const root = this.sourceClassIndex().rootOf.get(className);
+    return root === undefined ? undefined : path.join(this.java.roots[root]!.dir, `${className.split('.').join(path.sep)}.java`);
+  }
+
   /** The same, read one source folder per turn of the event loop. Returns false when the project was loaded again meanwhile. */
   private async readSourceClassesInBackground(): Promise<boolean> {
     const java = this.java;
-    const index = { names: new Set<string>(), bySimpleName: new Map<string, string[]>() };
-    for (const root of java.roots) {
+    const index = emptySourceClassIndex();
+    for (const [i, root] of java.roots.entries()) {
       await new Promise((resolve) => setImmediate(resolve));
       if (this.java !== java) return false;
-      addSourceClasses(root.dir, index);
+      addSourceClasses(root.dir, i, index);
     }
     this.sourceClasses ??= index;
     return true;
@@ -553,8 +567,10 @@ export class ProjectState {
     const name = this.sourceClasses && file.endsWith('.java') ? this.java.qualifiedNameOf(file) : undefined;
     if (!name) return;
     const simple = name.slice(name.lastIndexOf('.') + 1);
-    const { names, bySimpleName } = this.sourceClasses!;
+    const { names, bySimpleName, rootOf } = this.sourceClasses!;
     const others = (bySimpleName.get(simple) ?? []).filter((n) => n !== name);
+    // Which folder has it first is left to JavaFiles.find again.
+    rootOf.delete(name);
     if (created) {
       names.add(name);
       bySimpleName.set(simple, [...others, name]);
@@ -808,23 +824,45 @@ export class ProjectState {
 }
 
 /** Adds the classes under a source folder to an index. */
-function addSourceClasses(dir: string, index: { names: Set<string>; bySimpleName: Map<string, string[]> }): void {
-  const pending = [{ dir, prefix: '' }];
+/** The classes of the source folders, by simple name, and the folder each is in first (its index in JavaFiles.roots). */
+export interface SourceClassIndex {
+  names: Set<string>;
+  bySimpleName: Map<string, string[]>;
+  /**
+   * Where JavaFiles.find would find the class: the first folder, in the roots' order, whose
+   * file has the class name's path. Left out where the files listed may not be what find sees:
+   * a name from a folder with a dot in its name, and every folder after a symbolic link or a
+   * folder that couldn't be listed.
+   */
+  rootOf: Map<string, number>;
+  /** No symbolic link or unlisted folder seen so far. */
+  exact: boolean;
+}
+
+function emptySourceClassIndex(): SourceClassIndex {
+  return { names: new Set(), bySimpleName: new Map(), rootOf: new Map(), exact: true };
+}
+
+function addSourceClasses(dir: string, root: number, index: SourceClassIndex): void {
+  const pending = [{ dir, prefix: '', plain: true }];
   for (let current = pending.pop(); current; current = pending.pop()) {
     let entries;
     try {
       entries = readdirSync(current.dir, { withFileTypes: true });
     } catch {
+      index.exact = false;
       continue;
     }
     for (const entry of entries) {
-      if (entry.isDirectory()) pending.push({ dir: path.join(current.dir, entry.name), prefix: `${current.prefix}${entry.name}.` });
+      if (entry.isSymbolicLink()) index.exact = false;
+      if (entry.isDirectory()) pending.push({ dir: path.join(current.dir, entry.name), prefix: `${current.prefix}${entry.name}.`, plain: current.plain && !entry.name.includes('.') });
       else if (entry.name.endsWith('.java')) {
         const simple = entry.name.slice(0, -'.java'.length);
         const name = `${current.prefix}${simple}`;
         if (index.names.has(name)) continue;
         index.names.add(name);
         index.bySimpleName.set(simple, [...(index.bySimpleName.get(simple) ?? []), name]);
+        if (index.exact && current.plain && !simple.includes('.')) index.rootOf.set(name, root);
       }
     }
   }

@@ -8,11 +8,11 @@ import path from 'node:path';
 import { detectLayouts, findLayoutsInFolder, readText, type CheckKind, type HybrisLayout } from '@vscode-hybris/core';
 import type { Diagnostic } from 'vscode-languageserver';
 import type { CheckSettings } from '../checkSettings';
-import { javaQueriesIn, javaQueryDiagnostics } from '../features/javaQueries';
 import { projectCheckFiles, savedFileProblems } from '../projectChecks';
-import { projectProblemsByKind } from '../projectProblems';
+import { checksMissingNames, projectProblemsByKind } from '../projectProblems';
 import type { TypeSystemReview } from '../typeSystemReview';
 import { Workspace, type LoadStats, type ProjectState } from '../workspace';
+import { javaCheckInput, javaQueryProblems, type JavaFileProblems } from './javaChecks';
 
 /** How deep below the folder installations are looked for when none is in the usual places. */
 const SEARCH_DEPTH = 4;
@@ -60,6 +60,13 @@ export function optionalConfigDirOf(environment: unknown, folder: string, env: N
 }
 
 export interface LoadOptions {
+  /** Called once a project is loaded, before the background reading: to start work that needs no more. */
+  afterLoad?: (project: ProjectState) => void;
+  /**
+   * The check settings, to read only what the checks they turn on look at; without them,
+   * everything the server reads in the background.
+   */
+  checks?: CheckSettings;
   /** Where the parsed files are kept between runs; none keeps them in memory. */
   cacheDir?: string;
   /** Part of the caches' key. */
@@ -78,7 +85,10 @@ export interface LoadedProjects {
  * Loads each installation as the server does on start, then does what the server does in the
  * background after it and the checks look at: the jars and class folders without a cache entry,
  * what every jar holds, the widget definitions, where properties are read, the localization
- * files. The ImpEx index of usages isn't read: no check needs it.
+ * files. The ImpEx index of usages isn't read: no check needs it. With the check settings, only
+ * what the checks read: where the own extensions read properties (not every source folder's
+ * Java), and every localization file only for the check of missing names (the others read the
+ * own files when they run).
  */
 export async function loadProjects(layouts: readonly HybrisLayout[], options: LoadOptions): Promise<LoadedProjects> {
   const workspace = new Workspace(layouts, options.cacheDir, options.version, () => undefined);
@@ -92,12 +102,14 @@ export async function loadProjects(layouts: readonly HybrisLayout[], options: Lo
       result.failed.push({ layout: project.layout, error });
       continue;
     }
+    options.afterLoad?.(project);
     const started = performance.now();
     await project.readCompiledInBackground();
     await project.readJarsInBackground();
     await project.widgets.warmInBackground();
-    await project.propertyUses.warmInBackground();
-    await project.localizations.warmInBackground();
+    if (options.checks) await project.propertyUses.warmCheckedInBackground();
+    else await project.propertyUses.warmInBackground();
+    if (!options.checks || checksMissingNames(options.checks)) await project.localizations.warmInBackground();
     if (options.cacheDir) project.saveCaches();
     result.loaded.push({ project, stats, readMs: Math.round(performance.now() - started) });
   }
@@ -118,10 +130,17 @@ export interface CollectOptions {
   java: boolean;
   /** The review against the base branch, read. */
   review?: TypeSystemReview;
+  /**
+   * The files that get the checks of one file (ImpEx, queries, processes, Groovy, the queries of
+   * Java files); the others are left out unread. For --changed, which reports no other file's
+   * problems: a file's problems don't depend on whether others were checked.
+   */
+  onlyFiles?: (file: string) => boolean;
 }
 
 /** Every problem the server publishes for the project under the scope, and with `java` those of the own Java files. */
 export function collectProblems(project: ProjectState, checks: CheckSettings, options: CollectOptions): FoundProblem[] {
+  const only = options.onlyFiles ?? (() => true);
   const found: FoundProblem[] = [];
   for (const [kind, byFile] of projectProblemsByKind(project, checks, () => undefined, options.review)) {
     for (const [file, diagnostics] of byFile) for (const diagnostic of diagnostics) found.push({ file, kind, diagnostic });
@@ -137,13 +156,16 @@ export function collectProblems(project: ProjectState, checks: CheckSettings, op
     if (problems) for (const diagnostic of problems.diagnostics) found.push({ file, kind: problems.kind, diagnostic });
   };
   if (options.scope === 'customExtensions') {
-    for (const file of projectCheckFiles(project)) fileProblems(file, (text) => savedFileProblems(project, file, text, checks));
+    for (const file of projectCheckFiles(project)) if (only(file)) fileProblems(file, (text) => savedFileProblems(project, file, text, checks));
   }
-  if (options.java) {
-    for (const file of ownJavaFiles(project)) {
-      fileProblems(file, (text) => ({ kind: 'flexibleSearch', diagnostics: checks.apply('flexibleSearch', javaQueryDiagnostics(project, javaQueriesIn(text).of(project.types), text)) }));
-    }
-  }
+  if (options.java) found.push(...javaFoundProblems(javaQueryProblems(javaCheckInput(project, ownJavaFiles(project).filter(only)), project.types), checks));
+  return found;
+}
+
+/** The problems of the queries in Java files, as the settings want them: what `collectProblems` adds last with `java`. */
+export function javaFoundProblems(java: readonly JavaFileProblems[], checks: CheckSettings): FoundProblem[] {
+  const found: FoundProblem[] = [];
+  for (const { file, diagnostics } of java) for (const diagnostic of checks.apply('flexibleSearch', diagnostics)) found.push({ file, kind: 'flexibleSearch', diagnostic });
   return found;
 }
 

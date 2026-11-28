@@ -27,13 +27,15 @@ export class ClassMembersIndex {
     private readonly jars: () => JarContents | undefined,
     /** The classes the source folders have. */
     private readonly sourceClasses: () => ReadonlySet<string>,
+    /** Where a class's source is, when that's known without looking (else JavaFiles.find looks in each source folder). */
+    private readonly sourceFileOf: (className: string) => string | undefined = () => undefined,
   ) {}
 
   private sourceOf(className: string): string | undefined {
     if (className.includes('$') || !this.sourceClasses().has(className)) return undefined;
     let file = this.sourceFiles.get(className);
     if (!file) {
-      file = this.java.find(className);
+      file = this.sourceFileOf(className) ?? this.java.find(className);
       if (file) this.sourceFiles.set(className, file);
     }
     return file;

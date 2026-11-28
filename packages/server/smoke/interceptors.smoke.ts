@@ -60,7 +60,7 @@ describe(`Interceptors on ${project}`, () => {
       lines.push(`  types no extension declares (${unknownTypes.length}): ${unknownTypes.map((m) => `${m.typeCode} (${m.bean.extension})`).join(', ')}`);
 
       // Kinds of the interceptors' classes: cold (as the background read after the jars does it), then warm.
-      const cold = new ClassMembersIndex(p.java, () => p.jarContents, () => p.sourceClassIndex().names);
+      const cold = new ClassMembersIndex(p.java, () => p.jarContents, () => p.sourceClassIndex().names, (n) => p.sourceFileOf(n));
       const [, coldMs] = timed(() => mappings.forEach((m) => m.interceptor?.className && interceptorKinds(m.interceptor.className, (n) => cold.supertypesOf(n))));
       const [kinds, kindsMs] = timed(() => mappings.map((m) => (m.interceptor?.className ? p.interceptorKinds(m.interceptor.className) : undefined)));
       const unknownKind = mappings.filter((_m, i) => !kinds[i]?.kinds.length);
