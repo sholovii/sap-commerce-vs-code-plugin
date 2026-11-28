@@ -234,11 +234,11 @@
               "customExtensions"
             ],
             "enumDescriptions": [
-              "ImpEx, query and business process files are checked while they're open",
-              "Also every ImpEx, query and loaded business process file of your own extensions, in the background, so the Problems view lists them"
+              "ImpEx, query, business process and Groovy files are checked while they're open",
+              "Also every ImpEx, query, loaded business process and Groovy file of your own extensions, in the background, so the Problems view lists them"
             ],
             "default": "openFiles",
-            "markdownDescription": "Which ImpEx, FlexibleSearch, Polyglot Query and business process files are checked. items.xml, beans.xml, Backoffice config and the configuration files are always checked whole."
+            "markdownDescription": "Which ImpEx, FlexibleSearch, Polyglot Query, business process and Groovy files are checked (in Groovy files, the queries in strings). Java files are checked while open. items.xml, beans.xml, Backoffice config and the configuration files are always checked whole."
           },
           "hybris.review.baseBranch": {
             "type": "string",

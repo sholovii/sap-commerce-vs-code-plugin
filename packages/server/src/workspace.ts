@@ -16,6 +16,7 @@ import {
   parseJavaClass,
   dependencyChecker,
   discoverProject,
+  groovyFilesIn,
   isInside,
   itemsFilesOf,
   JavaFiles,
@@ -179,6 +180,8 @@ export class ProjectState {
   private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
   /** Spring files inside jars, by the jar's size and time, kept across loads. */
   private readonly jarSpringFiles = new Map<string, { size: number; mtime: number; spring: SpringFile }>();
+  /** The Groovy files of the own extensions, for the project-wide checks: found when first asked for, again after one comes or goes. */
+  private groovyFileList: string[] | undefined;
   /** Each jar's listing, by its size and time, kept across loads. */
   private readonly jarListings = new Map<string, { size: number; mtime: number; listing: JarListing }>();
 
@@ -194,6 +197,7 @@ export class ProjectState {
    * files answer nothing) and the error is thrown on; a later load can bring it back.
    */
   load(): LoadStats {
+    this.groovyFileList = undefined;
     const before = this.cacheCounts();
     let stats;
     try {
@@ -315,6 +319,12 @@ export class ProjectState {
    * Takes in a batch of files changed on disk: re-reads each, then rebuilds each index they
    * change once. Open files are left to their edits. The caches are saved by saveCaches.
    */
+  /** The `.groovy` files of the own extensions (an extension inside another's folder gives its files once). */
+  groovyFiles(): string[] {
+    this.groovyFileList ??= [...new Set(this.model.extensions.filter((e) => e.area === 'custom' || e.area === 'other').flatMap((e) => groovyFilesIn(e.dir)))];
+    return this.groovyFileList;
+  }
+
   takeChanges(changes: readonly DiskChange[]): ChangesTaken {
     // The project is built again from scratch: the other changes come with it.
     if (changes.some(needsReload)) return { reload: true, problems: true };
@@ -326,6 +336,10 @@ export class ProjectState {
         if (this.javaFileChanged(file, change)) indexes.add('spring');
         // A property read or no longer read.
         if (this.propertyUses.changed(file, change)) problems = true;
+        continue;
+      }
+      if (file.endsWith('.groovy')) {
+        if (change !== 'changed') this.groovyFileList = undefined;
         continue;
       }
       if (file.endsWith('.impex')) {

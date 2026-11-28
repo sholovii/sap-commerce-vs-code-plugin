@@ -220,7 +220,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true }),
         // The Type Hierarchy view of item types. Not Java: VS Code asks only the first provider of a
         // document, and Red Hat Java has its own; there Show Item Type Hierarchy opens the view.
-        connection.client.register(TypeHierarchyPrepareRequest.type, { documentSelector: [...xml, ...selector.documentSelector] }),
+        // Groovy (types in query strings): VS Code's own Groovy support has no Type Hierarchy.
+        connection.client.register(TypeHierarchyPrepareRequest.type, { documentSelector: [...xml, ...selector.documentSelector, { language: 'groovy' }] }),
       ]),
     );
     // Ready whatever happens here: every request waits for it.

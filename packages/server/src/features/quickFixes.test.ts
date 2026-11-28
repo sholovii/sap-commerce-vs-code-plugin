@@ -9,11 +9,12 @@ import { backofficeDiagnosticsByFile, backofficeFile } from './backoffice';
 import type { FileKind } from './fileKind';
 import { FILE_KINDS } from './fileKinds';
 import { flexibleSearchFile, fxsDiagnostics, polyglotFile } from './flexibleSearch';
+import { groovyFile } from './groovy';
 import { impexDiagnostics, impexFile } from './impex';
 import { itemsDiagnosticsByFile } from './itemsChecks';
 import { itemsFile } from './itemsXml';
 import { javaFile } from './java';
-import { javaQueriesIn, javaQueryDiagnostics } from './javaQueries';
+import { groovyQueriesIn, javaQueriesIn, javaQueryDiagnostics } from './javaQueries';
 import { localizationDiagnosticsByFile, localizationFile } from './localization';
 import { processDiagnostics, processFile } from './processXml';
 import { closest, quickFixes } from './quickFixes';
@@ -161,6 +162,7 @@ const inProject = (file: string) => () => ({ text: edited.get(file)!, diagnostic
 const impex = (text: string) => () => ({ text, diagnostics: impexDiagnostics(project, parseImpex(text)) });
 const query = (text: string, language: 'flexibleSearch' | 'polyglot' = 'flexibleSearch') => () => ({ text, diagnostics: fxsDiagnostics(project, parseFlexibleSearch(text), language) });
 const java = (text: string) => () => ({ text, diagnostics: javaQueryDiagnostics(project, javaQueriesIn(text).of(project.types), text) });
+const groovy = (text: string) => () => ({ text, diagnostics: javaQueryDiagnostics(project, groovyQueriesIn(text).of(project.types), text) });
 const processProblems = () => {
   const text = processText();
   return { text, diagnostics: processDiagnostics({ project, uri, file: processFileName, text, definition: parseProcessXml(text)! }) };
@@ -200,6 +202,8 @@ const SPEC: Case[] = [
   { kind: 'flexibleSearch', code: 'unknown-attribute', file: polyglotFile, problems: query('GET {Warranty} WHERE {yeers} = ?y', 'polyglot'), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'flexibleSearch', code: 'unknown-type', file: javaFile, problems: java(javaText('SELECT {pk} FROM {Warranti}')), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'flexibleSearch', code: 'unknown-attribute', file: javaFile, problems: java(javaText('SELECT {w.yeers} FROM {Warranty AS w}')), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
+  { kind: 'flexibleSearch', code: 'unknown-type', file: groovyFile, problems: groovy("def q = '''SELECT {pk}\n  FROM {Warranti}'''"), data: {}, fix: 'Change to "Warranty"' },
+  { kind: 'flexibleSearch', code: 'unknown-attribute', file: groovyFile, problems: groovy('def q = "SELECT {w.yeers} FROM {Warranty AS w} WHERE {w.code} = \'${code}\'"'), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'itemsXml', code: 'unknown-type', file: itemsFile, problems: inProject(itemsXml), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'localization', code: 'unknown-type', file: localizationFile, problems: inProject(localizationEn), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'localization', code: 'unknown-attribute', file: localizationFile, problems: inProject(localizationEn), data: { owner: 'Warranty' }, fix: 'Change to "years"' },

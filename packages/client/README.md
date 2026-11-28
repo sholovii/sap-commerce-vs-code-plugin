@@ -170,8 +170,8 @@ are. After an update, a note names what's new, with the changelog a click away.
   the editor's context menu opens the declaration of the class under the cursor. A Model class
   Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
 - Type hierarchy: **Show Type Hierarchy** (or **Peek Type Hierarchy**) on a type's name in
-  `items.xml`, an ImpEx header, a query file or Backoffice config opens VS Code's Type Hierarchy
-  view with its supertypes and subtypes. A type is one item however many `items.xml` files
+  `items.xml`, an ImpEx header, a query file, a query in a Groovy string or Backoffice config
+  opens VS Code's Type Hierarchy view with its supertypes and subtypes. A type is one item however many `items.xml` files
   declare it: its detail names the extension that creates it and the ones that extend it, and it
   goes to the declaration that creates it. Item types, relations (their link type, below `Link`)
   and enums (below `EnumerationValue`) have a hierarchy; collection, map and atomic types don't.
@@ -464,6 +464,14 @@ nothing, alters no existing column and moves no data.
   Model constants (`"SELECT {" + ProductModel.PK + "} FROM {" + ProductModel._TYPECODE + "}"`),
   get the same checks, navigation and completion. Parts that can't be resolved, such as
   variables, turn off the checks that would depend on them.
+- **Queries in Groovy scripts and tests** (`.groovy` files): the same, in `'…'`, `"…"`,
+  `'''…'''` and `"""…"""` strings, slashy `/…/` and `$/…/$` strings too, also over several lines
+  and after `.stripMargin()`. A `$name` or `${…}` in a string is an unknown part, as a variable
+  is in Java; `${ProductModel._TYPECODE}` stands for the type, as the constant does when joined
+  with `+`. Comments and a `#!` first line are skipped. Groovy files are checked while open, and
+  with `hybris.checks.scope` set to `customExtensions` every `.groovy` file of your own extensions
+  (`resources`, `testsrc`, `web/testsrc` and the rest of the extension's folder). The checks
+  are the FlexibleSearch ones, with the same settings. Nothing else in a Groovy file is ours.
 
 ### Backoffice
 
@@ -614,10 +622,10 @@ published there at all.
 
 ### Checks
 
-`hybris.checks.scope`: `openFiles` (default) checks ImpEx, query and business process files
-while they're open; `customExtensions` also checks every ImpEx, query and loaded process file of
-your own extensions in the background, so the Problems view lists them, and again as they
-change. items.xml, beans.xml, Spring XML, Backoffice config, the configuration files and the
+`hybris.checks.scope`: `openFiles` (default) checks ImpEx, query, business process and Groovy
+files while they're open; `customExtensions` also checks every ImpEx, query, loaded process and
+Groovy file of your own extensions in the background, so the Problems view lists them, and again
+as they change. Java files are checked while open only. items.xml, beans.xml, Spring XML, Backoffice config, the configuration files and the
 properties and localization checks are always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example

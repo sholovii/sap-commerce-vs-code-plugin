@@ -5,7 +5,7 @@ import { projectCheckFiles } from './projectChecks';
 import { Workspace } from './workspace';
 
 describe('the files the project-wide checks look at', () => {
-  it('are the ImpEx, query and loaded process files of the own extensions', () => {
+  it('are the ImpEx, query, loaded process and Groovy files of the own extensions', () => {
     const fixture = path.resolve(import.meta.dirname, '../../../fixtures/shop');
     const project = new Workspace(findLayoutsInFolder(fixture), undefined, 'test', () => undefined).projects[0]!;
     project.load();
@@ -17,6 +17,7 @@ describe('the files the project-wide checks look at', () => {
       'warranties-by-type.fxs',
       'warranty-by-code.pgq',
       'warranty-process.xml',
+      'warrantyCleanup.groovy',
     ]);
   });
 });

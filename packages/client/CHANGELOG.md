@@ -108,6 +108,11 @@ One minor version per phase of the plan.
   ones that extend it. In Java, where Red Hat Java keeps its own Type Hierarchy, **SAP
   Commerce: Show Item Type Hierarchy** opens the view on the item type of a Model class or of a
   type in a query string.
+- Queries in Groovy scripts and tests: the checks, Go to Definition, Find References, hover,
+  completion and the Type Hierarchy of queries in Java strings, in `.groovy` files: in single,
+  double and triple-quoted strings and slashy ones, joined with `+` or appended to a
+  StringBuilder. A `${…}` part is an unknown part. With `hybris.checks.scope` set to
+  `customExtensions`, the Groovy files of your own extensions are checked in the background too.
 
 ## 0.17.0
 

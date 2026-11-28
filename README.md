@@ -38,8 +38,8 @@ commands move, insert and remove a column with its values.
 
 ### FlexibleSearch and Polyglot Query
 
-In `.fxs` and `.pgq` files and in the queries in your Java strings: completion, checks of types
-and attributes, hovers, navigation and formatting.
+In `.fxs` and `.pgq` files and in the queries in your Java and Groovy strings: completion, checks
+of types and attributes, hovers and navigation; formatting in the query files.
 
 ![A hover on a type in a FlexibleSearch query](packages/client/images/screenshots/flexiblesearch-hover.png)
 
@@ -178,7 +178,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java, `items.xml`, `beans.xml`, Backoffice config) on all its files |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config) on all its files |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 | `npm run package` | Build for production (whitespace and syntax minified, names kept so stack traces stay readable; no source maps) and package the extension as `vscode-hybris.vsix` |
 | `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |

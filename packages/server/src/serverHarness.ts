@@ -257,6 +257,7 @@ function languageOf(file: string): string {
   if (lower.endsWith('.fxs') || lower.endsWith('.flexsearch')) return 'flexiblesearch';
   if (lower.endsWith('.pgq')) return 'polyglotquery';
   if (lower.endsWith('.java')) return 'java';
+  if (lower.endsWith('.groovy')) return 'groovy';
   if (lower.endsWith('.properties')) return 'properties';
   if (lower.endsWith('-items.xml')) return 'hybris-items-xml';
   if (lower.endsWith('-beans.xml')) return 'hybris-beans-xml';

@@ -209,6 +209,8 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       { language: 'impex' },
       { language: 'flexiblesearch' },
       { language: 'polyglotquery' },
+      // Queries in the strings of Groovy scripts and tests (VS Code's own Groovy support is a grammar only).
+      { language: 'groovy' },
       // Configuration properties, and the links on the Spring files project.properties names.
       // Red Hat Java gives .properties files a language of its own.
       { language: 'properties' },
@@ -220,7 +222,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
       // test environment too, for the optional config folder in HYBRIS_OPT_CONFIG_DIR.
       configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests', 'hybris.review'],
       fileEvents: [
-        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq}'),
+        vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq,groovy}'),
         // Generated classes, and classes component scans find.
         vscode.workspace.createFileSystemWatcher('**/*.java'),
       ],

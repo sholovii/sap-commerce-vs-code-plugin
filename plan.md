@@ -10,9 +10,9 @@ not tried on a started server or by hand in the Extension Development Host), 19.
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
 the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
 class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
-not tried by hand in the Extension Development Host). 19.9 in progress: the type hierarchy done
-(1 of 5 pieces; not tried by hand in the Extension Development Host, nor with Red Hat Java
-installed).
+not tried by hand in the Extension Development Host). 19.9 in progress, 2 of 5 pieces done: the
+type hierarchy (not tried by hand in the Extension Development Host, nor with Red Hat Java
+installed) and queries in Groovy scripts (not tried by hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -193,7 +193,7 @@ docs/        spike results and decisions
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
-| 19.9 | Small additions | 5–6.5 | – | in progress (1 of 5 pieces done: type hierarchy) |
+| 19.9 | Small additions | 5–6.5 | – | in progress (2 of 5 pieces done: type hierarchy, queries in Groovy scripts) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
@@ -2956,6 +2956,71 @@ Each piece stands alone; take them in any order, one commit each.
   that the command runs and our provider answers at the location it's given); and not tried with
   Red Hat Java installed, so that its Type Hierarchy stays on Java files is from VS Code's code,
   not from a run.
+- Outcome, queries in Groovy scripts: `core/src/flexibleSearch/groovyQueries.ts` scans Groovy text
+  into the tokens the Java query finder reads (`findQueriesInTokens`, split out of
+  `findJavaQueries`): each literal comes with its characters unescaped and the span each was
+  written as, and a GString's `$name`, `$name.path` or `${…}` (braces, strings and closures
+  inside skipped) is an operand of its own between the literal parts, joined by `+` tokens that
+  take no text. So joining with `+`, constants, `.append` on a StringBuilder, unknown parts, the
+  incomplete rule and the mapping back work as for Java, with no second copy of them. Strings:
+  `'…'` and `'''…'''` don't interpolate; `"…"`, `"""…"""`, slashy `/…/` (where an operand is
+  expected; after a name, a number or a closing bracket a `/` divides) and dollar-slashy
+  `$/…/$` do, each with its own escapes (`\` escapes in the quoted ones, only `\/` in slashy, `$$`
+  and `$/` in dollar-slashy); a `\` at a line's end joins lines; `.stripMargin()` (and
+  `.stripMargin('#')`) takes the margins out, `.stripIndent()` and `.trim()` need nothing, as
+  whitespace doesn't matter to a query. Comments and a `#!` first line aren't read. A line break
+  ends a statement where Groovy ends one (not inside brackets, not after an operator, not before
+  a line starting with `.`), so appends spread over lines make the query incomplete as Java's `;`
+  does, and a `final String` constant without `;` is a constant. Departures from the piece: an
+  interpolated constant (`${ProductModel._TYPECODE}`, `$ProductModel.CODE`) is resolved as the
+  same constant joined with `+` is; any other interpolation is an unknown part. `<<` on a
+  StringBuilder isn't read (the Java side has no such thing; on the ant project the 41 `<<` lines
+  are Spock data tables and streams, none in a file with a query). In the server
+  `features/groovy.ts` is one more file kind (`.groovy`): definition, references, hover,
+  completion, `typeAt` and problems through the functions of `javaQueries.ts` (whose cache now
+  takes the finder); the same check kind and settings as Java queries (`flexibleSearch`) and their
+  quick fixes. The Type Hierarchy provider is registered for `groovy` too (VS Code's own Groovy
+  support is a grammar). The client serves `groovy` documents and watches `*.groovy`. Unlike
+  Java files, Groovy files are in the project-wide checks (`hybris.checks.scope:
+  customExtensions`): every `.groovy` file anywhere in an own extension's folder except build
+  output, `gensrc` and `web/webroot` (on the ant project 100 scripts in `resources` and 24 Spock
+  tests in `web/testsrc`; on the Gradle project 7 tests in `testsrc` and 1 script in
+  `resources`), listed once per load and again when one comes or goes. Find References on a type
+  or attribute in items.xml doesn't list the queries that use it, in Groovy as in Java (it never
+  did for Java strings).
+  Counts (`core/smoke/groovyQueries.smoke.ts`, loaded extensions): the Gradle project 8 own Groovy
+  files, 0 queries; the ant project 124 files, 130 queries in 88 files (the regular expression of
+  the piece said 81 in 61), 8 incomplete, 15 unknown parts, no constants. What the checks find in
+  the ant project's own files, all looked at, all real: 14 unknown types in 8 migration and
+  upgrade scripts (6 names no items.xml of the installation declares, types removed since the
+  scripts ran), 3 unknown attributes (each declared on another type: a subtype of the queried
+  type, a product instead of a media container, a B2B unit instead of a configuration), 2 hints
+  on a type written in another case. None was a false positive, so nothing was fixed for them; a
+  commented-out script and queries with `%s` templates are rightly skipped. SAP's Groovy files
+  (938 / 1,006 in loaded extensions, run once each): 114 queries in 16 files, most in parser tests
+  that build invalid queries on purpose (unknown types and attributes, syntax errors); 25
+  `polyglot-unsupported` warnings on `{C}= ? c`, a parameter with a space after `?`, which SAP's
+  spec says parses: a gap in our Polyglot Query parser (also in `.pgq` files and Java), not in
+  the Groovy scanner, left as it is; 2 `mixed-separators` hints are real.
+  Timings (three runs each, same sitting): nothing is added to loading a project (the list of
+  Groovy files is made at the first project-wide check). The project-wide checks, with
+  `customExtensions`: listing the Groovy files the first time 108–123 ms on the ant project
+  (27–30 ms on the Gradle project; the rest of the first listing 72–75 / 14–15 ms), later
+  listings reuse it; checking the Groovy files 184–328 ms per run on the ant project (2–7 ms on
+  the Gradle project), of a run of 2.2–2.9 s (30–111 ms); two data scripts of 0.8 and 0.45 MB take
+  most of it, and the scanner reads them in one stretch of about 120 ms (the Java finder on the
+  same text takes as long). Scanning alone, the ant project's own files 178–272 ms per pass.
+  Tests: unit tests of the scanner (each string kind with its escapes, interpolations, slashy and
+  division, comments and `#!`, joins, appends, margins, statement ends, multi-line mapping both
+  ways, the fixture script), over the protocol (`serverGroovy.test.ts`: definition, references,
+  hover, Type Hierarchy, problems after a joined line, completion, and the project-wide checks of a
+  closed script and of one added later), the quick fixes, and an extension test
+  (`client/test/groovy.test.ts`). Fixture: `shopcore/resources/scripts/warrantyCleanup.groovy`.
+  Left out: configuration properties read in Groovy (`Config.getParameter`), Groovy's other
+  string forms (`ProductModel."CODE"`, method calls in `$name.method()`) and constants declared
+  without a type (`static final NAME = "…"`). **Not tried by hand in the Extension Development
+  Host**, and not with a Groovy extension installed (one with its own Type Hierarchy would take
+  the view, as Red Hat Java does on Java files).
 
 **19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
 - Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of

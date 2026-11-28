@@ -1,6 +1,8 @@
-// FlexibleSearch and Polyglot queries inside Java strings: problems, go to definition, find
-// references, hover and completion, with everything mapped back to the Java text.
+// FlexibleSearch and Polyglot queries inside Java strings (and Groovy's, read by their own
+// scanner): problems, go to definition, find references, hover and completion, with everything
+// mapped back to the Java or Groovy text.
 import {
+  findGroovyQueries,
   findJavaQueries,
   fxsCompletionAt,
   fxsTargetAt,
@@ -9,7 +11,9 @@ import {
   modelConstantResolver,
   queryOffsetOf,
   validateJavaQuery,
+  type FindJavaQueriesOptions,
   type FxsTarget,
+  type JavaConstantResolver,
   type JavaQuery,
   type TypeIndex,
 } from '@vscode-hybris/core';
@@ -20,25 +24,32 @@ import { fxsCompletions, fxsContext, fxsDefinition, fxsHover, fxsReferences, typ
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
 
-/** The queries of one Java text, found once per type system (the partial ones, for completion, when asked). */
+type FindQueries = (text: string, resolve: JavaConstantResolver, options?: FindJavaQueriesOptions) => JavaQuery[];
+
+/** The queries of one Java or Groovy text, found once per type system (the partial ones, for completion, when asked). */
 export class JavaQueries {
   private readonly text: string;
+  private readonly find: FindQueries;
   private found?: { types: TypeIndex; complete: JavaQuery[]; partial?: JavaQuery[] };
 
-  constructor(text: string) {
+  constructor(text: string, find: FindQueries = findJavaQueries) {
     this.text = text;
+    this.find = find;
   }
 
   of(types: TypeIndex, partial = false): JavaQuery[] {
-    if (this.found?.types !== types) this.found = { types, complete: findJavaQueries(this.text, modelConstantResolver(types)) };
+    if (this.found?.types !== types) this.found = { types, complete: this.find(this.text, modelConstantResolver(types)) };
     if (!partial) return this.found.complete;
-    this.found.partial ??= findJavaQueries(this.text, modelConstantResolver(types), { partial: true });
+    this.found.partial ??= this.find(this.text, modelConstantResolver(types), { partial: true });
     return this.found.partial;
   }
 }
 
 /** The queries of a Java text; the key of the document cache. */
 export const javaQueriesIn = (text: string): JavaQueries => new JavaQueries(text);
+
+/** The queries of a Groovy text; the key of the document cache. */
+export const groovyQueriesIn = (text: string): JavaQueries => new JavaQueries(text, findGroovyQueries);
 
 /** The queries of Java texts by URI (the server keeps them in its document cache). */
 export class JavaQueryCache {

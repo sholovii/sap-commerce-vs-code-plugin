@@ -8,11 +8,16 @@ import type { Span } from '../impex/parser';
 import type { TypeIndex } from '../typeSystem/typeIndex';
 import { parseFlexibleSearch, type FxsDocument } from './parser';
 
-interface JavaToken {
-  kind: 'string' | 'textBlock' | 'char' | 'word' | 'number' | 'punct';
+export interface JavaToken {
+  /** `interpolation` is a Groovy GString's `$name` or `${…}`, an operand of its own. */
+  kind: 'string' | 'textBlock' | 'char' | 'word' | 'number' | 'punct' | 'interpolation';
   text: string;
   start: number;
   end: number;
+  /** A literal's characters and the span each was written as, when the scanner read them already (Groovy). */
+  content?: { text: string; sources: Span[] };
+  /** An interpolation's expression, without `$`, braces and spaces. */
+  expression?: string;
 }
 
 export interface JavaQuerySegment {
@@ -94,6 +99,7 @@ export function tokenizeJava(text: string): JavaToken[] {
 
 /** The characters of a literal's content and, for each, the Java span it was written as. */
 function unescapeLiteral(token: JavaToken): { text: string; sources: Span[] } {
+  if (token.content) return token.content;
   const raw = token.text;
   const block = token.kind === 'textBlock';
   // Skip the quotes; a text block starts after the line break that follows its """.
@@ -145,7 +151,14 @@ export interface FindJavaQueriesOptions {
 }
 
 export function findJavaQueries(javaText: string, resolve: JavaConstantResolver, options: FindJavaQueriesOptions = {}): JavaQuery[] {
-  const tokens = tokenizeJava(javaText);
+  return findQueriesInTokens(javaText, tokenizeJava(javaText), resolve, options);
+}
+
+/**
+ * The queries of a text already split into tokens: Java's, or Groovy's, whose scanner gives
+ * literals with their content and GString interpolations as operands of their own.
+ */
+export function findQueriesInTokens(javaText: string, tokens: JavaToken[], resolve: JavaConstantResolver, options: FindJavaQueriesOptions = {}): JavaQuery[] {
   const constants = fileConstants(tokens);
   // NAME, this.NAME and ThisClass.NAME are constants of this file.
   const classes = new Set(tokens.flatMap((t, k) => (['class', 'interface', 'enum'].includes(t.text) && tokens[k + 1]?.kind === 'word' ? [tokens[k + 1]!.text] : [])));
@@ -294,6 +307,7 @@ function fileConstants(tokens: JavaToken[]): Map<string, { kind: 'literal' | 'ex
       if (!operand) break;
       const first = tokens[operand.start]!;
       if (operand.end - operand.start === 1 && (first.kind === 'string' || first.kind === 'textBlock')) parts.push({ kind: 'literal', text: unescapeLiteral(first).text });
+      else if (first.kind === 'interpolation' && QUALIFIED_NAME.test(first.expression ?? '')) parts.push({ kind: 'expression', text: first.expression! });
       else if (isQualifiedName(tokens, operand)) parts.push({ kind: 'expression', text: tokens.slice(operand.start, operand.end).map((t) => t.text).join('') });
       else {
         parts.length = 0;
@@ -335,7 +349,7 @@ function chainAt(tokens: JavaToken[], index: number): { start: number; end: numb
 function operandForward(tokens: JavaToken[], i: number): TokenRange | undefined {
   const t = tokens[i];
   if (!t) return undefined;
-  if (t.kind === 'string' || t.kind === 'textBlock' || t.kind === 'char' || t.kind === 'number') return { start: i, end: i + 1 };
+  if (t.kind === 'string' || t.kind === 'textBlock' || t.kind === 'char' || t.kind === 'number' || t.kind === 'interpolation') return { start: i, end: i + 1 };
   let j = i;
   if (t.text === '(') j = matchForward(tokens, j) + 1;
   else if (t.kind === 'word') {
@@ -362,7 +376,7 @@ function nameForward(tokens: JavaToken[], i: number): number {
 function operandBackward(tokens: JavaToken[], i: number): TokenRange | undefined {
   const t = tokens[i];
   if (!t) return undefined;
-  if (t.kind === 'string' || t.kind === 'textBlock' || t.kind === 'char' || t.kind === 'number') return { start: i, end: i + 1 };
+  if (t.kind === 'string' || t.kind === 'textBlock' || t.kind === 'char' || t.kind === 'number' || t.kind === 'interpolation') return { start: i, end: i + 1 };
   let j = i;
   for (;;) {
     const token = tokens[j];
@@ -394,6 +408,8 @@ function matchBackward(tokens: JavaToken[], close: number): number {
   return 0;
 }
 
+const QUALIFIED_NAME = /^[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*$/;
+
 function isQualifiedName(tokens: JavaToken[], range: TokenRange): boolean {
   for (let k = range.start; k < range.end; k++) {
     const expected = (k - range.start) % 2 === 0 ? 'word' : '.';
@@ -412,15 +428,17 @@ function buildQuery(javaText: string, tokens: JavaToken[], chain: { operands: To
     const first = tokens[operand.start]!;
     const javaSpan = { start: first.start, end: tokens[operand.end - 1]!.end };
     const queryStart = text.length;
-    if (operand.end - operand.start === 1 && first.kind !== 'word') {
+    if (operand.end - operand.start === 1 && first.kind !== 'word' && first.kind !== 'interpolation') {
       const literal = first.kind === 'number' ? { text: first.text, sources: [...first.text].map((_, k) => ({ start: first.start + k, end: first.start + k + 1 })) } : unescapeLiteral(first);
       text += literal.text;
       sources.push(...literal.sources);
       segments.push({ kind: 'literal', javaSpan, querySpan: { start: queryStart, end: text.length } });
       continue;
     }
-    const expression = javaText.slice(javaSpan.start, javaSpan.end).replace(/\s+/g, '');
-    const value = isQualifiedName(tokens, operand) ? resolve(expression) : undefined;
+    // A Groovy interpolation of a constant (`${ProductModel._TYPECODE}`) is resolved as the constant joined with + is.
+    const interpolation = first.kind === 'interpolation' ? first.expression! : undefined;
+    const expression = interpolation ?? javaText.slice(javaSpan.start, javaSpan.end).replace(/\s+/g, '');
+    const value = (interpolation === undefined ? isQualifiedName(tokens, operand) : QUALIFIED_NAME.test(interpolation)) ? resolve(expression) : undefined;
     // Unknown parts become a name: a word the parser accepts as a type, attribute or value.
     const replacement = value ?? `__unknown${++unknown}`;
     if (value === undefined) incomplete = true;

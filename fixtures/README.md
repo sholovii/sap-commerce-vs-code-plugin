@@ -136,7 +136,10 @@ Cases it covers:
   `shopcore-items.xml` and `core-items.xml`.
 - **FlexibleSearch.** A `.fxs` file (a join, a localized attribute, a parameter), a `.pgq`
   Polyglot query, and a query built from `WarrantyModel` constants in
-  `DefaultWarrantyService`. Both query files validate without problems; `lang.packs` in
+  `DefaultWarrantyService`. A Groovy script, `shopcore/resources/scripts/warrantyCleanup.groovy`
+  (a `#!` line, comments with quotes, a constant in single quotes, and a triple-quoted query over
+  several lines with `${WarrantyModel._TYPECODE}`, a `\` that joins two lines and a `${prefix}`
+  part). Both query files and the script validate without problems; `lang.packs` in
   `bin/platform/project.properties` gives the languages (`en`, `de`). `Item` declares `pk`,
   as the platform does.
 - **Backoffice config.** `shopcore/resources/shopcore-backoffice-config.xml`: an explorer

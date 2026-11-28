@@ -8,6 +8,7 @@ import { beansFile } from './beansXml';
 import { extensionInfoFile, localExtensionsFile } from './extensionConfig';
 import type { FileKind } from './fileKind';
 import { flexibleSearchFile, polyglotFile } from './flexibleSearch';
+import { groovyFile } from './groovy';
 import { impexFile } from './impex';
 import { itemsFile } from './itemsXml';
 import { javaFile } from './java';
@@ -28,6 +29,7 @@ export const FILE_KINDS: readonly FileKind[] = [
   propertiesFile,
   springFile,
   javaFile,
+  groovyFile,
   // Business process files have no fixed name: the root element tells.
   processFile,
   localExtensionsFile,
