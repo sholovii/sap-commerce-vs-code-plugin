@@ -37,6 +37,7 @@ export * from './flexibleSearch/format';
 export * from './flexibleSearch/analysis';
 export * from './flexibleSearch/javaQueries';
 export * from './flexibleSearch/groovyQueries';
+export * from './flexibleSearch/aliasRename';
 export * from './typeSystem/itemsChecks';
 export * from './typeSystem/typeSystemChanges';
 export * from './typeSystem/beansChecks';

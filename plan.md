@@ -10,9 +10,10 @@ not tried on a started server or by hand in the Extension Development Host), 19.
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
 the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
 class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
-not tried by hand in the Extension Development Host). 19.9 in progress, 2 of 5 pieces done: the
+not tried by hand in the Extension Development Host). 19.9 in progress, 3 of 5 pieces done: the
 type hierarchy (not tried by hand in the Extension Development Host, nor with Red Hat Java
-installed) and queries in Groovy scripts (not tried by hand in the Extension Development Host).
+installed), queries in Groovy scripts and the rename of FlexibleSearch aliases (neither tried by
+hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -193,7 +194,7 @@ docs/        spike results and decisions
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
-| 19.9 | Small additions | 5–6.5 | – | in progress (2 of 5 pieces done: type hierarchy, queries in Groovy scripts) |
+| 19.9 | Small additions | 5–6.5 | – | in progress (3 of 5 pieces done: type hierarchy, queries in Groovy scripts, rename of aliases) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
@@ -3021,6 +3022,80 @@ Each piece stands alone; take them in any order, one commit each.
   without a type (`static final NAME = "…"`). **Not tried by hand in the Extension Development
   Host**, and not with a Groovy extension installed (one with its own Type Hierarchy would take
   the view, as Red Hat Java does on Java files).
+- Outcome, rename of aliases: `core/src/flexibleSearch/aliasRename.ts`. F2 on an alias's
+  declaration (`{Product AS p}`, `{Product p}`, a join's) or on a use (`{p.code}`, `{p:name[en]}`)
+  renames the declaration and the uses that mean it: those in its query and in the subqueries that
+  see it (`aliasUsages` of 5.3, which resolves each use as the checks do), aliases being
+  case-insensitive. An inner query's alias of the same name is another alias and stays; UNION
+  branches are subqueries (`({{ … }} UNION ALL {{ … }}) x`), so each has its own scope; a join's
+  ON may hold a subquery. A file's queries are split by `;` and the rename stays in one.
+  prepareRename gives the alias's range and the name as written there; anywhere else in a query
+  it's refused ("Only a table alias can be renamed here"), outside every query it answers null.
+  Refused too: a type used without an alias (`{Product.code}`, which isn't a declaration), an
+  alias no FROM declares, a piece of a query without FROM, an alias declared twice in one query,
+  and Polyglot Query (the parser reads `GET {Product AS p}`, but Polyglot Query has no aliases and
+  5.4 reports them as errors, so renaming them helps nobody). The new name: letters, digits and
+  `_`, not a keyword (`FXS_KEYWORDS`), and none that changes what a column means: another entry
+  of that name in the alias's own query (an alias, or a type without one, which a use by type
+  code would name), one in a query between a use and the declaration (the use would mean it), or
+  an outer alias of that name that columns inside the alias's query use (they would mean the
+  renamed one). Last, the edited query is parsed again and must have the same shape and errors,
+  every column meaning the entry it meant (`queryShape`). Departure from the notes: "no clash with
+  an alias visible where the renamed one is used or declared" refused an inner query taking the
+  name of an outer alias nothing in it uses, which real queries do (the ant project: an inner
+  `product` beside an outer `product`); that shadowing is allowed. In strings
+  (`javaAliasRenameAt`), the rule is: the query is known whole, with every part a literal, a Model
+  constant or a constant of the same file, and not a piece (appended over several statements,
+  grown with `+=`, or a constant joined into other strings); and every place of the alias lies
+  inside one literal and is written there as the query reads it. Then each place is edited in its
+  literal through the mapping of 6.4, also over several literals and lines and in Groovy's
+  strings. Refused with the reason otherwise: an unknown part (a variable, a method call, another
+  class's constant, a Groovy `${…}`) may hold a use; a piece of a query has its other uses
+  elsewhere; an alias in a constant's value (of the same file) would change the other queries
+  that use the constant, so it isn't edited there (the notes allowed same-file constants: they
+  are, when the alias isn't in them); an alias split between two literals or written with an
+  escape (`\u0070`) is left to the user. An alias is identifier characters, so no escaping is
+  needed in any string kind. In the server: `prepareRename` and `rename` of the two query file
+  kinds (from the document alone), of Java and of Groovy; the rename registration now takes
+  `flexiblesearch`, `polyglotquery`, `java` and `groovy` too.
+  Java: VS Code asks every rename provider of a document in turn (`RenameModel` of the editor's
+  rename contribution, read in the workbench of VS Code 1.148 under `.vscode-test`): for the
+  location, the first by selector score and registration whose prepareRename gives a range wins;
+  one that answers nothing or refuses (an error becomes a reject reason in the extension host's
+  `RenameAdapter`) passes to the next, and if none gives a range, the reasons are shown together.
+  The edits are asked of the provider that gave the location. So ours lives beside Red Hat
+  Java's: null outside query strings, a refusal inside them but on an alias. Tried once with Red
+  Hat Java 1.58.0 in Standard mode on the fixture (a throwaway probe in the `fixture-red-hat-xml`
+  profile, not kept): F2 on a field gives Java's rename; on an alias in a query string Java's is
+  asked first and refuses ("Renaming this element is not supported."), then ours renames; on a
+  type in the query both refusals are shown.
+  Counts (`core/smoke/aliasRename.smoke.ts`, own extensions; every alias of every query renamed
+  in memory to a fresh name and back, the text the original again and the parse the same shape):
+  no query files on either project. The Gradle project: 107 queries in Java strings, 41 declare
+  aliases (70 aliases), 33 of them can be renamed whole; 62 aliases renamed and back, 8 refused
+  (6 in a constant's value, 2 in pieces of a query); no queries in Groovy. The ant project: 526
+  queries in Java strings, 344 declare aliases (869), 253 renameable whole; 648 renamed and back,
+  221 refused (146 by unknown parts, 4 of them a `String.format`, 67 in pieces of a query, 8 in
+  a constant's value); 130 queries in Groovy strings, 61 declare aliases (151), 56 whole; 132
+  renamed and back, 19 refused by `${…}` parts. No failures on either. Real code uses keywords as
+  aliases (`{Order AS order}` 6 times in Java, `order` and `group` in Groovy, which the parser
+  takes after AS): the name check refuses a keyword as a new name, so the smoke renames those
+  back by their places. No query has a UNION of two FROM blocks in one query (where the branches
+  would share a scope); the ant project's 15 UNIONs are all of subqueries.
+  Tests: unit tests (`aliasRename.test.ts`: declaration and uses, case, nested subqueries, UNION
+  branches, a join with a subquery in ON, several queries in a file, each refusal and name check,
+  shadowing, Java literals around Model constants and escapes, a text block, unknown parts,
+  appends, a constant's value, split and escaped aliases, Groovy strings with and without
+  interpolations), over the protocol (`serverRename.test.ts`: the registration, the fixture's
+  `.fxs` file and an unsaved one, Polyglot and a type as alias, a Java string in one literal and
+  over several around Model constants, each refusal, null outside query strings, a Groovy string
+  and the fixture script's `${prefix}` refusal), and an extension test
+  (`client/test/aliasRename.test.ts`: `vscode.prepareRename` and
+  `vscode.executeDocumentRenameProvider` in the query file, a Java string and the Groovy script).
+  Left out: SQL aliases outside braces (`FROM ({{ … }}) x` then `x.PK`), which the parser keeps as
+  plain tokens; renaming an alias inside a constant's value. **Not tried by hand in the Extension
+  Development Host** (the rename box, its preview, the message of a refusal); with Red Hat Java only
+  through the one probe above, not in a real project.
 
 **19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
 - Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of

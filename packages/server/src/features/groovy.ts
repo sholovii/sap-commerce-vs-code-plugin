@@ -4,7 +4,7 @@
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import type { FileKind, Here } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
-import { groovyQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, javaQueryType, type JavaQueryHere } from './javaQueries';
+import { groovyQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryPrepareRename, javaQueryReferences, javaQueryRename, javaQueryType, type JavaQueryHere } from './javaQueries';
 
 const isGroovy = (file: string) => file.toLowerCase().endsWith('.groovy');
 
@@ -21,6 +21,9 @@ export const groovyFile: FileKind = {
   // In a string that holds a query, or is starting to.
   completion: (here) => javaQueryCompletions(queriesHere(here, true), { start: here.position, end: here.position }) ?? null,
   typeAt: (here) => javaQueryType(queriesHere(here)),
+  // F2 on a table alias in a query string; elsewhere nothing of ours.
+  prepareRename: { inProject: (here) => javaQueryPrepareRename(queriesHere(here)) },
+  rename: { inProject: (here, newName) => javaQueryRename(queriesHere(here), newName) },
   problems: {
     checks: 'flexibleSearch',
     whileOpen: (document: TextDocument) => document.languageId === 'groovy' || isGroovy(document.uri),

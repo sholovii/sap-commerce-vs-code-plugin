@@ -216,8 +216,14 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         connection.client.register(FoldingRangeRequest.type, { documentSelector: [{ language: 'impex' }] }),
         connection.client.register(DocumentHighlightRequest.type, { documentSelector: [{ language: 'impex' }, ...xml] }),
         connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }, { language: 'java-properties' }] }),
-        // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
-        connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true }),
+        // Rename of ImpEx macros and ids, process nodes, and table aliases of queries, also in Java
+        // and Groovy strings. In Java, Red Hat Java renames too: VS Code asks the providers in turn
+        // until one's prepareRename gives a range, so ours answers null or refuses outside an alias
+        // of a query string, and Java's is asked then.
+        connection.client.register(RenameRequest.type, {
+          documentSelector: [{ language: 'impex' }, ...xml, ...selector.documentSelector, { language: 'java' }, { language: 'groovy' }],
+          prepareProvider: true,
+        }),
         // The Type Hierarchy view of item types. Not Java: VS Code asks only the first provider of a
         // document, and Red Hat Java has its own; there Show Item Type Hierarchy opens the view.
         // Groovy (types in query strings): VS Code's own Groovy support has no Type Hierarchy.
@@ -328,7 +334,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     });
   });
 
-  // Rename of ImpEx macros (from the document alone) and process nodes.
+  // Rename of ImpEx macros and ids and of query aliases in files (from the document alone), of
+  // process nodes, and of query aliases in Java and Groovy strings.
   connection.onPrepareRename(({ textDocument, position }) => ask(textDocument.uri, position, (kind) => kind.prepareRename));
 
   connection.onRenameRequest(async ({ textDocument, position, newName }) => {

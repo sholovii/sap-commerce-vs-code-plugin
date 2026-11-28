@@ -33,7 +33,7 @@ import type { FileKind, Here } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
 import type { InterceptorSource } from './interceptors';
 import { withInterceptors } from './itemsXml';
-import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, javaQueryType, type JavaQueryHere } from './javaQueries';
+import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryPrepareRename, javaQueryReferences, javaQueryRename, javaQueryType, type JavaQueryHere } from './javaQueries';
 import { modelClassLocation } from './modelClasses';
 import { propertyFeatures } from './properties';
 import { resolutionMarkdown } from './springBeans';
@@ -330,6 +330,9 @@ export const javaFile: FileKind = {
   hoverLinks: (here) => javaHoverLinks(here.project, here.file, here.text, here.position),
   // Asked by Show Item Type Hierarchy only: the view's provider isn't registered for Java, where Red Hat Java has its own.
   typeAt: (here) => javaQueryType(queriesHere(here)) ?? javaModelType(here.project, here.file, here.text, here.position),
+  // F2 on a table alias in a query string; elsewhere nothing of ours, so Red Hat Java's rename is asked.
+  prepareRename: { inProject: (here) => javaQueryPrepareRename(queriesHere(here)) },
+  rename: { inProject: (here, newName) => javaQueryRename(queriesHere(here), newName) },
   problems: {
     checks: 'flexibleSearch',
     whileOpen: (document) => document.languageId === 'java' || document.uri.endsWith('.java'),

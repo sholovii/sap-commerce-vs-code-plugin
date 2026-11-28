@@ -1,6 +1,8 @@
 // FlexibleSearch and Polyglot Query: diagnostics, go to definition, find references, hover,
 // completion and formatting.
 import {
+  aliasRenameAt,
+  aliasRenameEdits,
   aliasUsages,
   FXS_KEYWORD_COMPLETIONS,
   formatFlexibleSearch,
@@ -19,7 +21,7 @@ import {
   type Location as CoreLocation,
   type TypeIndex,
 } from '@vscode-hybris/core';
-import { CompletionItemKind, DiagnosticSeverity, MarkupKind, type CompletionItem, type Diagnostic, type Hover, type Location, type TextEdit } from 'vscode-languageserver';
+import { CompletionItemKind, DiagnosticSeverity, MarkupKind, ResponseError, type CompletionItem, type Diagnostic, type Hover, type Location, type Range, type TextEdit } from 'vscode-languageserver';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
@@ -207,6 +209,23 @@ export function fxsFormatting(doc: FxsDocument): TextEdit[] {
   return [{ range: doc.lines.range({ start: 0, end: doc.text.length }), newText: formatted }];
 }
 
+/** The alias at the cursor for F2: its range and name; null outside every query; refused anywhere else in one. */
+export function fxsPrepareRename(doc: FxsDocument, offset: number): { range: Range; placeholder: string } | null {
+  const at = aliasRenameAt(doc, offset);
+  if (!at) return null;
+  if ('refused' in at) throw new ResponseError(0, at.refused);
+  return { range: doc.lines.range(at.target.at), placeholder: doc.text.slice(at.target.at.start, at.target.at.end) };
+}
+
+export function fxsRename(doc: FxsDocument, offset: number, newName: string): TextEdit[] | null {
+  const at = aliasRenameAt(doc, offset);
+  if (!at) return null;
+  if ('refused' in at) throw new ResponseError(0, at.refused);
+  const result = aliasRenameEdits(doc, at.target, newName.trim());
+  if ('refused' in result) throw new ResponseError(0, result.refused);
+  return result.edits.map((e) => ({ range: doc.lines.range(e.span), newText: e.newText }));
+}
+
 /** The parsed query; the key of the document cache. */
 const parseDocument = (text: string): FxsDocument => parseFlexibleSearch(text);
 
@@ -241,6 +260,9 @@ function queryFile(language: QueryLanguage, languageId: string, extensions: stri
       const target = fxsTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
       return target?.kind === 'type' ? target.ref.code : undefined;
     },
+    // A table alias, from the document alone.
+    prepareRename: { fromDocument: (here) => fxsPrepareRename(here.parsed(parseDocument), here.offset) },
+    rename: { fromDocument: (here, newName) => fxsRename(here.parsed(parseDocument), here.offset, newName) },
     // Always the whole query, whatever the range.
     formatting: (here) => fxsFormatting(here.parsed(parseDocument)),
     problems: {

@@ -88,7 +88,8 @@ are. After an update, a note names what's new, with the changelog a click away.
   comments and user rights.
 - **Quick fixes**: an unknown type, attribute, enum value, macro, process node or bean offers
   the closest known names; a `$START_USERRIGHTS` without its end gets one added. **Rename**
-  (F2) renames an ImpEx macro, an ImpEx document id or a process node everywhere in its file.
+  (F2) renames an ImpEx macro, an ImpEx document id, a process node or a FlexibleSearch alias
+  everywhere in its file or query.
 
 ### Configuration properties
 
@@ -472,6 +473,19 @@ nothing, alters no existing column and moves no data.
   with `hybris.checks.scope` set to `customExtensions` every `.groovy` file of your own extensions
   (`resources`, `testsrc`, `web/testsrc` and the rest of the extension's folder). The checks
   are the FlexibleSearch ones, with the same settings. Nothing else in a Groovy file is ours.
+- **Rename** (F2) of a table alias (`p` in `{Product AS p}`): the declaration and every use that
+  means it (`{p.code}`, `{p:name[en]}`), in its query and in the subqueries that see it. An inner
+  query that declares the same name has an alias of its own, which stays. In a file with several
+  queries, only the query at the cursor changes. In Java and Groovy strings the query must be
+  known whole: all its parts literals, Model constants or constants of the same file, and every
+  place of the alias written in a literal. A query with a variable, a method call, another class's constant or a `${…}` in it,
+  a string appended to or joined into another, and an alias inside a constant's value are
+  refused with the reason: a use of the alias may be in the part that isn't known. The new name
+  must be letters, digits and `_`, not a keyword, and not one that would change what a column
+  means (another alias of the query, or an outer alias the inner query uses). F2 elsewhere in a
+  query says that only an alias can be renamed there. A type used without an alias
+  (`{Product.code}`) isn't renamed, nor anything in Polyglot Query, which has no aliases. In
+  Java, Red Hat Java's rename keeps working outside query strings.
 
 ### Backoffice
 
@@ -732,7 +746,8 @@ Click **SAP Commerce** in the status bar to see what was found.
 - A debug run was tried on a copy of a 2211 project, not on every layout. Debugger for Java
   stops at breakpoints by class and line; without **Set Up Java Navigation** the stack shows no
   source for the test's frames.
-- Queries built in Java from variables are checked only where they're known.
+- Queries built in Java from variables are checked only where they're known, and their aliases
+  aren't renamed. Neither is a SQL alias outside braces (`… FROM ({{ … }}) x`, then `x.pk`).
 - Beans that Java declares are read as Spring reads them in the common cases, not all of them:
   your own stereotype annotations (an annotation that carries `@Component`), the filters of
   `@ComponentScan`, nested classes, `**` in a `classpath*:` import, and bean names given by a

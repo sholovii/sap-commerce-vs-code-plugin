@@ -3,6 +3,8 @@
 // mapped back to the Java or Groovy text.
 import {
   findGroovyQueries,
+  javaAliasRenameAt,
+  javaAliasRenameEdits,
   findJavaQueries,
   fxsCompletionAt,
   fxsTargetAt,
@@ -17,7 +19,7 @@ import {
   type JavaQuery,
   type TypeIndex,
 } from '@vscode-hybris/core';
-import { DiagnosticSeverity, type CompletionItem, type Diagnostic, type Hover, type Location, type Range } from 'vscode-languageserver';
+import { DiagnosticSeverity, ResponseError, type CompletionItem, type Diagnostic, type Hover, type Location, type Range, type TextEdit } from 'vscode-languageserver';
 import { DocumentCache } from '../documentCache';
 import type { ProjectState } from '../workspace';
 import { fxsCompletions, fxsContext, fxsDefinition, fxsHover, fxsReferences, type SpanPlacer } from './flexibleSearch';
@@ -139,4 +141,27 @@ export function javaQueryCompletions(at: JavaQueryHere, cursor: Range): Completi
   const span = completion.span;
   const range = span.start === span.end ? cursor : new LineIndex(at.text).range(javaSpanOf(found.query, span));
   return fxsCompletions(at.project, found.query.doc, completion, range);
+}
+
+/**
+ * F2 on a table alias in a query string: its range and name. Null outside query strings, so the
+ * Java extension's rename is asked; refused (with the reason) elsewhere in a query, and in a
+ * query that isn't known whole or whose alias isn't written plainly in its literals.
+ */
+export function javaQueryPrepareRename(at: JavaQueryHere): { range: Range; placeholder: string } | null {
+  const found = javaQueryAt(at.queries, at.offset);
+  const renaming = found && javaAliasRenameAt(found.query, at.text, found.offset);
+  if (!found || !renaming) return null;
+  if ('refused' in renaming) throw new ResponseError(0, renaming.refused);
+  const span = renaming.javaSpans[renaming.target.spans.findIndex((s) => s.start === renaming.target.at.start)]!;
+  return { range: new LineIndex(at.text).range(span), placeholder: at.text.slice(span.start, span.end) };
+}
+
+export function javaQueryRename(at: JavaQueryHere, newName: string): TextEdit[] | null {
+  const found = javaQueryAt(at.queries, at.offset);
+  const result = found && javaAliasRenameEdits(found.query, at.text, found.offset, newName.trim());
+  if (!found || !result) return null;
+  if ('refused' in result) throw new ResponseError(0, result.refused);
+  const lines = new LineIndex(at.text);
+  return result.edits.map((e) => ({ range: lines.range(e.span), newText: e.newText }));
 }

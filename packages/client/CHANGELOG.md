@@ -113,6 +113,14 @@ One minor version per phase of the plan.
   double and triple-quoted strings and slashy ones, joined with `+` or appended to a
   StringBuilder. A `${…}` part is an unknown part. With `hybris.checks.scope` set to
   `customExtensions`, the Groovy files of your own extensions are checked in the background too.
+- Rename (F2) of a FlexibleSearch table alias: its declaration and the uses that mean it, in its
+  query and the subqueries that see it (an inner query's alias of the same name stays). In
+  `.fxs` and `.flexsearch` files, and in Java and Groovy strings that hold the whole query, also
+  joined from several literals around Model constants. A query with a part that isn't known (a
+  variable, a method call, a `${…}`), a string that is only a piece of a query, and an alias
+  written in a constant's value are refused, with the reason. The new name is checked: a name,
+  not a keyword, and none that would change what a column of the query means. In Java, Red Hat
+  Java's rename stays everywhere else.
 
 ## 0.17.0
 

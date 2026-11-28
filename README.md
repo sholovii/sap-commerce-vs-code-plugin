@@ -39,7 +39,8 @@ commands move, insert and remove a column with its values.
 ### FlexibleSearch and Polyglot Query
 
 In `.fxs` and `.pgq` files and in the queries in your Java and Groovy strings: completion, checks
-of types and attributes, hovers and navigation; formatting in the query files.
+of types and attributes, hovers and navigation; rename of table aliases; formatting in the
+query files.
 
 ![A hover on a type in a FlexibleSearch query](packages/client/images/screenshots/flexiblesearch-hover.png)
 
