@@ -23,7 +23,7 @@ in the Extension Development Host nor on a started Backoffice).
 19.6 done: the command line `hybris-check` (the same problems as the server on the fixture and
 both reference projects; the SARIF upload to GitHub not tried) and the MCP server `hybris-mcp`
 (both protocol eras, eleven read-only tools, the chunk's two questions answered on the fixture and
-both reference projects through its own test client; no real MCP client has talked to it yet;
+both reference projects through its own test client, and on the fixture by Claude Code;
 VS Code's registration built behind `hybris.mcp.enabled`, VS Code asks for it, its own start of it
 not shown). Phase 19 is done.
 Last updated 2026-11-28.
@@ -203,7 +203,7 @@ docs/        spike results and decisions
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
-| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | done (the MCP server tried with its own test client, not with a real MCP client; VS Code's own start of it not shown; the SARIF upload not tried) |
+| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | done (the MCP server tried with its own test client and, on the fixture, with Claude Code; VS Code's own start of it not shown; the SARIF upload not tried) |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
@@ -2902,8 +2902,11 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   in one folder, a folder without an installation, a cache inside one, stdout only protocol, nothing written into the fixture, exit
   on stdin closing; a copy of the fixture with an items.xml, a Spring file, a new ImpEx file and an
   `extensioninfo.xml` changed between calls), `client/src/mcpServer.test.ts` (3) and the extension
-  test `mcpServer.test.ts` (2). Not done: no real MCP client (Claude Code, VS Code's agent mode) has
-  talked to it, only the test client; Linux and Windows not tried.
+  test `mcpServer.test.ts` (2). Tried afterwards with a real client: Claude Code 2.1.319, run
+  headless on the fixture with this server alone, listed the contexts, resolved `warrantyFacade`
+  in the OCC web context and found an ImpEx snippet's unknown attribute at its line and column,
+  both as the fixture's files say. Not done: VS Code's agent mode hasn't talked to it, and no real
+  client was tried on a real project; Linux and Windows not tried.
 
 **19.7 OCC field-level mappings** (2–3 days). Needs: 2.3, 15.1.
 - Why: `FieldSetLevelMapping` beans name a DTO's fields in strings, per level; a field with a
