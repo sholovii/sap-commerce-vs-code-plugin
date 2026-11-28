@@ -10,10 +10,11 @@ not tried on a started server or by hand in the Extension Development Host), 19.
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
 the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
 class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
-not tried by hand in the Extension Development Host). 19.9 in progress, 3 of 5 pieces done: the
+not tried by hand in the Extension Development Host). 19.9 in progress, 4 of 5 pieces done: the
 type hierarchy (not tried by hand in the Extension Development Host, nor with Red Hat Java
-installed), queries in Groovy scripts and the rename of FlexibleSearch aliases (neither tried by
-hand in the Extension Development Host).
+installed), queries in Groovy scripts, the rename of FlexibleSearch aliases and the hints on
+values where a parameter belongs (none of the three tried by hand in the Extension Development
+Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -194,7 +195,7 @@ docs/        spike results and decisions
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
-| 19.9 | Small additions | 5–6.5 | – | in progress (3 of 5 pieces done: type hierarchy, queries in Groovy scripts, rename of aliases) |
+| 19.9 | Small additions | 5–6.5 | – | in progress (4 of 5 pieces done: type hierarchy, queries in Groovy scripts, rename of aliases, a literal where a parameter belongs) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
@@ -3096,6 +3097,81 @@ Each piece stands alone; take them in any order, one commit each.
   plain tokens; renaming an alias inside a constant's value. **Not tried by hand in the Extension
   Development Host** (the rename box, its preview, the message of a refusal); with Red Hat Java only
   through the one probe above, not in a real project.
+- Outcome, a literal where a parameter belongs: `core/src/flexibleSearch/literals.ts`.
+  `queryValues` walks the parsed query (subqueries too): after each attribute column (also inside
+  a function, `LOWER({p.code}) = 'abc'`) an operator (`=`, `<>`, `!=`, `<`, `>`, `<=`, `>=`,
+  `[NOT] LIKE`, `[NOT] IN (…)`, `[NOT] BETWEEN … AND …`; also a value before the column,
+  `'abc' = {code}`) and its value: a literal written in the query's text (string, number,
+  boolean), or an unknown part where the value is (`'" + code + "'` in quotes, `" + years` bare,
+  an element of an IN list, inside a LIKE pattern, a Groovy `'${code}'`). An unknown part
+  anywhere else (a type, an alias, a whole condition, an ORDER BY) isn't a value; a Model
+  constant and a constant of the same file are known parts and skipped; `IN ({{ … }})` and
+  `?parameters` are nothing. `valueProblems` turns them into two checks of kind
+  `flexibleSearch`, both hints: `joined-value` (on) and `literal-value` (off by default, 19.5's
+  `offByDefault`). Two checks, not one with two messages, as they differ in reason and in noise:
+  the joined one is worth having on, the literal one is for teams that want every value as a
+  parameter. They run in `validateJavaQuery` only (after its filter, since a joined value lies on
+  the unknown part), so not in `.fxs`, `.flexsearch` and `.pgq` files: nothing there needs it,
+  and Polyglot Query already reports literals (`polyglot-unsupported`), so the literal hint
+  leaves Polyglot queries alone. In the server, `javaQueryDiagnostics` takes the host (`java`,
+  `groovy`); Turn off and Change severity apply as for every check.
+  What FlexibleSearch does, read in the 2211 platform's classes in the Gradle project (javap on
+  `coreserver.jar`): `QueryParser.translateQuery` looks the translation (FlexibleSearch to SQL) up
+  in a map keyed by `getQueryKey`: the user's PK, the query text, the dynamic restrictions and
+  four flags; a miss parses and translates the text and puts it in (when the query is
+  cacheable). The map is `cache.flexiblesearchquery.map` (`YFastFIFOMap` in advanced.properties),
+  of `cache.flexiblesearchquery` entries (1,000 in the code, 10,000 in advanced.properties, at most
+  50,000). The result cache's key (`FlexibleSearch$FlexibleSearchCacheKey`) compares the SQL
+  template and the values, among others. So both parts of the guess hold: a joined value makes a
+  new text per value, translated again and filling the FIFO map (pushing other queries'
+  translations out); results are cached per value either way. A literal written in the source is
+  one text, translated once, so the literal hint claims nothing about caches. SAP's documentation
+  wasn't read (nothing downloaded), nor what the database does with differing SQL.
+  Counts (`core/smoke/queryValues.smoke.ts`, loaded extensions; every own finding of the ant
+  project's Java and Groovy listed and looked at, samples elsewhere):
+  - The Gradle project: 107 queries in Java strings; 7 literals (6 strings: 3 `=`, 2 LIKE, 1 `<>`,
+    all but one in tests; 1 number), 1 joined value, a false positive (a test joins a function
+    with a parameter, `LOWER(?code)`, as a LIKE operand). No queries in Groovy.
+  - The ant project, Java: 526 queries; 60 literals: 45 strings (26 `=`, 11 IN, 7 `!=`, 1 `<>`),
+    all fixed codes (business units, item type codes, order and status codes, a user id) or
+    `''`; 15 numbers, all flags (`= 1`, `!= 1`) and `-1`. 2 joined values, both quoted, real: two
+    query builders join a code taken from a mapping and a key. Groovy: 130 queries; 172 literals
+    (161 strings, 129 of them `=` and 19 LIKE: catalog ids, versions, codes in migration and
+    cleanup scripts; 11 numbers); 15 joined values, all real: 14 quoted (catalog ids, versions,
+    business units, codes, an owner, from the scripts' variables) and a PK.
+  - SAP's code (once, on the ant project's platform; the Gradle project's is about the same):
+    983 queries in Java, 119 literals (111 strings, mostly tests: 54 IN lists of language codes,
+    40 `=`, 15 LIKE), 22 joined values (5 of them names of other classes' constants
+    and a subquery constant, the rest test values, LIKE prefixes, a `String.join("','", …)` NOT IN
+    list, PKs); 114 queries in Groovy with one literal and one joined constant.
+  Decided from them: `joined-value` on, in Java and Groovy (2 + 15 on the ant project, real;
+  the Gradle project's one false positive is in a test). A joined part that looks like another
+  class's constant (last name in capitals, also `X.Y.getCode()`) isn't reported: 5 in SAP's code,
+  among them a subquery constant joined into an IN, which isn't a value. A PK
+  (`getPk()`, `pk`) is reported without the part about changing the query: it can't, but it
+  still makes a new text per value. `literal-value` off by default and only for Java: on own
+  code every literal looked at is a fixed value; numbers and booleans (flags), LIKE patterns and
+  `''` aren't reported even when it's on (42 on the ant project, 4 on the Gradle project, 95–96
+  in SAP's Java). In Groovy literals aren't reported at all: 161 in migration scripts, none
+  worth a hint. With these rules the checks report, at the default settings, 2 / 15 hints on the
+  ant project (Java / Groovy), 1 / 0 on the Gradle project, 16–17 / 0 in SAP's code.
+  Timings (the ant project, three smoke runs of three passes each, checking every own query):
+  Java 526 queries 36.5–38.7 ms before, 38.4–42.6 ms after (the value hints alone 2.1–2.5 ms);
+  Groovy 130 queries 9.0–10.3 / 10.4–11.4 ms (1.2–1.7 ms); "before" is the old body of
+  `validateJavaQuery`, run in the same sitting. About 4 µs a query, 5–10 % of checking them.
+  Tests: unit tests (`literals.test.ts`: each operator, a value before the column, in a function,
+  negative numbers, IN lists, subqueries, parameters and IS NULL, Model and file constants,
+  Polyglot, joined parts in quotes, bare, in IN lists and LIKE patterns, joined parts that aren't
+  values, constant-like names, the PK message, an incomplete query, Groovy interpolations, a
+  quoted name), the Groovy tests updated (the fixture script's `'${prefix}%'` is now a hint), and
+  over the protocol (`serverQueryValues.test.ts`: a Java file with the literal hint off, on and
+  off again, and the code actions; a Groovy file with the literal hint on that still reports
+  only the joined value; a `.fxs` file with nothing). Left out: `String.format` templates
+  (`'%s'`), which the finder skips as before (2 on the ant project, 5–7 in SAP's code); the type
+  of a joined name isn't known, so an `int` gets the part about changing the query too;
+  whether a literal suits its attribute's type (a string compared with an enum or item
+  attribute) would be another check, not looked at. **Not tried by hand in the Extension
+  Development Host.**
 
 **19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
 - Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of

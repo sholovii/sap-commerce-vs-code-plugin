@@ -162,7 +162,7 @@ const inProject = (file: string) => () => ({ text: edited.get(file)!, diagnostic
 const impex = (text: string) => () => ({ text, diagnostics: impexDiagnostics(project, parseImpex(text)) });
 const query = (text: string, language: 'flexibleSearch' | 'polyglot' = 'flexibleSearch') => () => ({ text, diagnostics: fxsDiagnostics(project, parseFlexibleSearch(text), language) });
 const java = (text: string) => () => ({ text, diagnostics: javaQueryDiagnostics(project, javaQueriesIn(text).of(project.types), text) });
-const groovy = (text: string) => () => ({ text, diagnostics: javaQueryDiagnostics(project, groovyQueriesIn(text).of(project.types), text) });
+const groovy = (text: string) => () => ({ text, diagnostics: javaQueryDiagnostics(project, groovyQueriesIn(text).of(project.types), text, 'groovy') });
 const processProblems = () => {
   const text = processText();
   return { text, diagnostics: processDiagnostics({ project, uri, file: processFileName, text, definition: parseProcessXml(text)! }) };

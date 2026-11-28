@@ -33,7 +33,7 @@ describe(`Project-wide checks on ${project}`, () => {
           let diagnostics: Diagnostic[] = [];
           if (lower.endsWith('.impex')) [kind, diagnostics] = ['impex', impexDiagnostics(p, parseImpex(text))];
           else if (/\.(fxs|flexsearch|pgq)$/.test(lower)) [kind, diagnostics] = ['query', fxsDiagnostics(p, parseFlexibleSearch(text), lower.endsWith('.pgq') ? 'polyglot' : 'flexibleSearch')];
-          else if (lower.endsWith('.groovy')) [kind, diagnostics] = ['groovy', javaQueryDiagnostics(p, groovyQueriesIn(text).of(p.types), text)];
+          else if (lower.endsWith('.groovy')) [kind, diagnostics] = ['groovy', javaQueryDiagnostics(p, groovyQueriesIn(text).of(p.types), text, 'groovy')];
           else if (isProcessDefinition(text)) diagnostics = processDiagnostics({ project: p, uri: toUri(file), file, text, definition: parseProcessXml(text)! });
           const entry = byKind.get(kind) ?? { files: 0, problems: 0, ms: 0 };
           entry.files++;

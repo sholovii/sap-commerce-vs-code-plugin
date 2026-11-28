@@ -486,6 +486,21 @@ nothing, alters no existing column and moves no data.
   query says that only an alias can be renamed there. A type used without an alias
   (`{Product.code}`) isn't renamed, nor anything in Polyglot Query, which has no aliases. In
   Java, Red Hat Java's rename keeps working outside query strings.
+- **A value where a `?parameter` belongs**, in queries in Java and Groovy strings (not in query
+  files, where queries are tried out). A value joined into the query text
+  (`"… WHERE {code} = '" + code + "'"`, `"… > " + years`, an IN list, a LIKE pattern, a Groovy
+  `'${code}'`) is a hint (`joinedValue`): every value makes a new query text, which FlexibleSearch
+  translates to SQL again and keeps in its cache of translations (`cache.flexiblesearchquery`,
+  10,000 texts in the platform's `advanced.properties`), pushing others out; and a value that comes from outside can
+  change the query. A `?parameter` keeps one text and can't. A joined part elsewhere (a type, a
+  whole condition, an ORDER BY), a Model constant, a constant of the same file and a name that
+  looks like another class's constant (`ShopConstants.DEFAULT_CODE`) aren't reported; for a
+  PK (`product.getPk()`) the hint leaves out the part about changing the query. A string literal
+  compared with an attribute (`{code} = 'abc'`, `IN ('A', 'B')`) is a hint too (`literalValue`),
+  off by default: written in the source it doesn't change the query text, so it costs nothing in
+  the caches, and most are fixed codes. Turn it on with
+  `"hybris.checks.flexibleSearch.literalValue": "hint"` to find them; numbers, booleans, LIKE
+  patterns and `''` aren't reported, and in Groovy scripts literals never are.
 
 ### Backoffice
 
@@ -645,8 +660,8 @@ properties and localization checks are always checked whole.
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
 `error`, `warning`, `information`, `hint`, or `off`. A check that is off by default
-(`hybris.checks.localization.missingName`) stays off with `default` and is turned on by
-naming a severity. The Settings editor lists them by kind of
+(`hybris.checks.localization.missingName`, `hybris.checks.flexibleSearch.literalValue`) stays
+off with `default` and is turned on by naming a severity. The Settings editor lists them by kind of
 file under **SAP Commerce: … checks**; **SAP Commerce: Configure Checks** opens them. On a
 problem, the quick fixes **Turn off this check** and **Change this check's severity…** write the
 setting into the workspace settings (the user settings without a folder). Changes show in the

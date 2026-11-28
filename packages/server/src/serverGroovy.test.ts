@@ -80,10 +80,11 @@ describe('a Groovy script', () => {
   it('reports problems on the characters that have them, also after a line joined with \\', async () => {
     const edited = saved.replace('{p.pk}}', '{p.pkk}}').replace('{w.years} <', '{w.yeers} <');
     await groovy.change(edited);
-    const problems: Diagnostic[] = await server.diagnostics(groovy.uri, (d) => d.length > 0);
-    expect(problems.map((p) => `${p.code} ${covered(edited, p.range)}`)).toEqual(['unknown-attribute 13:pkk', 'unknown-attribute 14:yeers']);
+    const problems: Diagnostic[] = await server.diagnostics(groovy.uri, (d) => d.length === 3);
+    // The script's `${prefix}` is a value joined into the query: a hint, there all along.
+    expect(problems.map((p) => `${p.code} ${covered(edited, p.range)}`)).toEqual(['unknown-attribute 13:pkk', 'unknown-attribute 14:yeers', 'joined-value 14:${prefix}']);
     await groovy.change(saved);
-    expect(await server.diagnostics(groovy.uri, (d) => d.length === 0)).toEqual([]);
+    expect((await server.diagnostics(groovy.uri, (d) => d.length === 1)).map((p) => p.code)).toEqual(['joined-value']);
   });
 
   it('completes attributes in a query being written', async () => {
@@ -119,7 +120,10 @@ describe('Groovy files with the project-wide checks on', () => {
     const uri = URI.file(path.join(shopcore, 'resources/scripts/warrantyCleanup.groovy')).toString();
     await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: { scope: 'customExtensions' } } } });
     const problems = await server.diagnostics(uri, (d) => d.length > 0);
-    expect(problems.map((p) => `${p.code} ${p.range.start.line + 1}:${p.range.start.character}`)).toEqual([`unknown-attribute 14:${'    WHERE {w.'.length}`]);
+    expect(problems.map((p) => `${p.code} ${p.range.start.line + 1}:${p.range.start.character}`)).toEqual([
+      `unknown-attribute 14:${'    WHERE {w.'.length}`,
+      `joined-value 14:${"    WHERE {w.yeers} < ?years AND {p.code} LIKE '".length}`,
+    ]);
 
     // A Spock test in testsrc, added on disk.
     const added = path.join(shopcore, 'testsrc/WarrantyQuerySpec.groovy');

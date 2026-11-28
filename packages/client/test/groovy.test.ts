@@ -40,8 +40,8 @@ const labels = (list: vscode.CompletionList) => list.items.map((i) => (typeof i.
         const found = vscode.languages.getDiagnostics(document.uri).filter((d) => d.source === 'SAP Commerce');
         return found.length ? found : undefined;
       }, 'diagnostics in the Groovy file');
-      // The ${prefix} part makes the query incomplete: {w.}, being written, isn't reported as a syntax error.
-      assert.deepEqual(diagnostics.map((d) => `${d.code} ${d.range.start.line + 1} ${document.getText(d.range)}`), ['unknown-attribute 14 yeers']);
+      // The ${prefix} part makes the query incomplete: {w.}, being written, isn't reported as a syntax error. It is a value joined into the query: a hint.
+      assert.deepEqual(diagnostics.map((d) => `${d.code} ${d.range.start.line + 1} ${document.getText(d.range)}`), ['unknown-attribute 14 yeers', 'joined-value 14 ${prefix}']);
 
       const edited = document.getText();
       const product = document.positionAt(edited.indexOf('w.product}') + 3);

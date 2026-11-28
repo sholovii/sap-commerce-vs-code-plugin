@@ -66,10 +66,11 @@ export class JavaQueryCache {
   }
 }
 
-export function javaQueryDiagnostics(project: ProjectState, queries: JavaQuery[], text: string): Diagnostic[] {
+/** The problems of a file's string queries; `host` decides which value hints apply (see `valueProblems`). */
+export function javaQueryDiagnostics(project: ProjectState, queries: JavaQuery[], text: string, host: 'java' | 'groovy' = 'java'): Diagnostic[] {
   if (!queries.length) return [];
   const lines = new LineIndex(text);
-  const context = fxsContext(project);
+  const context = { ...fxsContext(project), host };
   return queries.flatMap((query) =>
     validateJavaQuery(query, context).map((p) => ({
       severity: SEVERITY[p.severity],

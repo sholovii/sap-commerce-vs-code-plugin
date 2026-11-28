@@ -55,7 +55,12 @@ describe('Groovy strings', () => {
     expect(queries[0]!.segments.filter((s) => s.kind === 'unknown').map((s) => s.expression)).toEqual(['code', 'product.name.trim()']);
     expect(queries[1]!.segments.map((s) => s.kind)).toEqual(['literal', 'constant', 'literal', 'constant', 'literal']);
     expect(queries[2]!.segments.find((s) => s.kind === 'unknown')!.expression).toBe(`codes.collect{"'\${it}'"}.join(',')`);
-    expect(queries.flatMap((q) => validateJavaQuery(q, context))).toEqual([]);
+    // The interpolated values are joined into the text: hints, on the interpolation.
+    expect(queries.flatMap((q) => validateJavaQuery(q, { ...context, host: 'groovy' }).map((p) => `${p.code} ${written(groovy, q, p.span)}`))).toEqual([
+      'joined-value $code',
+      'joined-value ${product.name.trim()}',
+      `joined-value \${codes.collect { "'\${it}'" }.join(',')}`,
+    ]);
   });
 
   it('reads slashy and dollar-slashy strings, and tells a slashy string from a division', () => {
@@ -115,7 +120,7 @@ describe('Groovy query mapping', () => {
 
   it('maps problems to the characters that have them', () => {
     const problems = validateJavaQuery(query!, context);
-    expect(problems.map((p) => `${p.code} ${written(groovy, query!, p.span)}`)).toEqual(['unknown-attribute colour']);
+    expect(problems.map((p) => `${p.code} ${written(groovy, query!, p.span)}`)).toEqual(['unknown-attribute colour', 'joined-value ${code}']);
   });
 
   it('maps Groovy offsets to query offsets and back, on every line', () => {
@@ -131,14 +136,14 @@ describe('Groovy query mapping', () => {
 });
 
 describe('The fixture script', () => {
-  it('has two queries, the constant resolved and the interpolation unknown, and no problems', () => {
+  it('has two queries, the constant resolved and the interpolation unknown, and the hint on the joined value only', () => {
     const groovy = readFileSync(path.join(shop, 'hybris/bin/custom/shop/shopcore/resources/scripts/warrantyCleanup.groovy'), 'utf8');
     const queries = findGroovyQueries(groovy, modelConstantResolver(types));
     expect(queries.map((q) => `${q.text.replace(/\s+/g, ' ').trim()} | ${q.incomplete}`)).toEqual([
       'SELECT {pk} FROM {Warranty} WHERE {years} < ?years | false',
       "SELECT {w.pk}, {w.code} FROM {Warranty AS w JOIN Product AS p ON {w.product} = {p.pk}} WHERE {w.years} < ?years AND {p.code} LIKE '__unknown1%' ORDER BY {w.code} | true",
     ]);
-    expect(queries.flatMap((q) => validateJavaQuery(q, context))).toEqual([]);
+    expect(queries.flatMap((q) => validateJavaQuery(q, { ...context, host: 'groovy' }).map((p) => `${p.code} ${written(groovy, q, p.span)}`))).toEqual(['joined-value ${prefix}']);
   });
 });
 

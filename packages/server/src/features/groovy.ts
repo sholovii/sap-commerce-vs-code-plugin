@@ -27,8 +27,8 @@ export const groovyFile: FileKind = {
   problems: {
     checks: 'flexibleSearch',
     whileOpen: (document: TextDocument) => document.languageId === 'groovy' || isGroovy(document.uri),
-    open: (here) => javaQueryDiagnostics(here.project, queriesHere(here).queries, here.text),
-    saved: { of: isGroovy, check: (project, _file, text) => javaQueryDiagnostics(project, groovyQueriesIn(text).of(project.types), text) },
+    open: (here) => javaQueryDiagnostics(here.project, queriesHere(here).queries, here.text, 'groovy'),
+    saved: { of: isGroovy, check: (project, _file, text) => javaQueryDiagnostics(project, groovyQueriesIn(text).of(project.types), text, 'groovy') },
   },
   quickFixes: flexibleSearchFixes,
 };

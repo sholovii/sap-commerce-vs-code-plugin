@@ -2012,6 +2012,50 @@
             "default": "default",
             "markdownDescription": "FlexibleSearch syntax in a Polyglot query, or the other way round. Usually an error.",
             "order": 10
+          },
+          "hybris.checks.flexibleSearch.joinedValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A value joined into a query in a Java or Groovy string (`\"… {code} = '\" + code + \"'\"`, `${code}`): each value makes a new query text for FlexibleSearch to translate and cache, and a value from outside can change the query. A `?parameter` keeps one text. Not in query files. Usually a hint.",
+            "order": 11
+          },
+          "hybris.checks.flexibleSearch.literalValue": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A string literal compared with an attribute in a query in a Java string (`{code} = 'abc'`, `IN ('A', 'B')`; not numbers, booleans, LIKE patterns or `''`), for teams that pass every value as a `?parameter`. Not in Groovy scripts or query files. Off unless set to a severity; when on, usually a hint.",
+            "order": 12
           }
         }
       },

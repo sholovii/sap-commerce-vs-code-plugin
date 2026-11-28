@@ -121,6 +121,11 @@ One minor version per phase of the plan.
   written in a constant's value are refused, with the reason. The new name is checked: a name,
   not a keyword, and none that would change what a column of the query means. In Java, Red Hat
   Java's rename stays everywhere else.
+- Hints on values where a `?parameter` belongs, in queries in Java and Groovy strings: a value
+  joined into the query text (`joinedValue`), which makes a new text for FlexibleSearch to
+  translate and cache for every value and, from outside, can change the query; and, off by
+  default, a string literal compared with an attribute in Java (`literalValue`). Not in query
+  files.
 
 ## 0.17.0
 

@@ -120,6 +120,8 @@ export const CHECKS: readonly CheckInfo[] = [
   check('flexibleSearch', 'polyglot-alias', 'error', 'An alias, which Polyglot Query doesn\'t support.'),
   check('flexibleSearch', 'polyglot-unsupported', 'warning', 'Something else Polyglot Query doesn\'t support.'),
   check('flexibleSearch', 'wrong-language', 'error', 'FlexibleSearch syntax in a Polyglot query, or the other way round.'),
+  check('flexibleSearch', 'joined-value', 'hint', 'A value joined into a query in a Java or Groovy string (`"… {code} = \'" + code + "\'"`, `${code}`): each value makes a new query text for FlexibleSearch to translate and cache, and a value from outside can change the query. A `?parameter` keeps one text. Not in query files.'),
+  check('flexibleSearch', 'literal-value', 'hint', 'A string literal compared with an attribute in a query in a Java string (`{code} = \'abc\'`, `IN (\'A\', \'B\')`; not numbers, booleans, LIKE patterns or `\'\'`), for teams that pass every value as a `?parameter`. Not in Groovy scripts or query files.', 'off by default'),
 
   check('businessProcess', 'unknown-node', 'error', 'A node name that doesn\'t exist in the process (it fails with NoSuchNodeException there).'),
   check('businessProcess', 'duplicate-node', 'error', 'Two nodes with one id.'),

@@ -40,7 +40,7 @@ commands move, insert and remove a column with its values.
 
 In `.fxs` and `.pgq` files and in the queries in your Java and Groovy strings: completion, checks
 of types and attributes, hovers and navigation; rename of table aliases; formatting in the
-query files.
+query files. In strings, a hint on a value joined into the query where a `?parameter` belongs.
 
 ![A hover on a type in a FlexibleSearch query](packages/client/images/screenshots/flexiblesearch-hover.png)
 

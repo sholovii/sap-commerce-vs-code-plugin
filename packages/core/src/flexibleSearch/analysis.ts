@@ -5,6 +5,7 @@ import { isFullyKnown, isLocalized } from '../impex/analysis';
 import type { Span } from '../impex/parser';
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
 import { onLiteral, onUnknown, type JavaQuery } from './javaQueries';
+import { valueProblems } from './literals';
 import { allQueries, type FxsColumn, type FxsDocument, type FxsName, type FxsQuery, type FxsToken, type FxsTypeRef } from './parser';
 
 /** Attributes every relation has, whether or not the `Link` type is indexed. */
@@ -71,7 +72,9 @@ export type FxsProblemCode =
   | 'mixed-separators'
   | 'polyglot-alias'
   | 'polyglot-unsupported'
-  | 'wrong-language';
+  | 'wrong-language'
+  | 'literal-value'
+  | 'joined-value';
 
 export interface FxsProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -95,6 +98,11 @@ export interface FxsValidationContext {
    * may explain, syntax errors, unknown aliases and attributes without an alias.
    */
   incomplete?: boolean;
+  /**
+   * A query in a Java or Groovy string: also report values where a `?parameter` could stand
+   * (`literal-value` in Java only, `joined-value` in both). Java when not given.
+   */
+  host?: 'java' | 'groovy';
 }
 
 /** What Polyglot Query understands besides braces and parameters. */
@@ -342,7 +350,9 @@ export const POLYGLOT_KEYWORD_COMPLETIONS = ['GET', 'WHERE', 'AND', 'OR', 'IS NU
  * are reported where it's declared), and none on the parts that aren't known.
  */
 export function validateJavaQuery(query: JavaQuery, context: FxsValidationContext): FxsProblem[] {
-  return validateFlexibleSearch(query.doc, { ...context, incomplete: query.incomplete || context.incomplete === true }).filter(
+  const problems = validateFlexibleSearch(query.doc, { ...context, incomplete: query.incomplete || context.incomplete === true }).filter(
     (p) => onLiteral(query, p.span) && !onUnknown(query, p.span),
   );
+  // A joined value lies on the unknown part, so these come after the filter.
+  return [...problems, ...valueProblems(query, context.host ?? 'java')];
 }
