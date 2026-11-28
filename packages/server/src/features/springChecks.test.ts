@@ -7,7 +7,7 @@ import { springDiagnosticsByFile } from './springChecks';
 const fixture = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
 
 describe('Spring checks of a project', () => {
-  it('wait for the jars, then find nothing wrong in the fixture', async () => {
+  it('wait for the jars, then find only the fixture\'s bean that the load order decides', async () => {
     const project = new Workspace(findLayoutsInFolder(fixture), undefined, 'test', () => undefined).projects[0]!;
     project.load();
     expect(project.jarContents).toBeUndefined();
@@ -17,7 +17,14 @@ describe('Spring checks of a project', () => {
     expect(await project.readJarsInBackground()).toBe(true);
     // The compiled facades jar's classes are known.
     expect(project.jarContents!.hasClass('de.hybris.platform.commercefacades.sample.SampleWarrantyHelper')).toBe(true);
-    expect(springDiagnosticsByFile(project)).toEqual(new Map());
+    // shopextras replaces a bean of commercefacades, which it doesn't require.
+    const extras = path.join(fixture, 'hybris/bin/custom/autoloaded/shopextras/resources/shopextras-spring.xml');
+    expect([...springDiagnosticsByFile(project)].map(([file, diagnostics]) => [file, diagnostics.map((d) => `${d.code} ${d.range.start.line} ${d.message}`)])).toEqual([
+      [
+        extras,
+        ['missing-dependency 19 This "productReviewPopulator" replaces the one in commercefacades only because shopextras happens to load later: shopextras doesn\'t require it (add it to extensioninfo.xml)'],
+      ],
+    ]);
     // The Spring XML commercefacades imports from its jar is in the index: an alias of the fixture names a bean there.
     const resolved = project.spring.resolve('core', 'warrantyFormatter');
     expect(resolved?.bean?.file).toMatch(/commercefacadesserver\.jar!\/META-INF\/commercefacades-jar-spring\.xml$/);
@@ -28,7 +35,7 @@ describe('Spring checks of a project', () => {
     expect(project.sourceClassIndex().names.has('com.example.shop.occ.mapping.WarrantyMapper')).toBe(true);
     project.javaFileChanged(mapper, 'deleted');
     expect(project.sourceClassIndex().names.has('com.example.shop.occ.mapping.WarrantyMapper')).toBe(false);
-    expect([...springDiagnosticsByFile(project).values()].flat().map((d) => d.code)).toEqual(['unknown-class']);
+    expect([...springDiagnosticsByFile(project).values()].flat().map((d) => d.code).sort()).toEqual(['missing-dependency', 'unknown-class']);
     project.javaFileChanged(mapper, 'created');
     expect(project.sourceClassIndex().bySimpleName.get('WarrantyMapper')).toEqual(['com.example.shop.occ.mapping.WarrantyMapper']);
   });

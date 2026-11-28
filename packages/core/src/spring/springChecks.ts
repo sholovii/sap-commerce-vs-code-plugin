@@ -21,6 +21,15 @@
 // - a field of an OCC field-level mapping that the DTO at its depth doesn't have (nor its
 //   superclasses, nor a subclass a SubclassMapping registers), when every class on the way up
 //   is known: the request fails (see fieldMappings.ts).
+// - a bean or alias name of the core (or global) context that this file and an extension that
+//   isn't yours both define, where neither extension requires the other: the context is one
+//   application context of every loaded extension's files in load order, the later definition
+//   replaces the earlier, and load order follows `requires-extension` only. So this definition
+//   wins (or loses) because of an order nothing guarantees. Requiring the other extension makes
+//   this one load later and win. Web contexts aren't checked: there the web module's own files
+//   come first and the addons' after them, by `additionalWebSpringConfigs`. Two of your own
+//   extensions defining one name aren't reported (mostly copies of one template's beans, where
+//   requiring each other isn't the fix).
 // A context that reads XML from jars (the Backoffice's cockpit beans), or from a location with a
 // placeholder, is known only in part: names aren't checked there. A location that names no file
 // at all hides nothing (SAP's own extensions list some that don't exist, which the platform
@@ -30,11 +39,11 @@ import type { ProblemData } from '../checks';
 import type { FieldMappingIndex, ResolvedField } from './fieldMappings';
 import { INTERCEPTOR_MAPPING_CLASS, interceptorTypeCode } from './interceptors';
 import { jarEntryOf } from '../java/jarContents';
-import type { SpringContext, SpringIndex } from './springIndex';
+import type { Registration, SpringContext, SpringIndex } from './springIndex';
 import type { SpringBean, SpringFile } from './springXml';
 import type { Location } from '../text';
 
-export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property' | 'unknown-type' | 'unknown-field';
+export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property' | 'unknown-type' | 'unknown-field' | 'missing-dependency';
 
 export interface SpringProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -218,6 +227,8 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
       }
     }
 
+    problems.push(...loadOrderProblems(index, file, context.isOwn));
+
     const contexts = index.contextsOf(file.file).filter((id) => !knownInPart(id));
     if (contexts.length === 0) continue;
     const labelOf = (id: string) => byId.get(id)?.label ?? id;
@@ -245,6 +256,44 @@ export function checkSpring(index: SpringIndex, context: SpringCheckContext): Sp
           data: { context: missing[0]! },
         });
       }
+    }
+  }
+  return problems;
+}
+
+/**
+ * The names a file defines in the core or global context whose winner the load order decides
+ * against an extension that isn't yours: this definition replaces one of it, or one of it
+ * replaces this, and neither extension requires the other (see `Resolution.uncertain`).
+ */
+export function loadOrderProblems(index: SpringIndex, file: SpringFile, isOwn: (extension: string) => boolean): SpringProblem[] {
+  const problems: SpringProblem[] = [];
+  const contexts = index.contextsOf(file.file).filter((id) => index.context(id)?.kind !== 'web');
+  if (contexts.length === 0) return problems;
+  const defined = [
+    ...file.beans.filter((b) => b.topLevel && !b.implicit).flatMap((bean) => bean.names.map((name) => ({ name, location: bean.location, is: (r: Registration) => r.bean === bean }))),
+    ...file.aliases.map((alias) => ({ name: alias.alias, location: alias.location, is: (r: Registration) => r.alias === alias })),
+  ];
+  const reported = new Set<string>();
+  for (const { name, location, is } of defined) {
+    for (const id of contexts) {
+      const resolution = index.resolve(id, name);
+      const winner = resolution?.steps[0];
+      if (!resolution || !winner || winner.context !== id || resolution.uncertain.length === 0) continue;
+      const extension = file.extension;
+      let message: string | undefined;
+      if (is(winner)) {
+        const others = [...new Set(resolution.uncertain.filter((r) => r.extension !== extension && !isOwn(r.extension)).map((r) => r.extension))];
+        if (others.length) {
+          message = `This "${name}" replaces the one in ${others.join(', ')} only because ${extension} happens to load later: ${extension} doesn't require ${others.length === 1 ? 'it' : 'them'} (add ${others.length === 1 ? 'it' : 'them'} to extensioninfo.xml)`;
+        }
+      } else if (resolution.uncertain.some(is) && !isOwn(winner.extension) && !index.dependsOn(extension, winner.extension)) {
+        message = `The "${name}" of ${winner.extension} replaces this one, so this one isn't used: ${extension} doesn't require ${winner.extension}, which loads later (add it to extensioninfo.xml for this one to win)`;
+      }
+      const key = `${name}@${location.range.start.line}:${location.range.start.character}`;
+      if (!message || reported.has(key)) continue;
+      reported.add(key);
+      problems.push({ severity: 'warning', code: 'missing-dependency', message, location });
     }
   }
   return problems;

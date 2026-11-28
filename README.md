@@ -58,7 +58,8 @@ extension added what. In OCC's field-level mappings, a field goes to its propert
 lists the mappings that name it. Your own Spring files are
 checked: beans that don't exist, classes that aren't there, properties without a setter, names
 defined twice, interceptors mapped to a type no extension declares, mapping fields the DTO
-doesn't have. The quick fixes offer the closest names.
+doesn't have, and beans that replace another extension's (or are replaced by it) only by a load
+order no `requires-extension` sets. The quick fixes offer the closest names.
 
 ![An unknown bean in Spring XML, with the closest bean name as the quick fix](packages/client/images/screenshots/spring-quick-fix.png)
 

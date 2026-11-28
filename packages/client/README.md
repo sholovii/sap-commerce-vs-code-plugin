@@ -367,6 +367,15 @@ nothing, alters no existing column and moves no data.
     error settings). Checked only when the DTO and every class above it can be read
     (`beans.xml` or class files); the quick fixes offer the DTO's closest fields. The setting is
     `hybris.checks.springXml.unknownField`.
+  - a bean or alias of the core context that your file and an extension that isn't yours both
+    define, where neither extension requires the other, a warning. The core context is one
+    context of every loaded extension's files, in load order, and the later definition replaces
+    the earlier; the load order follows `requires-extension` only. So either yours replaces the
+    other one only because your extension happens to load later, or the other one replaces
+    yours and yours isn't used. Adding the other extension to your `extensioninfo.xml` makes
+    yours load later and win. Two of your own extensions defining one name, and web contexts
+    (where the web module's files come first and the addons' after them) aren't checked. The
+    setting is `hybris.checks.springXml.missingDependency`.
 
 ### Business processes
 

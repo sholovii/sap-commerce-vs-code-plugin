@@ -6,7 +6,12 @@ import { parseSpringXml } from './springXml';
 const beans = (body: string) => `<beans xmlns="http://www.springframework.org/schema/beans">${body}</beans>`;
 
 /** An index of files given as text, with imports that resolve to the files named in `onDisk`. */
-function indexOf(files: Record<string, { extension: string; text: string }>, contexts: SpringContext[], onDisk: string[] = Object.keys(files)) {
+function indexOf(
+  files: Record<string, { extension: string; text: string }>,
+  contexts: SpringContext[],
+  onDisk: string[] = Object.keys(files),
+  dependsOn: (extension: string, dependency: string) => boolean = () => true,
+) {
   const parsed = new Map(Object.entries(files).map(([file, f]) => [file, parseSpringXml(f.text, file, f.extension)]));
   const resolveAll = (value: string): Resolved[] => {
     const file = `/${value.replace(/^classpath\*?:/, '').replace(/^\/+/, '')}`;
@@ -19,7 +24,7 @@ function indexOf(files: Record<string, { extension: string; text: string }>, con
     resolveImport: (resource) => resolveAll(resource),
     extensionOf: () => 'x',
   };
-  return new SpringIndex(contexts, parsed, () => true, { resources });
+  return new SpringIndex(contexts, parsed, dependsOn, { resources });
 }
 
 const own: SpringCheckContext = { isOwn: (e) => e === 'shop', platformInstalled: true, xmlInJar: (resource) => (resource === 'META-INF/cockpit-spring.xml' ? '/lib/cockpit.jar' : undefined) };
@@ -180,5 +185,48 @@ describe('Spring checks', () => {
       'unknown-type warning No type "Prodcut" in the items.xml of the loaded extensions: this interceptor never runs',
       'unknown-type warning No type "Missing" (the type of MissingModel) in the items.xml of the loaded extensions: this interceptor never runs',
     ]);
+  });
+
+  it('report a definition whose winner the load order decides against an extension that isn\'t yours', () => {
+    // shop requires sapbase, nothing else; sapother, sapafter and mine require nothing of shop's.
+    const requires: Record<string, string[]> = { shop: ['sapbase'], sapafter: [], sapother: [], mine: [] };
+    const dependsOn = (extension: string, dependency: string) => dependency === 'core' || (requires[extension] ?? []).includes(dependency);
+    const index = indexOf(
+      {
+        '/sapbase.xml': { extension: 'sapbase', text: beans('<bean id="priceService" class="P"/>') },
+        '/sapother.xml': { extension: 'sapother', text: beans('<bean id="cartService" class="C"/><alias name="cartService" alias="cart"/>') },
+        '/mine.xml': { extension: 'mine', text: beans('<bean id="shared" class="M"/>') },
+        '/shop.xml': {
+          extension: 'shop',
+          text: beans(
+            // Certain: shop requires sapbase. Wins by order: sapother. Another own extension: not reported.
+            '<bean id="priceService" class="ShopP"/>\n<bean id="cartService" class="ShopC"/>\n<bean id="shared" class="S"/>\n' +
+              // Replaced by sapafter, which loads later: this one isn't used.
+              '<bean id="stockService" class="ShopS"/>\n<alias name="shopCart" alias="cart"/><bean id="shopCart" class="X"/>',
+          ),
+        },
+        '/sapafter.xml': { extension: 'sapafter', text: beans('<bean id="stockService" class="S"/>') },
+      },
+      [
+        { ...core, files: ['/sapbase.xml', '/sapother.xml', '/mine.xml', '/shop.xml', '/sapafter.xml'] },
+        // Not in web contexts, where the order is the web module's files, then the addons'.
+        { id: 'web:store', kind: 'web', label: 'store web context', extension: 'store', parent: 'core', files: ['/web.xml'] },
+      ],
+      undefined,
+      dependsOn,
+    );
+    const isOwn = (e: string) => e === 'shop' || e === 'mine';
+    const problems = checkSpring(index, { ...own, isOwn });
+    expect(problems.map((p) => `${p.code} ${p.severity} ${p.location.range.start.line} ${p.message}`)).toEqual([
+      'missing-dependency warning 1 This "cartService" replaces the one in sapother only because shop happens to load later: shop doesn\'t require it (add it to extensioninfo.xml)',
+      'missing-dependency warning 3 The "stockService" of sapafter replaces this one, so this one isn\'t used: shop doesn\'t require sapafter, which loads later (add it to extensioninfo.xml for this one to win)',
+      'missing-dependency warning 4 This "cart" replaces the one in sapother only because shop happens to load later: shop doesn\'t require it (add it to extensioninfo.xml)',
+    ]);
+    // Once shop requires them, nothing.
+    requires.shop = ['sapbase', 'sapother', 'sapafter'];
+    expect(checkSpring(index, { ...own, isOwn })).toEqual([]);
+    // Nothing in SAP's own files, or for the other own extension's "shared".
+    requires.shop = ['sapbase'];
+    expect(checkSpring(index, { ...own, isOwn }).every((p) => p.location.file === '/shop.xml')).toBe(true);
   });
 });

@@ -36,6 +36,8 @@ Cases it covers:
   and a web context (`shopocc/web/webroot/WEB-INF/web.xml`) that overrides
   `warrantyFacade` only for the web. `shopoccWarrantyMapper` points to a class that
   doesn't exist, on purpose.
+  `shopextras` defines `productReviewPopulator`, a bean of `commercefacades`, which it doesn't
+  require: the Spring check of definitions the load order decides reports it.
 - **Java-declared beans.** Component scans in `shopcore-spring.xml` (process actions, an
   abstract class that isn't registered) and in the web context (`WarrantyPageController`).
   `web.xml` names a configuration class for its v2 servlet (`WebConfig`: `@ImportResource` of

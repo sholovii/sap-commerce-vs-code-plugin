@@ -10,11 +10,11 @@ not tried on a started server or by hand in the Extension Development Host), 19.
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
 the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
 class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
-not tried by hand in the Extension Development Host). 19.9 in progress, 4 of 5 pieces done: the
-type hierarchy (not tried by hand in the Extension Development Host, nor with Red Hat Java
-installed), queries in Groovy scripts, the rename of FlexibleSearch aliases and the hints on
-values where a parameter belongs (none of the three tried by hand in the Extension Development
-Host).
+not tried by hand in the Extension Development Host). 19.9 done: the type hierarchy (not tried
+by hand in the Extension Development Host, nor with Red Hat Java installed), queries in Groovy
+scripts, the rename of FlexibleSearch aliases, the hints on values where a parameter belongs and
+Spring definitions the load order decides (of the last piece's references, only those were
+built, after counting; none of the four tried by hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -195,7 +195,7 @@ docs/        spike results and decisions
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
-| 19.9 | Small additions | 5–6.5 | – | in progress (4 of 5 pieces done: type hierarchy, queries in Groovy scripts, rename of aliases, a literal where a parameter belongs) |
+| 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
@@ -3172,6 +3172,86 @@ Each piece stands alone; take them in any order, one commit each.
   whether a literal suits its attribute's type (a string compared with an enum or item
   attribute) would be another check, not looked at. **Not tried by hand in the Extension
   Development Host.**
+- Outcome, Spring references to extensions that aren't required: built in part, after counting.
+  When such a reference is a problem, from the earlier Outcomes (8.x, 15.x) and the 2211
+  platform's classes in the Gradle project (javap on `ybootstrap.jar` and `coreserver.jar`):
+  the core context is one application context of every loaded extension's
+  `<ext>.application-context` files in load order, so a `ref`, `parent` or alias to a bean of an
+  extension that isn't required resolves as long as that extension is loaded, and fails loudly
+  at startup (no such bean) when it's removed. `class`: `PlatformInPlaceClassLoader` is one class
+  loader with every loaded extension's `resources`, `lib/*.jar`, `classes` and `bin/<ext>server.jar`
+  (`addExtensionURLs` for each in build order), so a class of an extension that isn't required
+  loads at runtime; ant compiles each extension against what it requires, but a `class` in XML
+  is a string nothing compiles. A web application's class loader (`HybrisWebappLoader`) has the
+  platform's as its parent and adds its own `WEB-INF`; another extension's web classes aren't
+  there at all (not looked at further). A web context's files: the web module's
+  `contextConfigLocation`, then `<servlet context name>.additionalWebSpringConfigs`, then
+  `<servlet context name>.additionalWebSpringConfigs.<ext>` for each extension in
+  `ExtensionManager` order (`HybrisContextLoaderListener.fillConfigLocations`); the web module's
+  own files always come first. So a reference to what a non-required extension provides works
+  while both are loaded and breaks loudly when one goes; what goes wrong silently is order: a
+  bean or alias name two extensions define, where neither requires the other, is won by the one
+  that happens to load later.
+  Counts (`server/smoke/springDependencies.smoke.ts`, read-only: the jars read, no disk cache;
+  every finding of each sort listed with the file, the reference and the providers, and the
+  pairs of extensions it comes from). A name counts as provided by the extensions that register
+  it in the first context of the chain (web, core, global) that has it; a class by every
+  extension whose source folders, class folders or jars have it (a jar outside every extension
+  provides to all); never counted: the file's own extension, what it requires directly or through
+  others, the platform's extensions (`dependencyChecker` adds them to every extension), and in a
+  web context the web module itself (an addon's web files are read into the storefront's
+  context). All 12 projects loaded, each with its platform (two are checkouts of one code base
+  and give the same numbers); in the own extensions' Spring files (44–361 files a project):
+  `ref` 0–130 findings a project, `parent` 0–48, alias targets 0–1, `class` 0–6; names whose
+  definitions compete with another extension's, neither requiring the other, 0–826 in the core
+  context and 0–7 in web contexts.
+  What they turned out to be. The references: on 11 projects 1–67 a project, true, and harmless
+  while both extensions are loaded; about a quarter (0–42 a project) are a provider that requires
+  the file's own extension (a core extension naming a facade's bean or class), where requiring it
+  back would be a cycle, so the fix is moving the bean, not a requirement. The rest are missing
+  `requires-extension` lines (an extension that requires nothing naming a commerce services
+  bean as `parent`; a Backoffice module naming a bean of an extension it doesn't require). On
+  one project 161 of 183 come from an own extension that is a clone of the Backoffice web
+  application, whose files name beans of the Backoffice's jars. Not built: what they guard
+  against is removing an extension from `localextensions.xml`, which stops the server at
+  startup with the bean or class named, and a third of them have no fix the check could offer.
+  The overrides: most are two own extensions made from one template (one project: 823 among
+  four site extensions, the same bean ids in each; 0–16 on the others), where only the last one's
+  definition is used and requiring each other isn't the fix. Against an extension that isn't own
+  (SAP's modules, third-party extensions), on 10 of the 12 projects 1–12 a project and one
+  project's Backoffice clone with 442 more (copies of the Backoffice's own beans, which win over
+  SAP's only by order): every one looked at is a customization that wins only because the own
+  extension happens to load later (`customerAccountService`, `calculationService`,
+  `cartLoaderStrategy`, `imageFormatMapping`, `commerceCartService`), or one that loses and isn't
+  used: an alias `cwsImageFormatMapping` that OCC's own redefines, three order process actions of
+  a payment extension that the order management template's replace, `calculationService` that
+  another module's replaces, an OData case strategy and an object mapper. Their definitions'
+  shape doesn't tell copies from customizations (a customized image format mapping has the same
+  class and property names as SAP's), so copies aren't told apart.
+  Built: `springXml.missing-dependency`, a warning (`loadOrderProblems` in `springChecks.ts`): a
+  bean or alias name an own file defines in the core or global context whose winner the load
+  order decides (`Resolution.uncertain`: the winner doesn't require an extension whose
+  definition it replaces), against an extension that isn't own: "This "x" replaces the one in y
+  only because z happens to load later: z doesn't require it (add it to extensioninfo.xml)", or
+  "The "x" of y replaces this one, so this one isn't used: z doesn't require y, which loads later
+  (add it to extensioninfo.xml for this one to win)". Not reported: a winner that requires what
+  it replaces, two own extensions, web contexts (the web module first, then the addons' files),
+  files in jars. With the default settings it reports 2 / 4 on the Gradle / ant project and 0–12
+  a project on the other 10, plus the Backoffice clone's 442. No quick fix: items.xml's
+  `missing-dependency` has none to model it on. References (`ref`, `parent`, alias, `class`) and
+  own-against-own overrides are left out, for the reasons above; the smoke keeps counting them.
+  Found on the way, left as they are: the index takes the addons' `additionalWebSpringConfigs`
+  in the order of the property index, not the load order, keys them by the extension name, not
+  the servlet context name, and doesn't read the key without an extension; the hover's
+  "uncertain" in a web context doesn't know that the web module's files come first.
+  Timings (three smoke runs each, three passes a run): the check alone 0.4–1.5 ms a pass on the
+  Gradle project (44 own files) and 1.2–2.1 ms on the ant project (283); all Spring checks 43–45 ms (again after a change 25–26 ms) and 186–189 ms (81–84 ms).
+  Tests: unit tests (`springChecks.test.ts`: a win by order, a loss, an alias, a certain override,
+  another own extension's name, a web context, nothing once the requirements are there), the
+  project test (`features/springChecks.test.ts`, the fixture's one warning), over the protocol
+  (`serverSpringOrder.test.ts`: the warning, its code actions, an edit that removes it, the
+  setting off and on). Fixture: `shopextras` defines `productReviewPopulator` of
+  `commercefacades`. **Not tried by hand in the Extension Development Host.**
 
 **19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
 - Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of

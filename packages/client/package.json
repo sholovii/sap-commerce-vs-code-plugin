@@ -2352,6 +2352,28 @@
             "default": "default",
             "markdownDescription": "A field of an OCC field-level mapping (`levelMapping`) that its DTO doesn't have: a request whose fields reach that level fails. Checked when the DTO and its superclasses are known (beans.xml or class files). Usually a warning.",
             "order": 7
+          },
+          "hybris.checks.springXml.missingDependency": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A bean or alias of the core context that replaces one of an extension that isn't yours, or is replaced by it, where neither extension requires the other: which definition is used depends on a load order nothing guarantees. Requiring the other extension (in extensioninfo.xml) makes this one win. Usually a warning.",
+            "order": 8
           }
         }
       },

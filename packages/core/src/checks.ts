@@ -136,6 +136,7 @@ export const CHECKS: readonly CheckInfo[] = [
   check('springXml', 'unknown-class', 'error', 'A bean `class` that is in no source folder, jar or class folder, and isn\'t a Model, enum or DTO the build generates.'),
   check('springXml', 'unknown-type', 'warning', 'An interceptor mapping\'s `typeCode` that no loaded extension declares: the interceptor never runs.'),
   check('springXml', 'unknown-field', 'warning', 'A field of an OCC field-level mapping (`levelMapping`) that its DTO doesn\'t have: a request whose fields reach that level fails. Checked when the DTO and its superclasses are known (beans.xml or class files).'),
+  check('springXml', 'missing-dependency', 'warning', 'A bean or alias of the core context that replaces one of an extension that isn\'t yours, or is replaced by it, where neither extension requires the other: which definition is used depends on a load order nothing guarantees. Requiring the other extension (in extensioninfo.xml) makes this one win.'),
 
   check('properties', 'duplicate-key', 'warning', 'A key defined twice in one properties file: the later one wins.'),
   check('properties', 'unknown-key', 'info', 'A key Java or Spring XML reads without a default that no properties file defines (it may come from the environment or the cloud\'s configuration; not checked while the platform isn\'t on disk).'),

@@ -19,6 +19,7 @@
 	<bean id="productBasicPopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductBasicPopulator"/>
 	<bean id="productPricePopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductPricePopulator"/>
 	<bean id="productStockPopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductStockPopulator"/>
+	<bean id="productReviewPopulator" class="de.hybris.platform.commercefacades.product.converters.populator.ProductReviewPopulator"/>
 
 	<alias name="defaultProductSearchConverter" alias="productSearchConverter"/>
 	<bean id="defaultProductSearchConverter" parent="abstractPopulatingConverter">

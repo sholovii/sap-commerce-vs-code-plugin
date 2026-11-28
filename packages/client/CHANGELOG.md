@@ -126,6 +126,11 @@ One minor version per phase of the plan.
   translate and cache for every value and, from outside, can change the query; and, off by
   default, a string literal compared with an attribute in Java (`literalValue`). Not in query
   files.
+- A Spring check of definitions the load order decides (`springXml.missingDependency`, a
+  warning): a bean or alias of the core context that your file and an extension that isn't
+  yours both define, where neither requires the other. Yours wins only because your extension
+  happens to load later, or the other one wins and yours isn't used; requiring the other
+  extension makes yours win.
 
 ## 0.17.0
 

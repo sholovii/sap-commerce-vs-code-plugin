@@ -15,4 +15,7 @@
 	<bean id="extrasWarrantyChecksDirective" depends-on="warrantyChecks" parent="listMergeDirective">
 		<property name="add" ref="extrasWarrantyPopulator"/>
 	</bean>
+
+	<!-- Replaces commercefacades' bean of this name, which shopextras doesn't require: which one is used follows the load order. -->
+	<bean id="productReviewPopulator" class="com.example.shop.facades.populators.WarrantyPopulator"/>
 </beans>
