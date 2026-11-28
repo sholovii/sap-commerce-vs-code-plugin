@@ -68,6 +68,19 @@ One minor version per phase of the plan.
   command palette. Values move with their header, quoted and multi-line values whole; a
   formatted block stays formatted; a block where it can't be done safely isn't changed, and a
   message says why.
+- Type localization files (`resources/localization/<extension>-locales_<language>.properties`):
+  in a key, Go to Definition to the type, attribute or enum value in items.xml, a hover with what
+  it names and its value in each language, Find References to the same key in the other files,
+  and completion of types, attributes, enum values and `name`/`description`. In items.xml, Find
+  References on a type, attribute or enum value lists its keys, and the hover shows its names.
+  Keys are matched in any case, and an attribute takes its supertype's key, as the platform reads
+  them.
+- Checks of localization files (kind `localization`): a key whose type or attribute (or enum
+  value) doesn't exist, a key twice in one file, a file whose name doesn't start with its
+  extension's name (never read), and an enum value's `.description` (information). Item types,
+  enums and attributes of your own items.xml without a name in any language (`missingName`):
+  off by default.
+- A check can be off by default: `default` leaves it off, a severity turns it on.
 
 ## 0.17.0
 

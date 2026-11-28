@@ -221,6 +221,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
       const loaded = workspace.projects.filter(loadProject);
       for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
       for (const project of loaded) inBackground(`Reading where ${project.layout.hybrisDir} reads properties`, () => readPropertyUses(project));
+      for (const project of loaded) inBackground(`Reading the type localization files of ${project.layout.hybrisDir}`, () => readLocalizations(project));
     } catch (error) {
       logFailure('Loading the projects', error);
     } finally {
@@ -567,6 +568,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const loaded = [...reload].filter(loadProject);
     for (const project of loaded) inBackground(`Reading the jars of ${project.layout.hybrisDir}`, () => readCompiledInBackground(project));
     for (const project of loaded) inBackground(`Reading where ${project.layout.hybrisDir} reads properties`, () => readPropertyUses(project));
+    for (const project of loaded) inBackground(`Reading the type localization files of ${project.layout.hybrisDir}`, () => readLocalizations(project));
     if (reload.size > 0 || problemsChanged) publishDiagnostics();
     if (reload.size > 0) {
       void guard('Telling the client the projects changed', () => connection.sendNotification(PROJECTS_CHANGED));
@@ -623,6 +625,18 @@ export function createServer(connection: Connection, { version }: ServerOptions)
           project.updateFile(file);
           // The Spring contexts may list other files now; ImpEx's $config- keys may be defined now.
           validateOpenScripts();
+          publishDiagnostics();
+        }),
+      );
+      return;
+    }
+    if (project.localizations.refOf(file)) {
+      cancel(pendingUpdates.get(file));
+      pendingUpdates.set(
+        file,
+        later(`Reading the localization keys again after an edit of ${file}`, delayMs, () => {
+          pendingUpdates.delete(file);
+          project.localizations.edited(file);
           publishDiagnostics();
         }),
       );
@@ -731,6 +745,16 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     await uses.warmInBackground();
     if (project.propertyUses !== uses) return;
     connection.console.info(`${project.layout.hybrisDir}: where properties are read, found in ${Date.now() - started} ms`);
+    publishDiagnostics();
+  }
+
+  /** Reads every type localization file, then publishes the problems with the check of types and attributes without a name. */
+  async function readLocalizations(project: ProjectState): Promise<void> {
+    const localizations = project.localizations;
+    await localizations.warmInBackground();
+    if (project.localizations !== localizations) return;
+    const index = localizations.index();
+    connection.console.info(`${project.layout.hybrisDir}: ${index.files.length} type localization files (${index.keyCount} keys) read in ${localizations.lastReadMs} ms`);
     publishDiagnostics();
   }
 

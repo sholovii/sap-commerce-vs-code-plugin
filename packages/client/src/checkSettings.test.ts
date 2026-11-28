@@ -19,7 +19,7 @@ function checkSections() {
           enum: ['default', 'error', 'warning', 'information', 'hint', 'off'],
           enumDescriptions: ["The check's own severity", 'Error', 'Warning', 'Information', 'Hint', 'Not reported'],
           default: 'default',
-          markdownDescription: `${c.description} Usually ${c.severity === 'error' ? 'an' : 'a'} ${SEVERITY_NAMES[c.severity]}.`,
+          markdownDescription: `${c.description} ${c.offByDefault ? 'Off unless set to a severity; when on, usually' : 'Usually'} ${c.severity === 'error' ? 'an' : 'a'} ${SEVERITY_NAMES[c.severity]}.`,
           order,
         },
       ]),

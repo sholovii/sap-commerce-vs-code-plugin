@@ -14,6 +14,7 @@ import { itemsDiagnosticsByFile } from './itemsChecks';
 import { itemsFile } from './itemsXml';
 import { javaFile } from './java';
 import { javaQueriesIn, javaQueryDiagnostics } from './javaQueries';
+import { localizationDiagnosticsByFile, localizationFile } from './localization';
 import { processDiagnostics, processFile } from './processXml';
 import { closest, quickFixes } from './quickFixes';
 import { prepareRename, rename } from './rename';
@@ -106,7 +107,9 @@ const webConfig = custom('shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-ap
 const facadesSpring = custom('shop/shopfacades/resources/shopfacades-spring.xml');
 const itemsXml = custom('shop/shopcore/resources/shopcore-items.xml');
 const backofficeConfig = custom('shop/shopcore/resources/shopcore-backoffice-config.xml');
+const localizationEn = custom('shop/shopcore/resources/localization/shopcore-locales_en.properties');
 const edited = new Map<string, string>([
+  [localizationEn, `${readFileSync(localizationEn, 'utf8')}type.Warranti.name=W\ntype.Warranty.yeers.name=Y\n`],
   [itemsXml, readFileSync(itemsXml, 'utf8').replace('<attribute qualifier="years" type="java.lang.Integer">', '<attribute qualifier="years" type="Warranti">')],
   [backofficeConfig, readFileSync(backofficeConfig, 'utf8').replace('type-node code="Warranty"', 'type-node code="Warrnaty"').replace('qualifier="years"', 'qualifier="yeers"')],
   [webConfig, readFileSync(webConfig, 'utf8').replace('<bean id="warrantyController"', '<import resource="classpath:/shopfacades-spring.xml"/>\n\t<bean id="warrantyController"')],
@@ -133,6 +136,7 @@ beforeAll(async () => {
     ...itemsDiagnosticsByFile(editedProject),
     ...backofficeDiagnosticsByFile(editedProject, (file) => edited.get(file)),
     ...springDiagnosticsByFile(editedProject),
+    ...localizationDiagnosticsByFile(editedProject, false),
   ]);
 });
 
@@ -195,6 +199,8 @@ const SPEC: Case[] = [
   { kind: 'flexibleSearch', code: 'unknown-type', file: javaFile, problems: java(javaText('SELECT {pk} FROM {Warranti}')), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'flexibleSearch', code: 'unknown-attribute', file: javaFile, problems: java(javaText('SELECT {w.yeers} FROM {Warranty AS w}')), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'itemsXml', code: 'unknown-type', file: itemsFile, problems: inProject(itemsXml), data: {}, fix: 'Change to "Warranty"' },
+  { kind: 'localization', code: 'unknown-type', file: localizationFile, problems: inProject(localizationEn), data: {}, fix: 'Change to "Warranty"' },
+  { kind: 'localization', code: 'unknown-attribute', file: localizationFile, problems: inProject(localizationEn), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'backoffice', code: 'unknown-type', file: backofficeFile, problems: inProject(backofficeConfig), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'backoffice', code: 'unknown-attribute', file: backofficeFile, problems: inProject(backofficeConfig), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'businessProcess', code: 'unknown-node', file: processFile, problems: processProblems, data: {}, fix: 'Change to "success"' },

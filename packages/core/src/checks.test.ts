@@ -22,6 +22,7 @@ describe('the checks', () => {
       businessProcess: 'processes/processXml.ts',
       springXml: 'spring/springChecks.ts',
       properties: 'project/propertyChecks.ts',
+      localization: 'typeSystem/localization.ts',
       typeSystemChanges: 'typeSystem/typeSystemChanges.ts',
     };
     for (const [kind, file] of Object.entries(sources) as [CheckKind, string][]) {
@@ -42,6 +43,15 @@ describe('the checks', () => {
     // Another kind's check of the same code isn't touched; syntax errors have no setting.
     expect(configuredSeverity('flexibleSearch', 'unknown-type', 'error', settings)).toBe('error');
     expect(configuredSeverity('impex', 'syntax', 'error', new Map([['hybris.checks.impex.syntax', 'off']]))).toBe('error');
+  });
+
+  it('leave a check that is off by default off until a severity is set', () => {
+    const key = checkSettingKey('localization', 'missing-name');
+    expect(configuredSeverity('localization', 'missing-name', 'info', new Map())).toBeUndefined();
+    expect(configuredSeverity('localization', 'missing-name', 'info', new Map([[key, 'default']]))).toBeUndefined();
+    expect(configuredSeverity('localization', 'missing-name', 'info', new Map([[key, 'information']]))).toBe('info');
+    expect(configuredSeverity('localization', 'missing-name', 'info', new Map([[key, 'warning']]))).toBe('warning');
+    expect(configuredSeverity('localization', 'unknown-type', 'warning', new Map())).toBe('warning');
   });
 });
 

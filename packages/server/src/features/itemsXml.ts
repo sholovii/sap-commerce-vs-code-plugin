@@ -19,6 +19,7 @@ import type { FileKind } from './fileKind';
 import { itemsFixes } from './itemsChecks';
 import { impexUsagesOfAttribute, impexUsagesOfType } from './impex';
 import { interceptorMappingLocations, interceptorsMarkdown, type InterceptorSource } from './interceptors';
+import { localizationReferences, localizedNamesMarkdown } from './localization';
 import { modelAccessorLocation, modelClassLocation } from './modelClasses';
 import { itemsOutline } from './outline';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
@@ -163,7 +164,7 @@ export function itemsCodeLenses(project: { types: TypeIndex; java: JavaFiles }, 
   });
 }
 
-/** *-items.xml files. References list the uses in ImpEx files and the interceptor mappings too. */
+/** *-items.xml files. References list the uses in ImpEx files, the interceptor mappings and the localization keys too; the hover the names. */
 export const itemsFile: FileKind = {
   name: 'items',
   inProject: (project, file) => project.isItemsFile(file),
@@ -182,12 +183,14 @@ export const itemsFile: FileKind = {
           ? impexUsagesOfAttribute(here.project, target.owner, target.qualifier)
           : [];
     const mappings = target.kind === 'type' ? interceptorMappingLocations(here.project, target.code) : [];
-    return [...itemsReferences(here.project.types, target, includeDeclaration), ...inImpex, ...mappings];
+    return [...itemsReferences(here.project.types, target, includeDeclaration), ...inImpex, ...mappings, ...localizationReferences(here.project, target)];
   },
   hover(here) {
     const target = itemsTargetAt(here.text, here.offset);
     const hover = target && itemsHover(here.project.types, target, here.project);
-    return hover && target ? { ...hover, range: here.range(target) } : null;
+    if (!hover || !target) return null;
+    const value = `${(hover.contents as { value: string }).value}\n\n${localizedNamesMarkdown(here.project, target).join('\n')}`;
+    return { contents: { kind: MarkupKind.Markdown, value }, range: here.range(target) };
   },
   codeLenses: (here) => itemsCodeLenses(here.project, here.file),
   symbols: (here) => itemsOutline(here.text),

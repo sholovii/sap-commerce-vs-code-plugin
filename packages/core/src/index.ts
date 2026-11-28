@@ -7,6 +7,7 @@ export * from './project/localExtensions';
 export * from './project/problems';
 export * from './text';
 export * from './typeSystem/typeIndex';
+export * from './typeSystem/localization';
 export * from './xml';
 export * from './java/javaFiles';
 export * from './java/javaOutline';

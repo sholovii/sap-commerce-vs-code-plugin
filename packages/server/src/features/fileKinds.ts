@@ -11,6 +11,7 @@ import { flexibleSearchFile, polyglotFile } from './flexibleSearch';
 import { impexFile } from './impex';
 import { itemsFile } from './itemsXml';
 import { javaFile } from './java';
+import { localizationFile } from './localization';
 import { processFile } from './processXml';
 import { propertiesFile } from './properties';
 import { springFile } from './springXml';
@@ -23,6 +24,7 @@ export const FILE_KINDS: readonly FileKind[] = [
   itemsFile,
   backofficeFile,
   beansFile,
+  localizationFile,
   propertiesFile,
   springFile,
   javaFile,

@@ -2339,6 +2339,143 @@
         }
       },
       {
+        "title": "SAP Commerce: Type localization files checks",
+        "properties": {
+          "hybris.checks.localization.unknownType": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A key `type.<code>.name` or `.description` whose type no loaded extension declares: it names nothing (not checked while the platform isn't on disk). Usually a warning.",
+            "order": 0
+          },
+          "hybris.checks.localization.unknownAttribute": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A key `type.<code>.<qualifier>.name` or `.description` whose type, its supertypes and subtypes have no such attribute (nor the enum such a value): it names nothing. Not checked for variant types and dynamic enums, which get more at runtime. Usually a warning.",
+            "order": 1
+          },
+          "hybris.checks.localization.enumValueDescription": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `.description` key of an enum value: the platform reads only a name for enum values. Usually a information.",
+            "order": 2
+          },
+          "hybris.checks.localization.duplicateKey": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A key twice in one localization file, in any case: the later one wins. Usually a warning.",
+            "order": 3
+          },
+          "hybris.checks.localization.fileNotRead": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A localization file whose name doesn't start with its extension's name: the platform doesn't read it. Usually a warning.",
+            "order": 4
+          },
+          "hybris.checks.localization.missingName": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "An item type, enum or attribute of an own items.xml that no localization file names in any language (relations aren't checked). Off unless set to a severity; when on, usually a information.",
+            "order": 5
+          }
+        }
+      },
+      {
         "title": "SAP Commerce: Type system changes against the base branch checks",
         "properties": {
           "hybris.checks.typeSystemChanges.typeRemoved": {

@@ -66,6 +66,14 @@ key, in the order the platform reads them: `advanced.properties`, each extension
 files, **Find References** lists where a key is read, and `local.properties` completes the keys
 the other files set. Keys set twice in one file and keys read that no file sets are reported.
 
+### Type localization files
+
+In `resources/localization/<extension>-locales_<language>.properties`, a key such as
+`type.Product.code.name` goes to the type, attribute or enum value in `items.xml`, completes,
+and its hover shows its value in every language found. In `items.xml`, a type's, attribute's or
+enum value's hover shows its names, and **Find References** lists its keys. Keys that name
+nothing, keys set twice and files the platform doesn't read are reported.
+
 ### Java
 
 A Model class, enum or DTO used in your code goes to its `items.xml` or `beans.xml`; classes

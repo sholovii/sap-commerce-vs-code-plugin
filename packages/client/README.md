@@ -23,6 +23,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
   Spring XML and `$config-` in ImpEx to the value that wins, with every file that sets the key.
+- **Type localization files:** keys go to the type or attribute they name, complete and are
+  checked; the hover in `items.xml` shows a type's names in each language.
 - **Business processes, Backoffice config, `localextensions.xml`:** navigation and checks.
 - **Tests and ant:** JUnit tests in the Test Explorer, run through ant; ant targets as tasks.
 
@@ -113,6 +115,38 @@ are. After an update, a note names what's new, with the changelog a click away.
     properties file sets: information only, as an environment variable or the cloud's
     configuration may set it. Not while the platform isn't on disk. Names the platform sets
     at startup (`tenantId`, the `HYBRIS_*_DIR` folders) count as set.
+
+### Type localization files
+
+- Each loaded extension's `resources/localization/<extension>-locales_<language>.properties`
+  gives types, attributes and enum values their names in the platform's languages, as the
+  platform reads them: extensions in load order, a later file's key winning, in UTF-8. Only files
+  whose name starts with the extension's name are read, in any case; files in folders below
+  aren't. Keys are read in lower case, so their case doesn't matter.
+- The keys: `type.<Type>.name` and `.description` for any type, `type.<Type>.<attribute>.name`
+  and `.description` for an attribute, inherited ones too, and `type.<Enum>.<value>.name` for an
+  enum value (enum values have no description). An attribute without a key of its own takes its
+  supertype's: `type.Product.code.name` names `code` in every subtype of Product too. Other keys
+  can be in these files (messages other code reads); they're left alone.
+- In a key: **Go to Definition** goes to the type, attribute or enum value in `items.xml` (on the
+  type's part, to the type); the **hover** shows what the key names and its value in every
+  language found; **Find References** lists the same key in the other files; completion offers
+  types after `type.`, then the type's attributes, enum values and `name` or `description`.
+- In `items.xml`: **Find References** on a type, attribute or enum value lists its keys too, and
+  the hover shows its names and descriptions in the languages found, or that it has none.
+- Checks (kind `localization`), in your own extensions' files:
+  - a key whose type no loaded extension declares, or whose attribute the type, its supertypes
+    and subtypes don't have (nor the enum such a value): a warning, with the closest names as
+    quick fixes. Not for variant types and dynamic enums, which get more at runtime, nor while
+    the platform isn't on disk;
+  - a key twice in one file, also in another case: a warning on each one a later one replaces;
+  - a file whose name doesn't start with its extension's name: a warning, as the platform never
+    reads it;
+  - a `.description` key of an enum value: information, as the platform reads only names for
+    enum values;
+  - an item type, enum or attribute of your own `items.xml` with no name in any language
+    (`missingName`): off by default, as most projects leave many without one. Turn it on with
+    `"hybris.checks.localization.missingName": "information"`. Relations aren't checked.
 
 ### Type system
 
@@ -524,11 +558,13 @@ published there at all.
 while they're open; `customExtensions` also checks every ImpEx, query and loaded process file of
 your own extensions in the background, so the Problems view lists them, and again as they
 change. items.xml, beans.xml, Spring XML, Backoffice config, the configuration files and the
-properties checks are always checked whole.
+properties and localization checks are always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
-`error`, `warning`, `information`, `hint`, or `off`. The Settings editor lists them by kind of
+`error`, `warning`, `information`, `hint`, or `off`. A check that is off by default
+(`hybris.checks.localization.missingName`) stays off with `default` and is turned on by
+naming a severity. The Settings editor lists them by kind of
 file under **SAP Commerce: … checks**; **SAP Commerce: Configure Checks** opens them. On a
 problem, the quick fixes **Turn off this check** and **Change this check's severity…** write the
 setting into the workspace settings (the user settings without a folder). Changes show in the

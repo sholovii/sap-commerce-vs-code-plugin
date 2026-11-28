@@ -98,7 +98,7 @@ describe('requests by kind of file', () => {
   });
 
   describe('references', () => {
-    it('items.xml: the declarations and uses of a type, with its uses in ImpEx and its interceptor mappings', async () => {
+    it('items.xml: the declarations and uses of a type, with its uses in ImpEx, its interceptor mappings and its localization keys', async () => {
       const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
       expect(await references(items, 'code="Warranty"', 7)).toEqual([
         `${shopcore}/resources/shopcore-items.xml:32:19`,
@@ -109,12 +109,17 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
         `${shopcore}/resources/shopcore/import/sampledata-scripts.impex:3:14`,
         `${shopcore}/resources/shopcore-spring.xml:33:35`,
+        `${shopcore}/resources/localization/shopcore-locales_de.properties:1:0`,
+        `${shopcore}/resources/localization/shopcore-locales_en.properties:2:0`,
+        `${shopcore}/resources/localization/shopcore-locales_en.properties:3:0`,
       ]);
       expect(await references(items, 'qualifier="years"', 12)).toEqual([
         `${shopcore}/resources/shopcore-items.xml:46:27`,
         `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:62`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`,
         `${shopcore}/resources/shopcore/import/sampledata-scripts.impex:3:55`,
+        `${shopcore}/resources/localization/shopcore-locales_de.properties:2:0`,
+        `${shopcore}/resources/localization/shopcore-locales_en.properties:5:0`,
       ]);
     });
 

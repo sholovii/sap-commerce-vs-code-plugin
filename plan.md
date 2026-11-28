@@ -5,7 +5,8 @@ on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, me
 not compared with a started server), 19.3 done (rules read in SAP's classes, not tried on a
 started server; `ordered` left out), 19.4 done (document ids, classes and job beans, the cron
 hover, script lines, the column of a value and column commands; not tried by hand in the
-Extension Development Host).
+Extension Development Host), 19.5 done (type localization files; rules read in SAP's classes,
+not tried on a started server or by hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -182,7 +183,7 @@ docs/        spike results and decisions
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
-| 19.5 | Type localization files | 2–3 | 1.1 | todo |
+| 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | todo |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | todo |
@@ -2586,6 +2587,86 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   name in any language: information, and only if the count on the real projects shows that
   projects do localize; else off by default.
 - Done when what both reference projects report was each looked at.
+- Outcome: `core/typeSystem/localization.ts` (the files of the loaded extensions, the four key
+  forms, what a key names against the type index, `LocalizationIndex` with the value the platform
+  takes per language, the checks), `server/localizations.ts` (each file read once, an open one
+  from the editor, the index read in the background after loading), and in the server
+  `features/localization.ts`: a file kind of its own, placed before the configuration
+  properties' (whose features and checks key on the files the property index reads, so they
+  never took these files; a test says so), with Go to Definition from each part of a key, a hover
+  with what it names and its value in each language, Find References to the same key in the other
+  files, completion of types, then attributes, enum values and `name`/`description`, quick fixes
+  (closest types; closest attributes and enum values); in items.xml Find References lists the
+  keys of a type, attribute (also on its supertypes and subtypes) or enum value, and the hover
+  shows the names and descriptions. Checks of a kind of their own (`localization`), own files
+  only: `unknown-type`, `unknown-attribute` (also an enum's value), `duplicate-key` (in any case),
+  `file-not-read`, `enum-value-description` (information), and `missing-name` on items.xml,
+  information and off by default; `CheckInfo.offByDefault` is new for it (`default` leaves such
+  a check off, a severity turns it on). What the platform does, read in the 2211 platform's
+  class files (javap; the same bytes on both projects): first from the type system update
+  (`TypeLocalization.localizeTypes`, `JaloBasedTypeLocalization`), then a second reading from
+  `ant updatesystem`'s entry (`UpdatePlatformAntPerformableImpl` sets `localizetypes` from
+  `update.localizeTypes.enabled`; `Initialization` calls `localizeTypes`) through the JDBC way that
+  is the default (`types.localization.jdbc.mode.enabled=true` in the platform's
+  project.properties): `JdbcBasedTypeSystemLocalization`, the six row queries,
+  `PropertiesBasedLocalizationInfo`, `LocalizableAttributeRow`, and SAP's own
+  `JdbcBasedTypeSystemLocalizationIntegrationTest` (`shouldAllowToOverrideAttributeNameInSubtype`).
+  Files: for each language of the database and each loaded extension in load order
+  (`Utilities.getExtensionNames`), the files of `<extension dir>/resources/localization` (a
+  directory stream, not below it) named `String.format("%s-locales_%s.properties", extension name,
+  language isocode)` compared with `equalsIgnoreCase`, loaded into one `Properties` per language,
+  a later file's key replacing an earlier one's; the language part is whatever isocodes the
+  database has (`en`, `zh_TW`, `es_CO` and so on; the files can't tell which). Encoding:
+  `resource.bundle.encoding`, default and in the platform's project.properties UTF-8. Case: every
+  key is put in lower case (`Locale.ROOT`, `LocaleHelper.getPersistenceLocale`) after loading,
+  and the codes it's matched with come lower case from the database (`InternalCodeLowerCase`,
+  `QualifierLowerCaseInternal`, `codeLowerCase`); `Localization.getLocalizedString` lowercases
+  too. So case doesn't matter, and two keys that differ only in case are the same key (which of
+  two in different files wins after lowercasing isn't certain; in one file the later one).
+  Keys: `type.<code>.name`/`.description` for composed (enums and relations too), atomic,
+  collection and map types; `type.<type>.<qualifier>.name`/`.description` for every attribute
+  descriptor, inherited ones on each subtype too, looked up along the inheritance path from the
+  type itself up (JDBC way; the Jalo way takes only the owner's key), so a supertype's key names
+  a subtype's attribute; `type.<enum>.<value>.name` for enum values, no description; a blank
+  value counts as none. No other forms. Found by the counts, not by the chunk: the platform makes
+  `<relation><qualifier>LocMap` map types for localized relations (ybootstrap's
+  `YTypeSystem.createRelationEndAttribute`), which the type index doesn't have, so they aren't
+  reported. SAP's help pages weren't found by a search; the rules come from the classes only.
+  Counted (the chunk's 273 / 3,618 keys in 11 / 38 files were partly wrong): own extensions 35 /
+  85 files, 293 / 3,666 keys, 273 / 3,519 of the four forms (the rest are messages and other
+  shapes such as `type.Product.x.code.name`, left alone); with SAP's files 1,561 / 2,101 files
+  and 205,688 / 233,634 keys. Own declarations with a name in some language: item types 19 / 35
+  and 251 / 568, enums 0 / 10 and 4 / 64, relations 0 / 14 and 0 / 165, attributes 89 / 260 and
+  1,380 / 1,621, relation ends 14 / 27 and 185 / 258. Neither project names most of its own types,
+  and the Gradle project not most of its attributes, so `missing-name` is off by default (it
+  would report 210 / 691); relations are left out of it. Findings in the own files: the Gradle
+  project 13 (10 `unknown-attribute`, 3 `unknown-type`), the ant project 162 (140
+  `unknown-attribute`, 20 `unknown-type`, 2 `duplicate-key`), every sort and a sample of each
+  looked at against every items.xml on disk, loaded or not: all real, keys of attributes and
+  types removed or renamed, typos (`signeddontract`), a type's name used as a qualifier, 42 keys
+  of `ConsignmentProcess` attributes copied from the template extension that isn't loaded, and
+  two keys repeated in another case; the ant project's one file not read is empty, so not
+  reported. Run once over SAP's files to learn from them: 12,401 / 13,845 problems, nearly all
+  stale keys of types and attributes SAP removed (hmc wizards and the like), enum value
+  descriptions (1,657 / 2,169; true, the platform never reads them) and duplicates (most of them
+  `type.localized:java.lang.String.name`, where the `:` ends the key in Java's properties format).
+  Two sorts were false and are fixed: a key on a supertype naming a subtype's attribute (the
+  JDBC lookup), and non-navigable relation ends and the `LocMap` types, now not reported. Not
+  reported either, as files don't show them: variant types' attributes and dynamic enums'
+  values. Timing (three runs each, before / after in the same sitting): startup unchanged (the
+  ant project 567–572 / 569–603 ms warm; the Gradle project 288–303 / 287–295 ms; cold runs vary
+  with the order they ran in), as the files are read only in the background after loading:
+  517–522 ms and 455–470 ms, the longest stretch without giving way 66–72 ms and 45–62 ms, 64 MB
+  and 55 MB of heap (114 MB and 100 MB before the entries were made smaller); publishing the
+  problems 103–104 / 111–112 ms and 29.6–30.2 / 30.5–30.6 ms (the checks 7 ms and 0.6 ms; a
+  first version took 72 ms until attribute and relation lookups were kept per type index).
+  Smoke: `core/smoke/localization.smoke.ts` (counts, what keys name, every problem in own
+  files, SAP's by sort with `ALL=1`, names of own declarations), and a line in the server's
+  performance smoke. **Not done: confirming the rules on a started server, and trying the
+  features by hand in the Extension Development Host**; tests over the protocol and an extension
+  test cover them. Left out: a check for files not in UTF-8 (the ant project has one own file, a payment addon's,
+  that isn't valid UTF-8, whose accents the platform shows wrong), keys of a form the platform
+  doesn't read (`type.X.y` without `.name`, five-part keys), rename.
 
 **19.6 Without VS Code: the checks on a command line, the indexes as MCP tools** (5–7 days). Needs: 18.4.
 - Why: `core` has no VS Code imports and the smoke scripts already run every check on a whole

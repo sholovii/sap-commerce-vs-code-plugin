@@ -3,7 +3,7 @@
 // and of the quick fixes that turn a check off or change its severity. Parser syntax errors
 // aren't here: they stay errors.
 
-export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml' | 'properties' | 'typeSystemChanges';
+export type CheckKind = 'configuration' | 'itemsXml' | 'beansXml' | 'backoffice' | 'impex' | 'flexibleSearch' | 'businessProcess' | 'springXml' | 'properties' | 'localization' | 'typeSystemChanges';
 
 export type CheckSeverity = 'error' | 'warning' | 'info' | 'hint';
 
@@ -16,6 +16,8 @@ export interface CheckInfo {
   /** The check's usual severity (some depend on what they find). */
   severity: CheckSeverity;
   description: string;
+  /** Off unless its setting names a severity (`default` leaves it off). */
+  offByDefault?: boolean;
 }
 
 export const CHECK_KINDS: Record<CheckKind, string> = {
@@ -28,10 +30,17 @@ export const CHECK_KINDS: Record<CheckKind, string> = {
   businessProcess: 'Business process',
   springXml: 'Spring XML',
   properties: 'Configuration properties',
+  localization: 'Type localization files',
   typeSystemChanges: 'Type system changes against the base branch',
 };
 
-const check = (kind: CheckKind, code: string, severity: CheckSeverity, description: string): CheckInfo => ({ kind, code, severity, description });
+const check = (kind: CheckKind, code: string, severity: CheckSeverity, description: string, offByDefault?: 'off by default'): CheckInfo => ({
+  kind,
+  code,
+  severity,
+  description,
+  ...(offByDefault ? { offByDefault: true } : {}),
+});
 
 export const CHECKS: readonly CheckInfo[] = [
   check('configuration', 'invalid-file', 'error', 'localextensions.xml or extensioninfo.xml without its root element.'),
@@ -127,6 +136,12 @@ export const CHECKS: readonly CheckInfo[] = [
 
   check('properties', 'duplicate-key', 'warning', 'A key defined twice in one properties file: the later one wins.'),
   check('properties', 'unknown-key', 'info', 'A key Java or Spring XML reads without a default that no properties file defines (it may come from the environment or the cloud\'s configuration; not checked while the platform isn\'t on disk).'),
+  check('localization', 'unknown-type', 'warning', 'A key `type.<code>.name` or `.description` whose type no loaded extension declares: it names nothing (not checked while the platform isn\'t on disk).'),
+  check('localization', 'unknown-attribute', 'warning', 'A key `type.<code>.<qualifier>.name` or `.description` whose type, its supertypes and subtypes have no such attribute (nor the enum such a value): it names nothing. Not checked for variant types and dynamic enums, which get more at runtime.'),
+  check('localization', 'enum-value-description', 'info', 'A `.description` key of an enum value: the platform reads only a name for enum values.'),
+  check('localization', 'duplicate-key', 'warning', 'A key twice in one localization file, in any case: the later one wins.'),
+  check('localization', 'file-not-read', 'warning', 'A localization file whose name doesn\'t start with its extension\'s name: the platform doesn\'t read it.'),
+  check('localization', 'missing-name', 'info', 'An item type, enum or attribute of an own items.xml that no localization file names in any language (relations aren\'t checked).', 'off by default'),
   check('typeSystemChanges', 'type-removed', 'info', 'A type or relation removed: `ant updatesystem` deletes nothing, its table, items and type stay.'),
   check('typeSystemChanges', 'attribute-removed', 'info', 'An attribute removed: its column and values stay in the database.'),
   check('typeSystemChanges', 'attribute-type-changed', 'warning', 'An attribute\'s type changed: the existing column isn\'t altered.'),
@@ -157,10 +172,12 @@ export function findCheck(kind: CheckKind, code: string): CheckInfo | undefined 
 
 /**
  * The severity a problem gets with the settings: its own for `default` (or no setting), none
- * for `off`. `settings` maps setting keys to values.
+ * for `off` (and for `default` when the check is off by default). `settings` maps setting keys
+ * to values.
  */
 export function configuredSeverity(kind: CheckKind, code: string, own: CheckSeverity, settings: ReadonlyMap<string, string>): CheckSeverity | undefined {
-  if (!findCheck(kind, code)) return own;
+  const info = findCheck(kind, code);
+  if (!info) return own;
   const value = settings.get(checkSettingKey(kind, code)) as CheckSetting | undefined;
   switch (value) {
     case 'off':
@@ -172,7 +189,7 @@ export function configuredSeverity(kind: CheckKind, code: string, own: CheckSeve
     case 'information':
       return 'info';
     default:
-      return own;
+      return info.offByDefault ? undefined : own;
   }
 }
 

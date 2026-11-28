@@ -126,6 +126,27 @@ describe('files changed on disk', () => {
     expect(await definition(spring, 'name="laterBean"', 7)).toEqual([`shopcore-spring.xml:${original.split('\n').length + 1}`]);
   });
 
+  it('takes in a localization file added and removed on disk: its keys and its problems', async () => {
+    const file = path.join(shopcore(), 'localization', 'shopcore-locales_fr.properties');
+    const uri = URI.file(file).toString();
+    const items = await server.open(path.join(shopcore(), 'shopcore-items.xml'));
+    const keysOfYears = async () =>
+      ((await server.client.sendRequest(ReferencesRequest.type, { textDocument: items.textDocument, position: items.at('qualifier="years"', 0, 12), context: { includeDeclaration: false } })) as Location[])
+        .map((l) => path.basename(URI.parse(l.uri).fsPath))
+        .filter((name) => name.includes('-locales_'));
+    expect(await keysOfYears()).toEqual(['shopcore-locales_de.properties', 'shopcore-locales_en.properties']);
+    writeFileSync(file, 'type.Warranty.years.name=Années\ntype.Garantie.name=Garantie\n');
+    await server.filesChanged([{ file, type: FileChangeType.Created }]);
+    const problems = await server.diagnostics(uri, (d) => d.length > 0);
+    expect(problems.map((d) => `${d.code} ${d.range.start.line + 1}`)).toEqual(['unknown-type 2']);
+    expect(await keysOfYears()).toEqual(['shopcore-locales_de.properties', 'shopcore-locales_en.properties', 'shopcore-locales_fr.properties']);
+    rmSync(file);
+    await server.filesChanged([{ file, type: FileChangeType.Deleted }]);
+    expect(await server.diagnostics(uri, (d) => d.length === 0)).toEqual([]);
+    expect(await keysOfYears()).toEqual(['shopcore-locales_de.properties', 'shopcore-locales_en.properties']);
+    await items.close();
+  });
+
   it('saves the caches after the batch, not while taking it in, and before stopping', async () => {
     await server.stop();
     const storage = path.join(root, 'storage');

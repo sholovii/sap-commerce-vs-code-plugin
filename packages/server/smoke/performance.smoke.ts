@@ -11,6 +11,7 @@ import { diagnosticsByFile } from '../src/features/extensionConfig';
 import { fxsContext } from '../src/features/flexibleSearch';
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from '../src/features/itemsChecks';
 import { javaQueryDiagnostics } from '../src/features/javaQueries';
+import { localizationDiagnosticsByFile } from '../src/features/localization';
 import { beanSymbols, typeSymbols } from '../src/features/symbols';
 import { attributeCompletionItems, typeCompletionItems } from '../src/features/typeItems';
 import { springDiagnosticsByFile } from '../src/features/springChecks';
@@ -112,6 +113,15 @@ async function measure(storage: string): Promise<void> {
     lines.push(
       `  after loading: jars and class folders without sources ${compiled.ms} ms (longest stretch ${compiled.longest} ms), ` +
         `what the jars hold ${jars.ms} ms (longest stretch ${jars.longest} ms, ${p.jarContents?.classCount ?? 0} classes); ${p.spring.files.size} Spring files now`,
+    );
+    // The type localization files, read in the background after loading too.
+    const heapBeforeLocalizations = heapMb();
+    const localizations = await inBackground(() => p.localizations.warmInBackground());
+    const localizationIndex = p.localizations.index();
+    lines.push(
+      `  type localization files read in the background: ${localizations.ms} ms (longest stretch ${localizations.longest} ms), ${localizationIndex.files.length} files, ` +
+        `${localizationIndex.keyCount} keys; heap ${heapBeforeLocalizations} → ${heapMb()} MB; their checks ${median(() => localizationDiagnosticsByFile(p, false))} ms, ` +
+        `with missing-name ${median(() => localizationDiagnosticsByFile(p, true))} ms`,
     );
     // From here on as the server is once it's done reading.
     lines.push(`  Spring index rebuilt: ${median(() => p.rebuildSpringIndex())} ms`);

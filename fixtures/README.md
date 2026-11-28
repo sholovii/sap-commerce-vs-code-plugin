@@ -102,6 +102,13 @@ Cases it covers:
   and `@Value`, and one with a default that no file sets; a bean of `shopcore-spring.xml` reads
   a `${…}` placeholder. Every key read without a default is set: the property checks find
   nothing, and the tests make their problems in the editor.
+- **Type localization files.** `shopcore/resources/localization/shopcore-locales_en.properties`
+  and `_de` name shopcore's types, attributes, enum values and relation (keys in mixed case,
+  `type.Product.warrantyYears` for an attribute shopcore adds to core's type, a description of an
+  attribute, and one key that isn't a type's); `core/resources/localization` names `Product`,
+  its `code` (which `ShopProduct` inherits) and an enum value in both languages. Several of
+  shopcore's attributes and both relation ends have no name, for the check that's off by default;
+  otherwise the files have no problems, and the tests make theirs in the editor.
 - **ImpEx.** Macros, `$config-` macros backed by `project.properties` and
   `config/local.properties`, nested references, modifiers, quoted and multi-line values,
   a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section.

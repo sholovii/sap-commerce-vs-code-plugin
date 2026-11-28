@@ -49,6 +49,7 @@ import {
 import { ClassMembersIndex } from './classMembers';
 import { FileCache, parsedFileCodec, SplitCache, type Cache, type CacheCodec } from './fileCache';
 import { ImpexIndex } from './impexIndex';
+import { LocalizationFiles } from './localizations';
 import { ProcessIndex } from './processIndex';
 import { PropertyUseIndex } from './propertyUses';
 
@@ -144,6 +145,8 @@ export class ProjectState {
   processes!: ProcessIndex;
   /** Where the project reads properties: Java, Spring XML, ImpEx. */
   propertyUses!: PropertyUseIndex;
+  /** The type localization files of the loaded extensions. */
+  localizations!: LocalizationFiles;
   private scanner!: ComponentScanner;
   private properties?: PropertyIndex;
   private propertyValues?: Map<string, string>;
@@ -232,6 +235,7 @@ export class ProjectState {
     this.processes = new ProcessIndex(this.model, this.openText);
     this.properties = undefined;
     this.propertyValues = undefined;
+    this.localizations = new LocalizationFiles(this.model, this.openText);
     this.propertyUses = new PropertyUseIndex(
       {
         model: this.model,
@@ -324,6 +328,11 @@ export class ProjectState {
       if (file.endsWith('.impex')) {
         if (change !== 'changed') this.impex.forgetFileList();
         this.propertyUses.changed(file, change);
+        continue;
+      }
+      // A type localization file: its keys, and what the localization checks report.
+      if (this.localizations.changed(file, change)) {
+        problems = true;
         continue;
       }
       if (file.endsWith('.xml')) this.propertyUses.changed(file, change);
