@@ -117,6 +117,14 @@ saying whether `ant updatesystem` is enough. What the update doesn't apply (a co
 alter, a renamed attribute's data left in the old column, a unique index on existing rows) is in
 the Problems view on the changed line. It reads git, in a trusted workspace only.
 
+### The checks on a command line
+
+`hybris-check`, a file inside the extension (`dist/hybris-check.js`), runs the same checks without
+VS Code, for a pipeline: `node hybris-check.js path/to/repository`. It reports what the Problems
+view shows with `hybris.checks.scope: customExtensions` and the project's `.vscode/settings.json`,
+as text (`file:line:column`), JSON or SARIF, optionally only for the files a branch changes, and
+its exit code says whether errors were found. See the user guide.
+
 ### And more
 
 Checks for `items.xml`, `beans.xml`, Backoffice config, `localextensions.xml` and
@@ -157,7 +165,9 @@ extension's page in VS Code. It hasn't been tried on Windows yet.
 
 The extension reads your project's files and sends nothing anywhere. The process flow view is
 drawn from the file and loads nothing from the network. In a trusted workspace it
-runs git, read-only and locally, for the review against the base branch. The one exception is
+runs git, read-only and locally, for the review against the base branch. The command line
+`hybris-check` reads the project the same way, writes only the report and an optional cache
+outside the project, and runs git only for `--changed`. The one exception is
 **Download Library Sources**, which you start yourself: it asks Maven Central (or the mirror you
 configure) for the sources of open-source libraries. The screenshots above are of the synthetic
 test project in `fixtures/shop`.
@@ -178,14 +188,14 @@ npm install
 
 | Command | What it does |
 |---|---|
-| `npm run build` | Bundle the extension and language server into `packages/client/dist` |
+| `npm run build` | Bundle the extension, the language server and the command line (`hybris-check.js`) into `packages/client/dist` |
 | `npm run watch` | Rebuild on change |
 | `npm run typecheck` | Type-check all packages |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config and widgets) on all its files |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config and widgets) on all its files; and `hybris-check` against what the server publishes |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 | `npm run package` | Build for production (whitespace and syntax minified, names kept so stack traces stay readable; no source maps) and package the extension as `vscode-hybris.vsix` |
 | `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |

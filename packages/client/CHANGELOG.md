@@ -150,6 +150,14 @@ One minor version per phase of the plan.
 - Checks `backoffice.unknownWidget` (a connection or extension naming a widget no widgets file
   declares, with quick fixes) and `backoffice.duplicateWidget` (an id twice in one file). The
   settings section is now **SAP Commerce: Backoffice config and widgets checks**.
+- The checks on a command line: `hybris-check` (`dist/hybris-check.js` in the extension, run with
+  `node`) loads the project as the language server does and reports what the Problems view shows
+  with `hybris.checks.scope: customExtensions`, with the check settings of `.vscode/settings.json`
+  (and of a `.code-workspace` file with `--workspace`), plus the queries in your own Java files.
+  As text (`path:line:column: severity: message [kind.code]`), JSON or SARIF 2.1.0; `--changed`
+  keeps the problems of the files the branch changes and adds the review against its base;
+  `--check` and `--scope` override the settings; the exit code is 1 when a problem at
+  `--fail-on` (default `error`) is found, 2 when the run can't be made.
 
 ## 0.17.0
 

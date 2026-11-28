@@ -20,6 +20,9 @@ looked at as PNGs; the webview itself not looked at in the Extension Development
 19.11 done: Backoffice widgets files (navigation into SAP's files and jars, the schema, two
 checks; socket names not checked, as SAP's own files would show false reports; not tried by hand
 in the Extension Development Host nor on a started Backoffice).
+19.6 in progress: part 1, the command line `hybris-check`, done (the same problems as the
+server on the fixture and both reference projects; the SARIF upload to GitHub not tried); part
+2, the MCP server, to come.
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -197,7 +200,7 @@ docs/        spike results and decisions
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
-| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
+| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | in progress (part 1 of 2 done: the command line; the MCP server to come) |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
@@ -2701,6 +2704,102 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
 - Done when the command line reports what the Problems view shows on both reference projects,
   in a few seconds, and an agent answers "which bean wins for this alias in the storefront's
   context" and checks an ImpEx snippet through the tools.
+- Outcome, part 1: the command line, in `server/src/cli/` (it needs the server's `ProjectState`
+  and the features' checks, not the connection, so it isn't a package of its own):
+  `projectRun.ts` (`findProjectLayouts`: the folder, `hybris/`, `core-customize/hybris/` as the
+  client finds them, else every `hybris` folder with a marker up to four levels down, as the
+  client's search of the whole workspace; `loadProjects`: a `Workspace` without a connection,
+  each project loaded, then what the server does in the background and the checks wait for: the
+  jars and class folders without a cache entry, every jar's listing (the Spring index again with
+  the jars' XML, the classes the property check needs), the widget definitions, where properties
+  are read, the localization files; not the ImpEx index of usages, which no check reads;
+  `collectProblems`: the problems by the kind of check that found them; `ownJavaFiles`),
+  `options.ts` (the arguments by hand, the usage text), `settingsFile.ts` (a small parser of JSON
+  with comments and trailing commas that names the line of an error, dotted keys and objects
+  nested alike, `.vscode/settings.json` over a `.code-workspace` file's `settings`),
+  `reports.ts` (text, JSON, SARIF), `hybrisCheck.ts` (`runCheck(args, version, io)`, which tests
+  drive in-process) and `main.ts`, the entry with its `#!` line. To share the server's code
+  instead of copying it: `projectProblemsByKind` in `projectProblems.ts` (what
+  `projectProblemsByFile` merges, each kind's problems as its settings want them) and
+  `savedFileProblems` in `projectChecks.ts` (a closed file's problems, which `checkFile` of
+  `createServer.ts` now calls); `resolveBase` and the review's `refresh` take the name of where the
+  branch came from, for the reasons (`--changed`, or the setting). The bundle,
+  `dist/hybris-check.js`, is built by `scripts/build.mjs` beside the server's and ships inside the
+  `.vsix` only (a pipeline takes it out with `unzip -p … extension/dist/hybris-check.js`); made
+  executable where the mode is kept. No new dependency; the bundle takes nothing of VS Code nor
+  the node connection of `vscode-languageserver` (a test checks esbuild's inputs). Decisions:
+  - Settings: `hybris.checks.*` (each check and `scope`), `hybris.tests.environment`'s
+    `HYBRIS_OPT_CONFIG_DIR` (`${workspaceFolder}` as the folder) and `hybris.review.baseBranch`,
+    from `<folder>/.vscode/settings.json`, over the `settings` of `--workspace <file>`.
+    `HYBRIS_OPT_CONFIG_DIR` of the process wins over the setting, as for the platform, so a
+    pipeline picks its environment's folder. `--scope` and `--check <kind.code>=<severity>` (also
+    by the setting's name) override the settings; the scope's default is the setting, else
+    `customExtensions`.
+  - What is reported: what the server publishes under the scope, every kind of file, and the
+    queries of the own Java files (their source folders, not `gensrc`), which the editor checks
+    only while a file is open: they cost 1.3–1.4 s on the ant project (5,506 files, 26 problems)
+    and 0.3–0.4 s on the Gradle project (1,275 files, 23), so they're on, with `--no-java`. The
+    review against the base branch only with `--changed`, the one time git runs. Hints are left
+    out unless `--min-severity hint`, as the Problems view leaves them out; the exit code counts
+    reported problems only.
+  - `--changed [<branch>]`: a branch name, tried as it is and on origin, as the setting is; the
+    next argument is the branch unless it starts with `-`; without one, the setting, else
+    `resolveBase`'s default. The review's `refresh` reads the base and the changed files once (the
+    merge base against the working tree, untracked files too), and both the filter and the
+    `typeSystemChanges` problems come from it; paths compared as real paths. No trust question:
+    the user runs it on their own repository; the same safe options and argument list as the
+    editor. With no base, exit 2.
+  - Output: text `path:line:column: severity: message [kind.code]`, relative to the folder, sorted,
+    and a summary line; JSON `version` 1 with the tool, the projects (relative), scope, `java`,
+    `changed`, counts and problems (1-based lines and columns, UTF-16 columns as the editor's);
+    SARIF 2.1.0, one run, a rule for every check of the table (`kind/code`, description, default
+    level, `enabled: false` for those off by default) and for the parsers' `syntax` codes,
+    results with relative `artifactLocation` (`uriBaseId` SRCROOT) and 1-based regions; no
+    absolute path in either. `--output` writes a file; the report on stdout, the run on stderr.
+    Exit codes 0, 1 (a problem at `--fail-on`, default `error`; `none` never), 2 (usage, no
+    installation, a settings file it can't read, a load that fails).
+  - Caches: none by default (each run parses everything), `--cache-dir <folder>` uses the
+    server's caches there. Neither the cache nor `--output` may be inside an installation.
+  Compared with the server: `cli/sameAsServer.test.ts` starts the server over the protocol on a
+  copy of the fixture with a settings file (and an added Java file with three query problems),
+  with the same settings in its initialization options, collects every problem it publishes, and
+  compares them with the command line's JSON (files, ranges, severities, codes, messages): equal;
+  then opens every own Java file at once and compares what that publishes with the command line's
+  Java problems: equal. `server/smoke/hybrisCheck.smoke.ts` does the same on a real project, the
+  Java files in batches of 200: on the Gradle project 83 problems without the Java queries and 23
+  in 1,275 Java files, on the ant project (with its optional config folder) 4,676 and 26 in
+  5,506 files, with no difference either way. The first run showed 12 differences on the ant
+  project; they were the properties check's problems on Java files, which the smoke had counted as
+  Java query problems; the smoke now splits by kind. What it reports at information and above:
+  the Gradle project 43 (14 errors, 25 warnings, 4 infos in 17 files: 13 localization, 2
+  properties `duplicate-key`, 2 Spring `missing-dependency`, 4 items.xml information, 3 ImpEx,
+  19 queries, most of them in Java tests); the ant project 1,160 (132 errors, 994 warnings, 34
+  infos in 357 files: ImpEx 615 `unknown-macro`, 183 `too-many-values`, 101 `unknown-attribute`;
+  localization 162; 12 properties `unknown-key`; 4 Backoffice `unknown-widget`; Spring 3
+  `unknown-class`, 1 `unknown-bean`, 4 `missing-dependency`, 1 `unknown-field`; items.xml 2
+  `created-twice` and more). The counts the earlier Outcomes give are there: localization 13 /
+  162, `duplicate-key` 2 / 0 and `unknown-key` 0 / 12 (19.1), `missing-dependency` 2 / 4 (19.9),
+  4 widget warnings on the ant project (19.11). With `--changed` (git read-only): the Gradle
+  project 177 changed files against `origin/main`, 2 problems; the ant project 25 against its
+  develop branch, 136 problems in 16 files, no `typeSystemChanges` problem.
+  Timings, the whole process (`time node dist/hybris-check.js`, production bundle, three runs
+  each): the Gradle project 3.40–3.52 s cold, 2.85–2.91 s with a cache, 3.13–3.15 s with
+  `--no-java`, 3.63–3.73 s with `--changed`; the ant project 9.45–9.54 s cold, 8.30–8.33 s with a
+  cache, 8.14 s with `--no-java`, 9.79–9.83 s with `--changed`. Where the ant project's time goes
+  (one profile): loading 1 s, the jars and the rest 4.2 s, the checks 4.1 s (ImpEx 2.1 s, Java
+  1.0 s); the server settles in about the same time (9.4–9.6 s in the smoke). The caches are 11 and
+  16 MB. The bundle is 986,119 bytes (production; 1,327,036 for development), the `.vsix`
+  3,594,130 bytes before and 3,838,706 after (3.43 MB to 3.66 MB). Tests: `cli/hybrisCheck.test.ts`
+  (24: arguments, the settings reader with comments, trailing commas, strings that look like
+  comments and a broken file, the three formats with a structural SARIF check, the exit codes,
+  `--output`, `--cache-dir`, the settings over the scope and `--check` over the settings, a project
+  below the folder, `fixtures/custom-only`, `HYBRIS_OPT_CONFIG_DIR`, and `--changed` in a
+  temporary git repository made from the fixture: a committed items.xml change, an uncommitted
+  and an untracked ImpEx file), `cli/sameAsServer.test.ts` (2), `cli/bundle.test.ts` (3: the
+  bundle built by esbuild as the build does, run as a process on the fixture). Not done: the SARIF
+  file wasn't uploaded to GitHub code scanning (no repository there), and no schema validation of
+  it (structure checked by the test only). "A few seconds" holds for the Gradle project; the ant
+  project takes about 9.5 s, most of it the same work the server does after it starts.
 
 **19.7 OCC field-level mappings** (2–3 days). Needs: 2.3, 15.1.
 - Why: `FieldSetLevelMapping` beans name a DTO's fields in strings, per level; a field with a

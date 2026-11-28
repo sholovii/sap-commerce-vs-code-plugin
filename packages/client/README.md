@@ -798,6 +798,145 @@ A CCv2 project with a local configuration folder, for example:
 
 Click **SAP Commerce** in the status bar to see what was found.
 
+## Command line: hybris-check
+
+`hybris-check` runs the extension's checks without VS Code, for a pipeline or a script. It
+loads the project as the language server does and reports what the Problems view shows with
+`hybris.checks.scope` set to `customExtensions`, with the check settings of the project's
+`.vscode/settings.json`. It needs Node 22.13 or later, and nothing else.
+
+It's one file, `dist/hybris-check.js`, inside the extension. Installed, it's in
+`~/.vscode/extensions/local.vscode-hybris-<version>/dist/hybris-check.js`. A `.vsix` is a zip,
+so a pipeline can take it out of the package:
+
+```bash
+unzip -p vscode-hybris.vsix extension/dist/hybris-check.js > hybris-check.js
+node hybris-check.js path/to/repository
+```
+
+```text
+core-customize/hybris/bin/custom/shop/shopcore/resources/impex/products.impex:12:15: error: Unknown type "Prodcut" [impex.unknown-type]
+core-customize/hybris/bin/custom/shop/shopcore/resources/shopcore-spring.xml:40:18: warning: No Spring bean or alias "warrantyDao" in the core context [springXml.unknown-bean]
+1 error, 1 warning, 0 infos in 2 files; 184 extensions, 9.4 s
+```
+
+`hybris-check [folder] [options]`. The folder is the current one by default. The installation
+is found in it as the editor finds it in a workspace folder: the folder itself, `hybris/` or
+`core-customize/hybris/` below it; if none is there, every `hybris` folder up to four levels
+down. Several installations are all checked, in one report. With none, it stops with exit code 2.
+
+| Option | What it does |
+|---|---|
+| `--format text\|json\|sarif` | The report's format. Default `text` |
+| `--output <file>` | Write the report there instead of stdout |
+| `--workspace <file>` | Also read the `settings` block of a `.code-workspace` file; `.vscode/settings.json` of the folder wins over it |
+| `--scope customExtensions\|openFiles` | Which ImpEx, query, process and Groovy files are checked. Default: `hybris.checks.scope` if the settings set it, else `customExtensions` |
+| `--check <kind.code>=<severity>` | One check's severity: `error`, `warning`, `info`, `hint`, `off` or `default`, over the settings, for example `--check impex.unknown-type=warning`. The setting's name works too (`impex.unknownType`). Can be given more than once |
+| `--changed [<branch>]` | Only the problems of files the branch changes (see below) |
+| `--min-severity error\|warning\|info\|hint` | Leave out problems below this. Default `info`: hints are left out, as the Problems view leaves them out |
+| `--fail-on error\|warning\|info\|hint\|none` | Exit with 1 when a reported problem is at least this. Default `error` |
+| `--no-java` | Skip the queries in the strings of your own Java files |
+| `--cache-dir <folder>` | Keep the parsed files there between runs. Default: none |
+| `--quiet` | Only errors on stderr, no progress |
+| `--list-checks` | Every check with its default severity and its setting |
+| `--help`, `--version` | |
+
+The report goes to stdout (or `--output`), what the run does to stderr. Exit codes: 0 when no
+reported problem is at or above `--fail-on`, 1 when one is, 2 for a usage error, a folder
+without an installation, a settings file it can't read, or an installation that can't be
+loaded.
+
+What it reads from the settings: `hybris.checks.*` (each check's severity and the scope),
+`hybris.tests.environment` (its `HYBRIS_OPT_CONFIG_DIR`, with `${workspaceFolder}` as the folder)
+and `hybris.review.baseBranch`. `HYBRIS_OPT_CONFIG_DIR` in the process's environment wins over the
+setting, as it does for the platform: in a pipeline, set it to the environment's config folder.
+
+What it reports, and how that differs from the Problems view:
+
+- The same problems as the Problems view with the scope `customExtensions`, with the same
+  ranges, severities and messages: the configuration, items.xml, beans.xml, Spring XML,
+  Backoffice, properties and localization checks of the whole project, and every ImpEx, query,
+  loaded process and Groovy file of your own extensions.
+- Also the queries in the strings of your own Java files (their source folders, not `gensrc`).
+  The editor checks a Java file only while it's open; the command line checks them all, as if each
+  were open. `--no-java` leaves them out (on a project with 5,500 own Java files it saves 1.3 s).
+- The review of type system changes against the base branch (the `typeSystemChanges` checks) only
+  with `--changed`, since it needs git. The editor shows it in a trusted workspace.
+- Syntax errors of ImpEx and queries are reported as `<kind>.syntax`, as errors.
+
+`--changed`: only the problems of the files that differ between the merge base with the branch
+and the working tree, uncommitted and untracked files included, and the review against the same
+base. The branch is a branch name, tried as it is and then on `origin`: `--changed develop`,
+`--changed=origin/release/2026.1`. Without one: `hybris.review.baseBranch`, else `origin/HEAD`,
+else `main`, `master` or `develop`. `--changed` takes the next argument as the branch unless it
+starts with `-`, so put the folder first (`hybris-check . --changed`) or write
+`--changed=<branch>`. A problem in a file the branch doesn't change isn't shown, even when a
+change causes it (a type removed in one file and still used in another). It runs git read-only,
+with the same options as the editor's review; it's the only time git runs. With no base found it
+stops with exit code 2.
+
+The JSON report (`--format json`) has this shape; `version` changes when a field changes or
+goes:
+
+```json
+{
+  "version": 1,
+  "tool": { "name": "hybris-check", "version": "0.18.0" },
+  "projects": [{ "hybrisDir": "core-customize/hybris", "platform": true, "extensions": 184, "ownExtensions": 25 }],
+  "scope": "customExtensions",
+  "java": true,
+  "changed": { "ref": "origin/main", "mergeBase": "4f1c…", "files": 12 },
+  "minSeverity": "info",
+  "counts": { "error": 1, "warning": 1, "info": 0, "hint": 0, "files": 2 },
+  "problems": [
+    {
+      "path": "core-customize/hybris/bin/custom/shop/shopcore/resources/impex/products.impex",
+      "range": { "start": { "line": 12, "column": 15 }, "end": { "line": 12, "column": 22 } },
+      "severity": "error",
+      "kind": "impex",
+      "code": "unknown-type",
+      "message": "Unknown type \"Prodcut\""
+    }
+  ]
+}
+```
+
+Paths are relative to the folder, with `/`; a file inside a jar is `<jar>!/<entry>`. Lines and
+columns count from 1 (columns in UTF-16 code units, as the editor counts them); the end is just
+after the last character. `changed` is `null` without `--changed`. Problems are sorted by path
+and position.
+
+The SARIF report (`--format sarif`) is SARIF 2.1.0 with one run: a rule for each check (`id`
+`kind/code`, the check's description, its default level; checks that are off by default have
+`enabled: false`), and a result for each problem with its level (`error`, `warning`, or `note`
+for information and hints), its message and a location relative to the folder
+(`uriBaseId: SRCROOT`). Run it from the repository's root so the paths are the repository's.
+GitHub code scanning takes such a file through the `github/codeql-action/upload-sarif` action
+(not tried here):
+
+```yaml
+- name: SAP Commerce checks
+  run: |
+    unzip -p vscode-hybris.vsix extension/dist/hybris-check.js > hybris-check.js
+    node hybris-check.js . --format sarif --output hybris-check.sarif --fail-on none
+- uses: github/codeql-action/upload-sarif@v3
+  with:
+    sarif_file: hybris-check.sarif
+```
+
+And as a gate on a merge request, failing on errors in the files it changes:
+
+```bash
+node hybris-check.js . --changed origin/develop
+```
+
+Speed, measured on two real 2211 projects (the whole process, three runs each): 3.4–3.5 s on
+one with 152 extensions, 9.5 s on one with 184 extensions and 5,500 own Java files (8.1 s with
+`--no-java`). A `--cache-dir` saves 0.5–1.2 s on the next runs (11 and 16 MB). It waits for the
+jars' classes and the other files the checks need, as the editor does in the background after it
+starts. It writes nothing into the project: `--output` and `--cache-dir` inside the installation
+are refused.
+
 ## Known limitations
 
 - items.xml, beans.xml and business process files have languages of their own (for their

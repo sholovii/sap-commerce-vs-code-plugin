@@ -76,8 +76,9 @@ export function isSafeRefName(name: string): boolean {
 /**
  * The base of the branch checked out in the repository that holds `folder`: with `configured`,
  * that branch; else `origin/HEAD`, else main, master or develop (local, then on origin).
+ * `source` names where `configured` came from, for the reasons.
  */
-export async function resolveBase(folder: string, configured?: string): Promise<BaseResult> {
+export async function resolveBase(folder: string, configured?: string, source = 'hybris.review.baseBranch'): Promise<BaseResult> {
   let root: string;
   try {
     root = path.resolve((await git(folder, ['rev-parse', '--show-toplevel'])).trim());
@@ -91,14 +92,14 @@ export async function resolveBase(folder: string, configured?: string): Promise<
   let ref: string | undefined;
   if (configured?.trim()) {
     const name = configured.trim();
-    if (!isSafeRefName(name)) return { ok: false, reason: `the base branch "${name}" in hybris.review.baseBranch is not a branch name` };
+    if (!isSafeRefName(name)) return { ok: false, reason: `the base branch "${name}" in ${source} is not a branch name` };
     for (const candidate of [name, `origin/${name}`]) {
       if (await commit(candidate)) {
         ref = candidate;
         break;
       }
     }
-    if (!ref) return { ok: false, reason: `the base branch "${name}" in hybris.review.baseBranch doesn't exist` };
+    if (!ref) return { ok: false, reason: `the base branch "${name}" in ${source} doesn't exist` };
   } else {
     const originHead = (await git(root, ['symbolic-ref', '--quiet', '--short', 'refs/remotes/origin/HEAD'], { allowFailure: true })).trim();
     const candidates = [...(originHead ? [originHead] : []), ...DEFAULT_BRANCHES.flatMap((b) => [b, `origin/${b}`])];
@@ -108,7 +109,7 @@ export async function resolveBase(folder: string, configured?: string): Promise<
         break;
       }
     }
-    if (!ref) return { ok: false, reason: 'no base branch found (no origin/HEAD, main, master or develop); hybris.review.baseBranch names one' };
+    if (!ref) return { ok: false, reason: `no base branch found (no origin/HEAD, main, master or develop); ${source} names one` };
   }
   const mergeBase = (await git(root, ['merge-base', 'HEAD', ref], { allowFailure: true })).trim();
   if (!mergeBase) return { ok: false, reason: `HEAD and ${ref} have no commit in common` };

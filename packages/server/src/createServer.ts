@@ -27,7 +27,7 @@ import { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
 import { DocumentCache } from './documentCache';
 import type { Answer, DocumentHere, FileKind, Here } from './features/fileKind';
-import { isValidated, kindInProject, kindWithoutProject, linksOf, savedProblemsOf, scriptKindOf } from './features/fileKinds';
+import { isValidated, kindInProject, kindWithoutProject, linksOf, scriptKindOf } from './features/fileKinds';
 import { quickFixes } from './features/quickFixes';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { hierarchyDataOf, hierarchyItem, hierarchyLocation, hierarchyType, subtypeItems, supertypeItems } from './features/typeHierarchy';
@@ -62,7 +62,7 @@ import { CheckSettings, impexFormatOptions } from './checkSettings';
 import { ProblemHub } from './problemHub';
 import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps } from './javaSetup';
 import { processFlowOf } from './processFlow';
-import { projectCheckFiles } from './projectChecks';
+import { projectCheckFiles, savedFileProblems } from './projectChecks';
 import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
 import { changedTestsOf, testOrClassOf } from './testsOfChanges';
@@ -1070,9 +1070,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     } catch {
       return undefined;
     }
-    const problems = savedProblemsOf(file, text);
-    const found = problems?.saved?.check(project, file, text);
-    return found && problems && checks.apply(problems.checks, found);
+    return savedFileProblems(project, file, text, checks)?.diagnostics;
   }
 
   /**

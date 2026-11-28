@@ -1,7 +1,7 @@
 // The problems published for a project as a whole: its configuration, and the items.xml,
 // beans.xml, Backoffice (config and widgets), Spring, properties and localization checks, and the
 // review against the base branch, by file.
-import { checkSettingKey } from '@vscode-hybris/core';
+import { checkSettingKey, type CheckKind } from '@vscode-hybris/core';
 import type { Diagnostic } from 'vscode-languageserver';
 import type { CheckSettings } from './checkSettings';
 import { backofficeDiagnosticsByFile } from './features/backoffice';
@@ -15,23 +15,31 @@ import type { TypeSystemReview } from './typeSystemReview';
 import type { OpenDocumentText, ProjectState } from './workspace';
 
 export function projectProblemsByFile(project: ProjectState, checks: CheckSettings, openText: OpenDocumentText, review?: TypeSystemReview): Map<string, Diagnostic[]> {
-  // Configuration problems and the items.xml checks, which can land in the same file; each kind
-  // as its settings want it.
-  const byFile = checks.applyByFile('configuration', diagnosticsByFile(project.model));
-  const kinds = [
-    checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
-    checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
-    checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
-    checks.applyByFile('backoffice', widgetDiagnosticsByFile(project)),
-    checks.applyByFile('springXml', springDiagnosticsByFile(project)),
-    checks.applyByFile('properties', propertiesDiagnosticsByFile(project)),
-    checks.applyByFile('localization', localizationDiagnosticsByFile(project, isTurnedOn(checks, checkSettingKey('localization', 'missing-name')))),
-    checks.applyByFile('typeSystemChanges', review?.diagnosticsByFile() ?? new Map()),
-  ];
-  for (const kind of kinds) {
+  const byFile = new Map<string, Diagnostic[]>();
+  for (const [, kind] of projectProblemsByKind(project, checks, openText, review)) {
     for (const [file, diagnostics] of kind) byFile.set(file, [...(byFile.get(file) ?? []), ...diagnostics]);
   }
   return byFile;
+}
+
+/**
+ * The same, by the kind of check that found them (in the order they're listed within a file):
+ * for the command line, which names each problem's kind. Each kind as its settings want it.
+ */
+export function projectProblemsByKind(project: ProjectState, checks: CheckSettings, openText: OpenDocumentText, review?: TypeSystemReview): [CheckKind, Map<string, Diagnostic[]>][] {
+  // Configuration problems and the items.xml checks can land in the same file.
+  const kinds: [CheckKind, Map<string, Diagnostic[]>][] = [
+    ['configuration', diagnosticsByFile(project.model)],
+    ['itemsXml', itemsDiagnosticsByFile(project)],
+    ['beansXml', beansDiagnosticsByFile(project)],
+    ['backoffice', backofficeDiagnosticsByFile(project, openText)],
+    ['backoffice', widgetDiagnosticsByFile(project)],
+    ['springXml', springDiagnosticsByFile(project)],
+    ['properties', propertiesDiagnosticsByFile(project)],
+    ['localization', localizationDiagnosticsByFile(project, isTurnedOn(checks, checkSettingKey('localization', 'missing-name')))],
+    ['typeSystemChanges', review?.diagnosticsByFile() ?? new Map()],
+  ];
+  return kinds.map(([kind, byFile]) => [kind, checks.applyByFile(kind, byFile)]);
 }
 
 /** A check that is off by default and turned on: its setting names a severity. Its work isn't done otherwise. */

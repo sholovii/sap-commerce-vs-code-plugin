@@ -17,6 +17,8 @@ export interface ReviewRefresh {
   allowed: boolean;
   /** hybris.review.baseBranch. */
   baseBranch?: string;
+  /** Where baseBranch came from, for the reasons: the setting unless said otherwise. */
+  baseSource?: string;
   /** The items.xml files open in the editor: compared even when git sees no change in them. */
   openFiles: readonly string[];
 }
@@ -42,14 +44,14 @@ export class TypeSystemReview {
   }
 
   /** Reads the base and the changed files with git again. Returns whether anything the review shows changed. */
-  async refresh({ allowed, baseBranch, openFiles }: ReviewRefresh): Promise<boolean> {
+  async refresh({ allowed, baseBranch, baseSource, openFiles }: ReviewRefresh): Promise<boolean> {
     const before = this.fingerprint();
     if (!allowed) {
       this.clear({ state: 'off', reason: 'the workspace is not trusted, so git is not run' });
       return this.fingerprint() !== before;
     }
     if (this.status.state === 'off') this.status = { state: 'reading' };
-    const result = await resolveBase(this.project.layout.hybrisDir, baseBranch);
+    const result = await resolveBase(this.project.layout.hybrisDir, baseBranch, baseSource);
     if (!result.ok) {
       this.clear({ state: 'off', reason: result.reason });
       return this.fingerprint() !== before;
