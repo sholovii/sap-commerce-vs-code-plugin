@@ -17,6 +17,9 @@ Spring definitions the load order decides (of the last piece's references, only 
 built, after counting; none of the four tried by hand in the Extension Development Host).
 19.10 done: the process flow preview, laid out by our own code (pictures of the real processes
 looked at as PNGs; the webview itself not looked at in the Extension Development Host).
+19.11 done: Backoffice widgets files (navigation into SAP's files and jars, the schema, two
+checks; socket names not checked, as SAP's own files would show false reports; not tried by hand
+in the Extension Development Host nor on a started Backoffice).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -199,7 +202,7 @@ docs/        spike results and decisions
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | done (an own layered layout, not Mermaid; the view not looked at in the Extension Development Host) |
-| 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
+| 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | done (rules from SAP's classes and sources, not tried on a started Backoffice; socket names navigated, not checked) |
 | | **Total** | **about 197–265** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -3341,3 +3344,113 @@ Each piece stands alone; take them in any order, one commit each.
   definitions turn out easy to read; else left out.
 - Done when both reference projects' connections resolve, and what's reported was looked at.
 
+- Outcome. Read first in the Backoffice's class files (javap of the Gradle project's cockpit jars:
+  `XMLWidgetPersistenceService`, the module-aware `XmlModuleAwarePersistenceService`,
+  `DefaultConfigurationImportSupport`, `XMLWidgetPersistenceJAXBLookupHandler`,
+  `DefaultCockpitComponentDefinitionService`, `ResourceCockpitComponentLoader`,
+  `DefaultWidgetLibUtils`, `DefaultWidgetService`), then a second time from the other end: the
+  Backoffice extension's own Java sources (`doc/sources/backoffice-module-sources.jar`:
+  `BackofficeModuleConnector`, `BackofficeLibraryHandler`, `BackofficeWidgetPersistenceService`,
+  and `BackofficeModules` in `backofficeserver.jar`), `widgets.xsd` and its documentation, and
+  every connection of SAP's own files run through the rules. What they say:
+  - The main tree is the `backoffice` extension's `resources/backoffice-widgets.xml` (property
+    `backoffice.cockpitng.widgetConfig.filename`, a classpath resource). Each loaded extension with
+    `<meta key="backoffice-module" value="true"/>` adds the classpath resource
+    `<ext>-backoffice-widgets.xml` (so `resources/`), in the platform's build order. Of a module's
+    file only `widget-extension`, `widget-connection`, `widget-connection-remove` and `import` are
+    taken; its top-level `<widget>`s are not (neither project's files, own or SAP's, have any).
+  - Imports are applied after all modules: each resource once, relative to the importing file's
+    folder (a leading `/` from the classpath's root), read from the classpath; an imported file's
+    widgets are taken too. Other attributes of `<import>` are template parameters (`${…}`);
+    `<requires>` skips an import whose required file wasn't imported (logged). Then the
+    extensions, in that order: `remove`, `remove-all`, `move` (validated, `failOnError`),
+    settings, virtual sockets, `access`, then the added widgets. An extension of a widget that
+    doesn't exist (yet) is logged as an error and left out.
+  - A widget is found by id through the whole tree, depth first in document order, the first
+    one wins: nothing reports a duplicate. A connection whose source or target isn't found (as a
+    widget, or as a stub) is dropped without a message (`createWidgetTree`).
+  - `STUB_<code>`: for every action or editor definition with sockets, a stub widget definition of
+    that code (`DefaultCockpitComponentDefinitionService.registerWidgetStubDefinitions`). Composed
+    widgets (a definition folder with its own `widgets.xml`) are cloned with new ids at runtime,
+    so their inner ids can't be named from a widgets file.
+  - Definitions: every `cockpitng/widgets/**/definition.xml` on the classpath (the cockpit jars in
+    the Backoffice's `WEB-INF/lib`, the `backoffice` extension's `resources/cockpitng`) and every
+    `definition.xml` of a module's `<ext>_bof.jar` (built from `backoffice/resources`). The code is
+    the root `*-definition` element's `id`; one without an id changes the definition its `extends`
+    names. Sockets are `<sockets><input|output id type>` (and `forward`s), and a definition gets the
+    sockets of its `extends` chain it doesn't declare itself; a widget adds its `virtual-sockets`,
+    and an extension adds to them.
+  - The merged tree is stored in a media (`cockpitng-widgets-config`) once the Backoffice has run;
+    the files are read again on a reset. So all of this is what the files say, not what a running
+    Backoffice holds.
+  Built: `core/backoffice/backofficeWidgets.ts` (widgets files and definitions parsed with
+  offsets; what the value at the cursor is), `core/backoffice/widgetIndex.ts` (which files, in the
+  Backoffice's order, imports resolved; the definitions on disk and in jars, `_bof.jar` copies of a
+  module's own sources dropped; the index of ids, stubs, definitions and sockets; the checks),
+  `JarContents.allXml` (every jar's XML, not only the first jar with a path), and in the server
+  `backofficeWidgets.ts` (each file kept until it changes, the jars' definitions by the jar's size
+  and time across loads; built when first asked, again in the background after the jars) and the
+  file kind `features/backofficeWidgets.ts`: XML files whose root is `<widgets>`, Go to Definition,
+  Find References, hover and completion on widget ids (connections, extensions, `remove`, `move`,
+  `widget-connection-remove`), `STUB_` ids (to the action or editor), `widgetDefinitionId` (with the
+  definitions that change it), socket names and `import`; the outline; the checks
+  `backoffice.unknownWidget` (with the closest ids as quick fixes) and `backoffice.duplicateWidget`
+  in the project's problems, published as the file is edited. The unknown-id check is silent until
+  the main file is read, about `STUB_` ids until the jars are, and about ids with `${`. The client
+  gives Red Hat XML the schema inside the Backoffice's cockpit jar as a `jar:` URI (Red Hat XML
+  reads it; nothing of SAP's is copied), once the server has said where the `backoffice` extension
+  is, in two ways, because widgets files name their schema by URL
+  (`xsi:noNamespaceSchemaLocation="http://www.hybris.com/schema/cockpitng/widgets.xsd"`): read in
+  LemMinX 0.31.2 (the server of Red Hat XML 0.29.3), a file association is used only for a file
+  that names no schema, then an XML catalog, then the download cache. So an XML catalog of ours,
+  written into the extension's global storage folder, maps that URL (and its https form) to the
+  jar; the associations (`*-backoffice-widgets.xml`, the Backoffice's own file and the folders of
+  their imports) serve the files that name none. Without the catalog, a file that names the URL got
+  the associated schema for validation but no schema for completion (or a downloaded copy from the
+  web); the first version of this chunk had only the associations, and its extension test passed
+  only by chance and let Red Hat XML download the schema. The extension test now runs with
+  `xml.downloadExternalResources.enabled` off in a user data folder of its own, and asserts on an
+  element only the fixture's schema has, in the validation message and in completion, in a file that
+  names the URL (by the catalog) and in one that doesn't (by the association); LemMinX's cache
+  wasn't written during five runs. Users need no setting.
+  `xml.symbols.excluded` leaves the module files' outline to us. Widgets files keep the `xml`
+  language: the own XML languages are there for file icons, which these files don't need.
+  Counted (own: files / widgets / extensions / connections; the chunk's 3 / 2 files were short by
+  the ant project's imported file): the Gradle project 3 files, 1 widget, 1 extension, 7
+  connections; the ant project 3 files (one imported), 14 widgets, 8 extensions, 39 connections,
+  1 import. SAP's files the Backoffice reads: 32 files (16 imported), 543 widgets, 63 extensions,
+  1,089 connections in the Gradle project (24 modules loaded); 42 files (16 imported), 526
+  widgets, 69 extensions, 1,183 connections in the ant project (39 modules). Definitions: 397
+  (189 in jars) and 476 (189 in jars); `STUB_` is used in 112 and 179 places, every one resolving.
+  Every own connection and extension was listed with where its ids go (`backofficeWidgets.smoke.ts`):
+  in the Gradle project all resolve, to SAP's main file, an imported file of a SAP module and the
+  own file; in the ant project all but three connections, whose two ids no file declares: their
+  widgets were taken out of the module's file in a commit years ago and the connections left, so
+  the Backoffice drops them (4 warnings, real). On SAP's own files the check reports 65 and 177
+  places (32 and 82 ids); each id was searched for in every file and jar of the installation and
+  is declared nowhere: families of `<module>-explorer-tree`, `-tree-node-adapter` and the like
+  left from an old module template in 3 and 9 modules, and a handful of single ids (an
+  organization perspective's tree, a deep link, a compare view's extractor). The first run found
+  more: editor and action definitions in `resources/cockpitng` and in SAP's `_bof.jar`s, which a
+  first rule (skip a `_bof.jar` when `backoffice/resources` exists) left out; fixed by reading both
+  and dropping only copies of the module's own definitions. No duplicates anywhere.
+  Socket names: built for navigation, hover and completion, since the definitions read easily;
+  no check: on SAP's own files it would report 49 and 63 sockets that the definitions don't
+  declare (an `activate` input of containers, an action's `…success` outputs on editor areas,
+  outputs of stubs), which the running Backoffice evidently has; no own socket name was unknown.
+  Timings (three runs each, `performance.smoke.ts`, same sitting, against the same smoke built from
+  the last commit): startup, cache sizes (11.4 and 16.7 MB) and the project's checks unchanged
+  (no cache of its own: `CACHE_FORMAT` stays); building the widget index with every definition
+  92–134 ms (Gradle) and 108–149 ms (ant) once, +4 MB heap, again after an edit 5.3–6.5 ms; its
+  checks 0–0.1 ms. Tests: `backofficeWidgets.test.ts` in core (parsing, the files and their
+  order, imports, definitions in jars and built copies, the index, sockets, each check and the
+  silent cases), over the protocol `features/backofficeWidgets.test.ts` (each navigation, Find
+  References, completion, hover, the outline, the checks while editing, the silent case in a copy
+  without the main file), the quick fix in `quickFixes.test.ts`, and the Red Hat XML extension test
+  (an element only the fixture's schema has, named by the validation message and offered by completion, with downloads off; our outline). Fixture: a `backoffice` stub and a
+  `shopbackoffice` module, a stub cockpit jar with a widgets schema of our own and definitions.
+  Left out: `requires`, `move` targets and the order of extensions (one that extends a widget a
+  later extension adds fails at runtime) aren't checked; `definition.xml` files have no features of
+  their own and no schema; a widget's `slotId` isn't checked against the parent's view; template
+  parameters aren't filled in. Not tried by hand in the Extension Development Host, and not
+  compared with a started Backoffice.

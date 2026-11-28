@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file: an action with a socket, which gets a stub widget. -->
+<action-definition id="cockpit.actions.sync">
+	<name>Synchronize</name>
+	<actionClassName>com.example.cockpit.actions.SyncAction</actionClassName>
+	<sockets>
+		<output id="syncContext" type="java.lang.Object"/>
+	</sockets>
+</action-definition>

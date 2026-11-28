@@ -1,9 +1,10 @@
 // Outlines with the names that matter instead of element names: items.xml (type codes,
 // qualifiers, relation ends, enum values), beans.xml (bean classes, properties), business
 // processes (nodes and their transitions), Spring XML (beans, aliases, imports, scans),
-// Backoffice config (contexts), localextensions.xml and extensioninfo.xml, and ImpEx (macros,
+// Backoffice config (contexts), Backoffice widgets (widgets as nested, extensions, connections,
+// imports), localextensions.xml and extensioninfo.xml, and ImpEx (macros,
 // blocks with their columns and the document ids their rows define, user rights).
-import { attribute, childElements, documentIds, findAttribute, LineIndex, parseXml, type ImpexDocument, type Span, type XmlElement } from '@vscode-hybris/core';
+import { attribute, childElements, documentIds, findAttribute, LineIndex, parseWidgetsXml, parseXml, type ImpexDocument, type Span, type WidgetDeclaration, type XmlElement } from '@vscode-hybris/core';
 import { SymbolKind, type DocumentSymbol } from 'vscode-languageserver';
 
 const ITEMS_SECTIONS: Record<string, string> = {
@@ -226,6 +227,30 @@ export function backofficeOutline(text: string): DocumentSymbol[] {
       return [b.symbol(element, component ?? type ?? 'context', SymbolKind.Object, detail, component ? 'component' : 'type', contexts(element))];
     });
   return contexts(root);
+}
+
+export function widgetsOutline(text: string): DocumentSymbol[] {
+  const file = parseWidgetsXml(text);
+  if (!file) return [];
+  const b = new OutlineBuilder(text);
+  const widget = (w: WidgetDeclaration): DocumentSymbol =>
+    b.span(w.range, w.id.value, SymbolKind.Class, [w.definition?.value, w.slot && `slot ${w.slot}`, w.template && 'template'].filter(Boolean).join(' · '), w.id, w.children.map(widget));
+  const entries: { start: number; symbol: DocumentSymbol }[] = [];
+  for (const w of file.roots) entries.push({ start: w.range.start, symbol: widget(w) });
+  for (const e of file.extensions) {
+    const changes = [
+      ...e.widgets.map(widget),
+      ...e.removes.map((r) => b.span(r, `remove ${r.value}`, SymbolKind.Null)),
+      ...e.moves.flatMap((m) => (m.widget ? [b.span(m.widget, `move ${m.widget.value}${m.target ? ` → ${m.target.value}` : ''}`, SymbolKind.Event)] : [])),
+    ];
+    entries.push({ start: e.range.start, symbol: b.span(e.range, e.widgetId.value, SymbolKind.Namespace, 'extension', e.widgetId, changes) });
+  }
+  for (const c of file.connections) {
+    const name = `${c.source?.value ?? '?'}.${c.output?.value ?? '?'} → ${c.target?.value ?? '?'}.${c.input?.value ?? '?'}`;
+    entries.push({ start: c.range.start, symbol: b.span(c.range, name, SymbolKind.Event, c.removal ? 'connection removed' : 'connection', c.source ?? c.range) });
+  }
+  for (const i of file.imports) entries.push({ start: i.start, symbol: b.span(i, i.value, SymbolKind.Module, 'import') });
+  return entries.sort((x, y) => x.start - y.start).map((e) => e.symbol);
 }
 
 export function extensionConfigOutline(text: string): DocumentSymbol[] {

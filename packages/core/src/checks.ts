@@ -24,7 +24,7 @@ export const CHECK_KINDS: Record<CheckKind, string> = {
   configuration: 'Configuration (localextensions.xml, extensioninfo.xml)',
   itemsXml: 'items.xml',
   beansXml: 'beans.xml',
-  backoffice: 'Backoffice config',
+  backoffice: 'Backoffice config and widgets',
   impex: 'ImpEx',
   flexibleSearch: 'FlexibleSearch and Polyglot Query (files and Java strings)',
   businessProcess: 'Business process',
@@ -90,6 +90,8 @@ export const CHECKS: readonly CheckInfo[] = [
   check('backoffice', 'unknown-merge-by', 'warning', 'A merge-by value SAP\'s config doesn\'t use.'),
   check('backoffice', 'parent-not-supertype', 'warning', 'A parent that isn\'t a supertype of the context\'s type.'),
   check('backoffice', 'unknown-parent-module', 'warning', 'A parent module that isn\'t a loaded extension.'),
+  check('backoffice', 'unknown-widget', 'warning', 'A widget id of a `widget-connection` (source or target) or a `widget-extension` that no Backoffice widgets file declares, nor a `STUB_` of an action or editor definition: the Backoffice drops the connection without a message, and logs an error for the extension (checked once the Backoffice\'s own `backoffice-widgets.xml` can be read).'),
+  check('backoffice', 'duplicate-widget', 'warning', 'A widget id declared twice in one widgets file: the Backoffice looks widgets up by id, so connections and extensions reach only the first.'),
 
   check('impex', 'unknown-type', 'error', 'A type no loaded extension declares.'),
   check('impex', 'type-case', 'hint', 'A type written in another case than it\'s declared.'),

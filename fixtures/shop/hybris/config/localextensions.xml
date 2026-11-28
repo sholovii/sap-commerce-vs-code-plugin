@@ -9,6 +9,7 @@
 		<extension name="commercefacades"/>
 		<extension name="shopcore" />
 		<extension name="shopfacades"/>
+		<extension name="shopbackoffice"/>
 		<!-- Loaded by folder instead of by name. -->
 		<extension dir="${HYBRIS_BIN_DIR}/custom/shop/shopocc"/>
 	</extensions>

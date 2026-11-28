@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<widget-definition id="cockpit.widgets.explorertree">
+	<name>Explorer Tree</name>
+	<sockets>
+		<output id="nodeSelected" type="java.lang.Object"/>
+	</sockets>
+</widget-definition>

@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<extensioninfo>
+	<extension name="backoffice" classprefix="Backoffice" abstractclassprefix="Generated">
+		<coremodule generated="true" manager="com.example.backoffice.jalo.BackofficeManager" packageroot="com.example.backoffice"/>
+	</extension>
+</extensioninfo>

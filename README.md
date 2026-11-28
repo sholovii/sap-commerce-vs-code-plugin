@@ -120,7 +120,9 @@ the Problems view on the changed line. It reads git, in a trusted workspace only
 ### And more
 
 Checks for `items.xml`, `beans.xml`, Backoffice config, `localextensions.xml` and
-`extensioninfo.xml`, each of which can be turned off or given another severity; outlines and
+`extensioninfo.xml`, each of which can be turned off or given another severity; navigation in
+Backoffice widgets files (widget ids, `STUB_` ids, definitions and sockets, into SAP's files and
+jars) with checks of ids no widgets file declares; outlines and
 breadcrumbs; rename of ImpEx macros and process nodes; file icons; and a walkthrough to get
 started.
 
@@ -183,7 +185,7 @@ npm install
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config) on all its files |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config and widgets) on all its files |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 | `npm run package` | Build for production (whitespace and syntax minified, names kept so stack traces stay readable; no source maps) and package the extension as `vscode-hybris.vsix` |
 | `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |

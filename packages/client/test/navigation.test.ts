@@ -96,7 +96,7 @@ const shopcoreItems = path.join(hybris, 'bin/custom/shop/shopcore/resources/shop
   });
 
   test('the extensions tree groups extensions by area', async () => {
-    assert.deepEqual((await api()).extensionTreeLabels(), ['Custom (4)', 'Modules (2)', 'Platform (2)']);
+    assert.deepEqual((await api()).extensionTreeLabels(), ['Custom (5)', 'Modules (3)', 'Platform (2)']);
   });
 });
 

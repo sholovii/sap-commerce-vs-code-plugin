@@ -44,6 +44,8 @@ export * from './typeSystem/typeSystemChanges';
 export * from './typeSystem/beansChecks';
 export * from './backoffice/backofficeConfig';
 export * from './backoffice/backofficeChecks';
+export * from './backoffice/backofficeWidgets';
+export * from './backoffice/widgetIndex';
 export * from './paths';
 export * from './java/javaClasspath';
 export * from './java/jarWriter';

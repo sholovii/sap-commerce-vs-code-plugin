@@ -7,6 +7,7 @@ import path from 'node:path';
 import { FieldMappingIndex, findJavaQueries, findLayoutsInFolder, impexCompletionAt, jarEntryOf, modelConstantResolver, parseImpex, parseItemsXml, readText, validateImpex } from '@vscode-hybris/core';
 import { describe, it } from 'vitest';
 import { backofficeDiagnosticsByFile } from '../src/features/backoffice';
+import { widgetDiagnosticsByFile } from '../src/features/backofficeWidgets';
 import { diagnosticsByFile } from '../src/features/extensionConfig';
 import { fxsContext } from '../src/features/flexibleSearch';
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from '../src/features/itemsChecks';
@@ -122,6 +123,20 @@ async function measure(storage: string): Promise<void> {
       `  type localization files read in the background: ${localizations.ms} ms (longest stretch ${localizations.longest} ms), ${localizationIndex.files.length} files, ` +
         `${localizationIndex.keyCount} keys; heap ${heapBeforeLocalizations} → ${heapMb()} MB; their checks ${median(() => localizationDiagnosticsByFile(p, false))} ms, ` +
         `with missing-name ${median(() => localizationDiagnosticsByFile(p, true))} ms`,
+    );
+    // The Backoffice widgets files and the widget definitions (on disk and in the jars): built when
+    // first asked for (the first publish of problems) and again after the jars are read.
+    const heapBeforeWidgets = heapMb();
+    const [widgetIndex, widgetsColdMs] = time(() => p.widgets.index());
+    const widgetsHeap = heapMb() - heapBeforeWidgets;
+    const ownWidgets = widgetIndex.files.filter((f) => p.model.extensions.some((e) => e.name === f.source.extension && (e.area === 'custom' || e.area === 'other')));
+    const rebuiltAfterEdit = median(() => {
+      if (ownWidgets[0]) p.widgets.changed(ownWidgets[0].source.file, 'changed');
+      p.widgets.index();
+    });
+    lines.push(
+      `  Backoffice widgets: ${widgetIndex.files.length} widgets files, ${widgetIndex.definitions.length} definitions (${widgetIndex.definitions.filter((d) => d.file.includes('.jar!/')).length} in jars) read in ${widgetsColdMs} ms, ` +
+        `heap +${widgetsHeap} MB; again after an edit ${rebuiltAfterEdit} ms; their checks ${median(() => widgetDiagnosticsByFile(p))} ms`,
     );
     // From here on as the server is once it's done reading.
     lines.push(`  Spring index rebuilt: ${median(() => p.rebuildSpringIndex())} ms`);

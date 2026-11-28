@@ -6,6 +6,7 @@ import { DiagnosticSeverity, type CodeAction, type Diagnostic, type TextEdit } f
 import { CheckSettings } from '../checkSettings';
 import { Workspace, type ProjectState } from '../workspace';
 import { backofficeDiagnosticsByFile, backofficeFile } from './backoffice';
+import { widgetDiagnosticsByFile, widgetsFile } from './backofficeWidgets';
 import type { FileKind } from './fileKind';
 import { FILE_KINDS } from './fileKinds';
 import { flexibleSearchFile, fxsDiagnostics, polyglotFile } from './flexibleSearch';
@@ -108,9 +109,11 @@ const webConfig = custom('shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-ap
 const facadesSpring = custom('shop/shopfacades/resources/shopfacades-spring.xml');
 const itemsXml = custom('shop/shopcore/resources/shopcore-items.xml');
 const backofficeConfig = custom('shop/shopcore/resources/shopcore-backoffice-config.xml');
+const backofficeWidgets = custom('shop/shopbackoffice/resources/shopbackoffice-backoffice-widgets.xml');
 const localizationEn = custom('shop/shopcore/resources/localization/shopcore-locales_en.properties');
 const fieldMappings = custom('shop/shopocc/web/webroot/WEB-INF/config/v2/dto-level-mappings-v2-spring.xml');
 const edited = new Map<string, string>([
+  [backofficeWidgets, readFileSync(backofficeWidgets, 'utf8').replace('targetWidgetId="warrantyPanel" inputId="selectedNode"', 'targetWidgetId="warantyPanel" inputId="selectedNode"')],
   [fieldMappings, readFileSync(fieldMappings, 'utf8').replace('value="BASIC,years,type"', 'value="BASIC,yeers,type"')],
   [localizationEn, `${readFileSync(localizationEn, 'utf8')}type.Warranti.name=W\ntype.Warranty.yeers.name=Y\n`],
   [itemsXml, readFileSync(itemsXml, 'utf8').replace('<attribute qualifier="years" type="java.lang.Integer">', '<attribute qualifier="years" type="Warranti">')],
@@ -138,6 +141,7 @@ beforeAll(async () => {
   projectWide = new Map([
     ...itemsDiagnosticsByFile(editedProject),
     ...backofficeDiagnosticsByFile(editedProject, (file) => edited.get(file)),
+    ...widgetDiagnosticsByFile(editedProject),
     ...springDiagnosticsByFile(editedProject),
     ...localizationDiagnosticsByFile(editedProject, false),
   ]);
@@ -209,6 +213,7 @@ const SPEC: Case[] = [
   { kind: 'localization', code: 'unknown-attribute', file: localizationFile, problems: inProject(localizationEn), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'backoffice', code: 'unknown-type', file: backofficeFile, problems: inProject(backofficeConfig), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'backoffice', code: 'unknown-attribute', file: backofficeFile, problems: inProject(backofficeConfig), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
+  { kind: 'backoffice', code: 'unknown-widget', file: widgetsFile, problems: inProject(backofficeWidgets), data: {}, fix: 'Change to "warrantyPanel"' },
   { kind: 'businessProcess', code: 'unknown-node', file: processFile, problems: processProblems, data: {}, fix: 'Change to "success"' },
   { kind: 'businessProcess', code: 'unknown-bean', file: processFile, problems: processProblems, data: { context: 'core' }, fix: 'Change to "checkWarrantyAction"' },
   { kind: 'springXml', code: 'unknown-bean', file: springFile, problems: inProject(facadesSpring), data: { context: 'core' }, fix: 'Change to "warrantyService"' },

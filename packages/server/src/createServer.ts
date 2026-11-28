@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import path from 'node:path';
-import { beansXmlPath, discoverTests, isInside, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
+import { beansXmlPath, discoverTests, isInside, isWidgetsXml, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
 import {
   CodeActionKind,
   DocumentHighlightRequest,
@@ -618,8 +618,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   documents.onDidChangeContent(({ document }) =>
     guard(`Taking in the edit of ${document.uri}`, () => {
       scheduleUpdate(document.uri, 300);
-      // Backoffice config problems are published with the other configuration problems.
-      if (document.uri.endsWith('-backoffice-config.xml')) schedulePublish(300);
+      // Backoffice config and widgets problems are published with the other configuration problems.
+      if (document.uri.endsWith('-backoffice-config.xml') || (document.uri.toLowerCase().endsWith('.xml') && isWidgetsXml(document.getText()))) schedulePublish(300);
       if (isValidated(document)) scheduleScriptValidation(document.uri, 300);
     }),
   );
@@ -982,6 +982,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const jarsStarted = Date.now();
     if (!(await project.readJarsInBackground())) return;
     connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes); Spring index rebuilt with the XML in jars`);
+    // The widget definitions in the jars, for STUB_ ids and sockets.
+    const widgets = project.widgets;
+    await widgets.warmInBackground();
+    if (project.widgets === widgets) connection.console.info(`${project.layout.hybrisDir}: Backoffice widgets files and definitions read in ${widgets.lastBuildMs} ms`);
     // Open process files check their beans against the index, which now has the jars' beans too;
     // ImpEx files their classes, also the closed ones.
     validateOpenScripts();

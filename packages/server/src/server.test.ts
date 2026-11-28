@@ -48,8 +48,8 @@ describe('the server over the protocol', () => {
     expect(server.initializeResult.capabilities).toMatchObject({ definitionProvider: true, hoverProvider: true, completionProvider: {} });
     const info: ServerInfo = await server.client.sendRequest(SERVER_INFO_METHOD);
     expect(info.version).toBe('0.0.0-test');
-    expect(info.projects).toMatchObject([{ hybrisDir: HYBRIS_DIR, extensionCount: 8 }]);
-    expect(server.logs.some((line) => line.includes('8 extensions loaded'))).toBe(true);
+    expect(info.projects).toMatchObject([{ hybrisDir: HYBRIS_DIR, extensionCount: 10 }]);
+    expect(server.logs.some((line) => line.includes('10 extensions loaded'))).toBe(true);
   });
 
   it('items.xml: goes to the type extended and shows a type', async () => {
@@ -138,7 +138,7 @@ describe('the server over the protocol', () => {
     const changed = server.notification(PROJECTS_CHANGED_NOTIFICATION);
     await server.filesChanged([{ file: 'config/localextensions.xml', type: FileChangeType.Changed }]);
     await changed;
-    expect(server.logs.filter((line) => line.includes('8 extensions loaded'))).toHaveLength(2);
+    expect(server.logs.filter((line) => line.includes('10 extensions loaded'))).toHaveLength(2);
   });
 });
 

@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widget-definition id="shop.backoffice.widgets.warrantypanel" extends="cockpit.widgets.borderlayout"
+		xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.hybris.com/schema/cockpitng/widget-definition.xsd">
+	<name>Warranty Panel</name>
+	<description>The warranties of the selected product</description>
+	<sockets>
+		<input id="selectedNode" type="java.lang.Object"/>
+		<input id="refresh" type="java.lang.Object"/>
+		<output id="warrantySelected" type="java.lang.Object"/>
+	</sockets>
+</widget-definition>

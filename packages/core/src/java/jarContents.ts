@@ -112,9 +112,11 @@ export class JarContents {
   private readonly places: string[] = [];
   private readonly xml = new Map<string, string>();
   private bySimpleName: Map<string, string[]> | undefined;
+  private readonly listings: (readonly [string, JarListing])[] = [];
 
   constructor(listings: Iterable<readonly [string, JarListing]>) {
     for (const [jar, listing] of listings) {
+      this.listings.push([jar, listing]);
       const place = this.places.push(jar) - 1;
       for (const name of listing.classes) if (!this.classes.has(name)) this.classes.set(name, place);
       for (const name of listing.xml) if (!this.xml.has(name)) this.xml.set(name, jar);
@@ -152,6 +154,11 @@ export class JarContents {
   /** Every XML file of the jars, with the first jar that has it. */
   xmlFiles(): IterableIterator<[string, string]> {
     return this.xml.entries();
+  }
+
+  /** Every XML file of every jar (not only the first jar that has a path): `[jar, entry]`. */
+  *allXml(): IterableIterator<readonly [string, string]> {
+    for (const [jar, listing] of this.listings) for (const entry of listing.xml) yield [jar, entry];
   }
 
   /** Classes with this simple name, for a class that moved package. */

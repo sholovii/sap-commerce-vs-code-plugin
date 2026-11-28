@@ -25,7 +25,7 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   Spring XML and `$config-` in ImpEx to the value that wins, with every file that sets the key.
 - **Type localization files:** keys go to the type or attribute they name, complete and are
   checked; the hover in `items.xml` shows a type's names in each language.
-- **Business processes, Backoffice config, `localextensions.xml`:** navigation and checks.
+- **Business processes, Backoffice config and widgets, `localextensions.xml`:** navigation and checks.
 - **Tests and ant:** JUnit 4 and 5 tests in the Test Explorer, run and debugged through ant; the
   tests of what the branch changed; from a class to its test; ant targets as tasks.
 
@@ -533,6 +533,31 @@ nothing, alters no existing column and moves no data.
   attribute paths in contexts, list views, editor areas, searches, explorer trees and
   wizards. Checks for unknown types and attributes, `merge-by` values, and a `parent` that
   isn't a supertype (or a loaded extension, for module merges).
+- Widgets files: a module's `<ext>-backoffice-widgets.xml`, the Backoffice's own
+  `backoffice-widgets.xml` and the files they import (any XML file whose root is `<widgets>`).
+  The ids of a `widget-connection` (`sourceWidgetId`, `targetWidgetId`), a `widget-extension`
+  (`widgetId`) and its `remove` and `move` go to the widget in any widgets file the Backoffice
+  reads, SAP's too; a `STUB_<id>` goes to that action or editor definition. `widgetDefinitionId`
+  goes to the widget's `definition.xml`, on disk (`backoffice/resources/**`, `resources/cockpitng/**`)
+  or in a jar (the Backoffice's cockpit jars, a module's `_bof.jar`), with the definitions that
+  change it. `outputId` and `inputId` go to where the connection's widget declares that socket:
+  its definition, one the definition extends, or its `virtual-sockets`. An `import` goes to its
+  file. Find References, hover (where a widget is declared, its definition and sockets) and
+  completion on all of them; an outline of the widgets as nested, the extensions with what they
+  add and remove, the connections and the imports.
+- Checks of your own widgets files: a connection or an extension naming a widget id that no
+  widgets file declares (the Backoffice drops such a connection without a message, and logs an
+  error for the extension), with the closest ids as quick fixes; and a widget id declared twice in
+  one file (connections and extensions reach only the first). The first check stays silent until
+  the Backoffice's own `backoffice-widgets.xml` can be read (no platform, or the `backoffice`
+  extension not on disk), and about `STUB_` ids until the jars are read. Socket names aren't
+  checked.
+- With Red Hat XML, widgets files are validated and completed against the schema inside the
+  Backoffice's cockpit jar (`cockpitcore-*.jar`, `schemas/widgets.xsd`), read from your platform.
+  Files that name the schema by its URL (`http://www.hybris.com/schema/cockpitng/widgets.xsd`, as
+  SAP's and generated ones do) get it through an XML catalog the extension writes into its storage
+  folder, so Red Hat XML doesn't download it; files that name none get it by their name. No
+  setting is needed.
 
 ### Java navigation into SAP's classes
 
@@ -679,8 +704,9 @@ published there at all.
 `hybris.checks.scope`: `openFiles` (default) checks ImpEx, query, business process and Groovy
 files while they're open; `customExtensions` also checks every ImpEx, query, loaded process and
 Groovy file of your own extensions in the background, so the Problems view lists them, and again
-as they change. Java files are checked while open only. items.xml, beans.xml, Spring XML, Backoffice config, the configuration files and the
-properties and localization checks are always checked whole.
+as they change. Java files are checked while open only. items.xml, beans.xml, Spring XML,
+Backoffice config and widgets files, the configuration files and the properties and localization
+checks are always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),

@@ -140,6 +140,17 @@ One minor version per phase of the plan.
   wheel and moves by dragging. Laid out by the extension itself; nothing is loaded from the
   network.
 
+- Backoffice widgets files (`<ext>-backoffice-widgets.xml`, the Backoffice's own
+  `backoffice-widgets.xml` and the files they import): Go to Definition, Find References, hover and
+  completion on the widget ids of connections, extensions, removes and moves (into SAP's files
+  too), on `STUB_` ids (to the action or editor definition), on `widgetDefinitionId` (to the
+  `definition.xml`, also inside jars) and on socket names; an outline; and, with Red Hat XML, the
+  schema from the Backoffice's cockpit jar (through an XML catalog for files that name it by URL,
+  so it isn't downloaded).
+- Checks `backoffice.unknownWidget` (a connection or extension naming a widget no widgets file
+  declares, with quick fixes) and `backoffice.duplicateWidget` (an id twice in one file). The
+  settings section is now **SAP Commerce: Backoffice config and widgets checks**.
+
 ## 0.17.0
 
 - A project that fails to load no longer keeps the extension starting forever (you're told once),

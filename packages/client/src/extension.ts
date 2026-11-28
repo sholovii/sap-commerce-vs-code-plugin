@@ -38,7 +38,7 @@ import { registerTypeSystemReview } from './typeSystemReview';
 import { registerProcessFlows, type ProcessFlows } from './processFlow';
 import { definitionFromWorkingCopy, hoverFromWorkingCopy, workingFileOf } from './workingCopy';
 import { registerXmlLanguages } from './xmlLanguages';
-import { connectSchemas } from './xmlSchemas';
+import { connectSchemas, connectWidgetsSchema, type WidgetsSchema } from './xmlSchemas';
 
 const SHOW_SERVER_INFO = 'hybris.showServerInfo';
 
@@ -55,6 +55,8 @@ export interface HybrisExtensionApi {
   extensions(): Promise<ExtensionListEntry[]>;
   /** Resolves to the number of schemas given to Red Hat XML once it's active (0 without it). */
   readonly schemaAssociations: Promise<number>;
+  /** What widgets files got: associations and the catalog, once the server has found the Backoffice (none without it). */
+  readonly widgetsSchema: Promise<WidgetsSchema>;
   /** The Test Explorer integration, for tests. */
   readonly tests: SapCommerceTests;
   /** The state of Java navigation as the status bar shows it, worked out now; for tests. */
@@ -142,6 +144,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     languageClient.sendRequest(JAVA_HOVER_LINKS_REQUEST, params, token).then((links) => (links ?? []).map(({ title, command, arguments: args }) => ({ title, command, ...(args ? { arguments: args } : {}) }))),
   );
 
+  let widgetsSchema: Promise<WidgetsSchema> = Promise.resolve({ associations: 0 });
   try {
     await languageClient.start();
     context.subscriptions.push(
@@ -153,6 +156,11 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
       }),
     );
     const info = await serverInfo();
+    // The widgets schema is in the Backoffice's cockpit jar: the server knows where the extension is.
+    widgetsSchema = languageClient
+      .sendRequest(EXTENSIONS_REQUEST)
+      .then((extensions) => connectWidgetsSchema(extensions.filter((e) => e.name === 'backoffice').map((e) => e.dir), context))
+      .catch(() => ({ associations: 0 }));
     await tree.refresh();
     await tests.refresh();
     statusBar.text = '$(database) SAP Commerce';
@@ -176,6 +184,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     processFlows,
     extensions: () => languageClient.sendRequest(EXTENSIONS_REQUEST),
     schemaAssociations,
+    widgetsSchema,
     tests,
   };
 }

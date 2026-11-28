@@ -12,11 +12,11 @@ function codesIn(file: string): string[] {
 
 describe('the checks', () => {
   it('are all in the registry, and nothing else is', () => {
-    const sources: Record<CheckKind, string> = {
+    const sources: Record<CheckKind, string | string[]> = {
       configuration: 'project/problems.ts',
       itemsXml: 'typeSystem/itemsChecks.ts',
       beansXml: 'typeSystem/beansChecks.ts',
-      backoffice: 'backoffice/backofficeChecks.ts',
+      backoffice: ['backoffice/backofficeChecks.ts', 'backoffice/widgetIndex.ts'],
       impex: 'impex/analysis.ts',
       flexibleSearch: 'flexibleSearch/analysis.ts',
       businessProcess: 'processes/processXml.ts',
@@ -25,8 +25,8 @@ describe('the checks', () => {
       localization: 'typeSystem/localization.ts',
       typeSystemChanges: 'typeSystem/typeSystemChanges.ts',
     };
-    for (const [kind, file] of Object.entries(sources) as [CheckKind, string][]) {
-      expect(CHECKS.filter((c) => c.kind === kind).map((c) => c.code).sort(), kind).toEqual(codesIn(file).sort());
+    for (const [kind, files] of Object.entries(sources) as [CheckKind, string | string[]][]) {
+      expect(CHECKS.filter((c) => c.kind === kind).map((c) => c.code).sort(), kind).toEqual([files].flat().flatMap(codesIn).sort());
     }
   });
 

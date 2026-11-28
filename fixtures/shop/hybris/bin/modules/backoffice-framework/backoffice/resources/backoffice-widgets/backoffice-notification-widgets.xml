@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file: a file the Backoffice's own widgets
+     file imports, whose widgets the Backoffice takes. -->
+<widgets>
+	<widget-extension widgetId="mainSlot">
+		<widget id="notificationArea" widgetDefinitionId="cockpit.widgets.notificationarea" slotId="south" template="false"/>
+	</widget-extension>
+	<widget-connection sourceWidgetId="editorArea" outputId="cockpit.action.delete.success" targetWidgetId="notificationArea" inputId="message"/>
+</widgets>

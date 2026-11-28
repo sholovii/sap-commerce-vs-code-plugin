@@ -240,6 +240,7 @@ describe('requests by kind of file', () => {
       'commercefacades',
       'shopcore',
       'shopfacades',
+      'shopbackoffice',
       '${HYBRIS_BIN_DIR}/custom/shop/shopocc',
     ]);
     expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
@@ -434,7 +435,7 @@ describe('requests by kind of file', () => {
     const process = await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`);
     expect(await completions(process, 'bean="checkWarrantyAction"', 6)).toEqual(expect.arrayContaining(['modelService', 'flexibleSearchService']));
     const localextensions = await server.open('config/localextensions.xml');
-    expect(await completions(localextensions, 'name="shopcore"', 6)).toEqual(['catalog', 'commercefacades', 'commerceservices', 'core', 'shopcore', 'shopextras', 'shopfacades', 'shopocc', expect.any(String)]);
+    expect(await completions(localextensions, 'name="shopcore"', 6)).toEqual(['backoffice', 'catalog', 'commercefacades', 'commerceservices', 'core', 'shopbackoffice', 'shopcore', 'shopextras', 'shopfacades', 'shopocc', expect.any(String)]);
     const java = await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`);
     expect(await completions(java, '"SELECT {', 9)).toEqual(expect.arrayContaining(attributes));
     expect(await completions(java, 'private FlexibleSearchService', 3)).toBeNull();

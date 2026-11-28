@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file: the Backoffice's own widget tree,
+     a few widgets and connections, and an import. -->
+<widgets>
+	<import resource="backoffice-widgets/backoffice-notification-widgets.xml"/>
+
+	<widget id="mainSlot" widgetDefinitionId="cockpit.widgets.borderlayout" slotId="mainSlot" template="false">
+		<widget id="explorerTree" widgetDefinitionId="cockpit.widgets.explorertree" slotId="west" template="false"/>
+		<widget id="editorArea" widgetDefinitionId="cockpit.widgets.editorarea" slotId="center" template="false">
+			<widget id="editorToolbar" widgetDefinitionId="cockpit.widgets.borderlayout" slotId="north" template="false"/>
+			<virtual-sockets>
+				<output id="cockpit.action.delete.success" type="java.lang.Object"/>
+			</virtual-sockets>
+		</widget>
+	</widget>
+
+	<widget-connection sourceWidgetId="explorerTree" outputId="nodeSelected" targetWidgetId="editorArea" inputId="inputObject"/>
+	<widget-connection sourceWidgetId="STUB_cockpit.actions.sync" outputId="syncContext" targetWidgetId="editorArea" inputId="inputObject"/>
+</widgets>

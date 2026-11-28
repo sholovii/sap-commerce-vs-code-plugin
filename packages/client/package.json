@@ -1275,7 +1275,7 @@
         }
       },
       {
-        "title": "SAP Commerce: Backoffice config checks",
+        "title": "SAP Commerce: Backoffice config and widgets checks",
         "properties": {
           "hybris.checks.backoffice.unknownType": {
             "type": "string",
@@ -1386,6 +1386,50 @@
             "default": "default",
             "markdownDescription": "A parent module that isn't a loaded extension. Usually a warning.",
             "order": 4
+          },
+          "hybris.checks.backoffice.unknownWidget": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A widget id of a `widget-connection` (source or target) or a `widget-extension` that no Backoffice widgets file declares, nor a `STUB_` of an action or editor definition: the Backoffice drops the connection without a message, and logs an error for the extension (checked once the Backoffice's own `backoffice-widgets.xml` can be read). Usually a warning.",
+            "order": 5
+          },
+          "hybris.checks.backoffice.duplicateWidget": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A widget id declared twice in one widgets file: the Backoffice looks widgets up by id, so connections and extensions reach only the first. Usually a warning.",
+            "order": 6
           }
         }
       },
@@ -2899,6 +2943,7 @@
         "**/*-beans.xml",
         "**/*-spring.xml",
         "**/*-backoffice-config.xml",
+      "**/*-backoffice-widgets.xml",
         "**/localextensions.xml",
         "**/extensioninfo.xml",
         "**/process/*.xml",

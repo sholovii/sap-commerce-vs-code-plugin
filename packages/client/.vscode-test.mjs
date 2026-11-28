@@ -20,15 +20,24 @@ const common = {
 const profiles = [
   { ...common, label: 'fixture', workspaceFolder: here('../../fixtures/shop') },
   { ...common, label: 'fixture-custom-only', workspaceFolder: here('../../fixtures/custom-only') },
-  // With Red Hat XML installed from the Marketplace into .vscode-test (not your own VS Code).
+  // With Red Hat XML installed from the Marketplace into .vscode-test (not your own VS Code), in a
+  // user data folder of its own whose settings keep Red Hat XML from downloading schemas the
+  // fixture's files name by URL: the schemas must come from the fixture.
   {
     ...common,
     label: 'fixture-red-hat-xml',
     workspaceFolder: here('../../fixtures/shop'),
     installExtensions: ['redhat.vscode-xml'],
-    launchArgs: ['--disable-workspace-trust'],
+    launchArgs: ['--disable-workspace-trust', `--user-data-dir=${redHatXmlUserData()}`],
   },
 ];
+
+function redHatXmlUserData() {
+  const userData = here('../../.vscode-test/red-hat-xml-user');
+  mkdirSync(path.join(userData, 'User'), { recursive: true });
+  writeFileSync(path.join(userData, 'User', 'settings.json'), JSON.stringify({ 'xml.downloadExternalResources.enabled': false, 'telemetry.telemetryLevel': 'off', 'redhat.telemetry.enabled': false }, null, 2));
+  return userData;
+}
 
 // A .code-workspace for an ant project, with hybris.tests settings (JAVA_HOME and so on), and
 // HYBRIS_SMOKE_TEST_CLASS naming a unit test class to run through real ant.

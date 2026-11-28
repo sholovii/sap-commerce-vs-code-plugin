@@ -13,8 +13,8 @@ A standard layout: `hybris/bin/{platform,modules,custom}` and `hybris/config`.
 | Area | Extensions |
 |---|---|
 | Platform (`bin/platform/ext`, always loaded) | `core`, `catalog` |
-| Modules (`bin/modules/commerce-services`) | `commerceservices`, `commercefacades`, `unusedservices` |
-| Custom (`bin/custom`) | `shopcore`, `shopfacades`, `shopocc`, `shopextras` |
+| Modules (`bin/modules/commerce-services`, `bin/modules/backoffice-framework`) | `commerceservices`, `commercefacades`, `unusedservices`, `backoffice` |
+| Custom (`bin/custom`) | `shopcore`, `shopfacades`, `shopocc`, `shopextras`, `shopbackoffice` |
 
 Cases it covers:
 
@@ -151,6 +151,21 @@ Cases it covers:
   tree, a list view (a path column and a renderer column), an editor area, an advanced search
   and a create wizard for `Warranty`, merged by type and by module. It has no problems; the
   tests rely on that.
+- **Backoffice widgets.** `backoffice` (a stub of the Backoffice's extension, required by
+  `shopbackoffice`) has the main widget tree in `resources/backoffice-widgets.xml` (`mainSlot` with
+  `explorerTree` and `editorArea`, which has a virtual output socket and a child `editorToolbar`,
+  and a `STUB_` connection), importing `backoffice-widgets/backoffice-notification-widgets.xml`
+  (an extension adding `notificationArea`). `web/webroot/WEB-INF/lib/cockpitcore-fixture.jar`,
+  packed by `fixtures/compiled/build.sh` from `fixtures/compiled/backoffice-resources`, holds a tiny
+  `schemas/widgets.xsd` of our own (for the Red Hat XML test) and five definitions (four widgets and
+  the action `cockpit.actions.sync`, whose sockets give it a stub). `shopbackoffice` (meta
+  `backoffice-module`) has `resources/shopbackoffice-backoffice-widgets.xml`: extensions of
+  `mainSlot` (adding `warrantyPanel` with a virtual socket) and of `editorArea` (a `remove`),
+  connections to SAP's widgets, to a stub and to a virtual socket, and an import of
+  `shopbackoffice-backoffice-widgets/shopbackoffice-warranty-widgets.xml`; the panel's definition is
+  on disk in `backoffice/resources/widgets/warrantypanel/definition.xml` and extends a definition in
+  the jar. Every id and socket resolves and the files have no problems; the tests rely on that and
+  make their problems in the editor.
 - **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`, and a
   JUnit 5 `@UnitTest` class (`DefaultWarrantyFacadeTest`, with a `@ParameterizedTest`) in
   `shopfacades/testsrc`. Each tests a class of its name (`DefaultWarrantyService`,
@@ -165,7 +180,8 @@ Cases it covers:
   `advanced.properties` sets `standalone.javaoptions` with a `${…}` reference, which the test
   list gives expanded.
 - **Schema.** `bin/platform/resources/schemas/items.xsd` is a tiny schema of our own that
-  knows only what the fixture uses, for the Red Hat XML tests. Keep the fixture's
+  knows only what the fixture uses, for the Red Hat XML tests (and `schemas/widgets.xsd` in the
+  Backoffice stub's jar, above, for widgets files). Keep the fixture's
   `items.xml` files valid against SAP's element order (atomic, collection, enum, map,
   relation, item types).
 

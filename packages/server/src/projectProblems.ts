@@ -1,10 +1,11 @@
 // The problems published for a project as a whole: its configuration, and the items.xml,
-// beans.xml, Backoffice, Spring, properties and localization checks, and the review against the
-// base branch, by file.
+// beans.xml, Backoffice (config and widgets), Spring, properties and localization checks, and the
+// review against the base branch, by file.
 import { checkSettingKey } from '@vscode-hybris/core';
 import type { Diagnostic } from 'vscode-languageserver';
 import type { CheckSettings } from './checkSettings';
 import { backofficeDiagnosticsByFile } from './features/backoffice';
+import { widgetDiagnosticsByFile } from './features/backofficeWidgets';
 import { diagnosticsByFile } from './features/extensionConfig';
 import { beansDiagnosticsByFile, itemsDiagnosticsByFile } from './features/itemsChecks';
 import { localizationDiagnosticsByFile } from './features/localization';
@@ -21,6 +22,7 @@ export function projectProblemsByFile(project: ProjectState, checks: CheckSettin
     checks.applyByFile('itemsXml', itemsDiagnosticsByFile(project)),
     checks.applyByFile('beansXml', beansDiagnosticsByFile(project)),
     checks.applyByFile('backoffice', backofficeDiagnosticsByFile(project, openText)),
+    checks.applyByFile('backoffice', widgetDiagnosticsByFile(project)),
     checks.applyByFile('springXml', springDiagnosticsByFile(project)),
     checks.applyByFile('properties', propertiesDiagnosticsByFile(project)),
     checks.applyByFile('localization', localizationDiagnosticsByFile(project, isTurnedOn(checks, checkSettingKey('localization', 'missing-name')))),

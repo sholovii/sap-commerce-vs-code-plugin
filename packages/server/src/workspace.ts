@@ -51,6 +51,7 @@ import {
 import { ClassMembersIndex } from './classMembers';
 import { FileCache, parsedFileCodec, SplitCache, type Cache, type CacheCodec } from './fileCache';
 import { ImpexIndex } from './impexIndex';
+import { BackofficeWidgetFiles, type JarDefinitionCache } from './backofficeWidgets';
 import { LocalizationFiles } from './localizations';
 import { ProcessIndex } from './processIndex';
 import { PropertyUseIndex } from './propertyUses';
@@ -149,6 +150,8 @@ export class ProjectState {
   propertyUses!: PropertyUseIndex;
   /** The type localization files of the loaded extensions. */
   localizations!: LocalizationFiles;
+  /** The Backoffice widgets files and the widget, action and editor definitions. */
+  widgets!: BackofficeWidgetFiles;
   private scanner!: ComponentScanner;
   private properties?: PropertyIndex;
   private propertyValues?: Map<string, string>;
@@ -182,6 +185,8 @@ export class ProjectState {
   private readonly jarSpringFiles = new Map<string, { size: number; mtime: number; spring: SpringFile }>();
   /** The Groovy files of the own extensions, for the project-wide checks: found when first asked for, again after one comes or goes. */
   private groovyFileList: string[] | undefined;
+  /** The definitions in each jar, by its size and time, kept across loads. */
+  private readonly jarDefinitions: JarDefinitionCache = new Map();
   /** Each jar's listing, by its size and time, kept across loads. */
   private readonly jarListings = new Map<string, { size: number; mtime: number; listing: JarListing }>();
 
@@ -243,6 +248,7 @@ export class ProjectState {
     this.properties = undefined;
     this.propertyValues = undefined;
     this.localizations = new LocalizationFiles(this.model, this.openText);
+    this.widgets = new BackofficeWidgetFiles(this.model, this.openText, () => this.jarContents, this.jarDefinitions);
     this.propertyUses = new PropertyUseIndex(
       {
         model: this.model,
@@ -345,6 +351,11 @@ export class ProjectState {
       if (file.endsWith('.impex')) {
         if (change !== 'changed') this.impex.forgetFileList();
         this.propertyUses.changed(file, change);
+        continue;
+      }
+      // A Backoffice widgets file or a widget definition: the widget index, and its checks.
+      if (this.widgets.changed(file, change)) {
+        problems = true;
         continue;
       }
       // A type localization file: its keys, and what the localization checks report.

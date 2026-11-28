@@ -62,7 +62,7 @@ describe('a project that fails to load', () => {
     changed = server.notification(PROJECTS_CHANGED_NOTIFICATION);
     await server.filesChanged([{ file: 'config/localextensions.xml', type: FileChangeType.Changed }]);
     await changed;
-    expect((await serverInfo()).projects).toMatchObject([{ extensionCount: 8 }]);
+    expect((await serverInfo()).projects).toMatchObject([{ extensionCount: 10 }]);
     expect((await hover())?.contents).toMatchObject({ value: expect.stringContaining('**Warranty**: item type') });
   });
 });

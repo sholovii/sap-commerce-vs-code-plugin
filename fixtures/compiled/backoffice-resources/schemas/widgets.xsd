@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file: a tiny schema of widgets files that
+     knows only what the fixture uses, enough to check that schema validation is wired up. -->
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema" elementFormDefault="qualified">
+	<xs:element name="widgets">
+		<xs:complexType>
+			<xs:choice minOccurs="0" maxOccurs="unbounded">
+				<!-- Only in this schema, and in no fixture file: completion and validation that name it
+				     show that this schema is the one bound, not another or none. -->
+				<xs:element name="fixture-note" type="xs:string"/>
+				<xs:element name="import">
+					<xs:complexType>
+						<xs:attribute name="resource" type="xs:string" use="required"/>
+					</xs:complexType>
+				</xs:element>
+				<xs:element name="widget" type="widget"/>
+				<xs:element name="widget-extension">
+					<xs:complexType>
+						<xs:choice minOccurs="0" maxOccurs="unbounded">
+							<xs:element name="widget" type="widget"/>
+							<xs:element name="remove">
+								<xs:complexType>
+									<xs:attribute name="widgetId" type="xs:string" use="required"/>
+								</xs:complexType>
+							</xs:element>
+							<xs:element name="virtual-sockets" type="sockets"/>
+						</xs:choice>
+						<xs:attribute name="widgetId" type="xs:string" use="required"/>
+					</xs:complexType>
+				</xs:element>
+				<xs:element name="widget-connection">
+					<xs:complexType>
+						<xs:attribute name="sourceWidgetId" type="xs:string" use="required"/>
+						<xs:attribute name="outputId" type="xs:string" use="required"/>
+						<xs:attribute name="targetWidgetId" type="xs:string" use="required"/>
+						<xs:attribute name="inputId" type="xs:string" use="required"/>
+					</xs:complexType>
+				</xs:element>
+			</xs:choice>
+		</xs:complexType>
+	</xs:element>
+	<xs:complexType name="widget">
+		<xs:sequence>
+			<xs:element name="widget" type="widget" minOccurs="0" maxOccurs="unbounded"/>
+			<xs:element name="virtual-sockets" type="sockets" minOccurs="0"/>
+		</xs:sequence>
+		<xs:attribute name="id" type="xs:string" use="required"/>
+		<xs:attribute name="widgetDefinitionId" type="xs:string" use="required"/>
+		<xs:attribute name="slotId" type="xs:string"/>
+		<xs:attribute name="template" type="xs:boolean"/>
+	</xs:complexType>
+	<xs:complexType name="sockets">
+		<xs:choice minOccurs="0" maxOccurs="unbounded">
+			<xs:element name="input" type="socket"/>
+			<xs:element name="output" type="socket"/>
+		</xs:choice>
+	</xs:complexType>
+	<xs:complexType name="socket">
+		<xs:attribute name="id" type="xs:string" use="required"/>
+		<xs:attribute name="type" type="xs:string"/>
+	</xs:complexType>
+</xs:schema>

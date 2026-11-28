@@ -24,9 +24,11 @@ describe('discoverProject on fixtures/shop', () => {
     expect(project.extensions.map((e) => e.name)).toEqual([
       'core',
       'catalog',
+      'backoffice',
       'commerceservices',
       'commercefacades',
       'shopcore',
+      'shopbackoffice',
       'shopextras',
       'shopfacades',
       'shopocc',
@@ -37,9 +39,11 @@ describe('discoverProject on fixtures/shop', () => {
     expect(Object.fromEntries(project.extensions.map((e) => [e.name, e.reason]))).toEqual({
       core: 'platform',
       catalog: 'platform',
+      backoffice: 'required',
       commerceservices: 'required',
       commercefacades: 'listed',
       shopcore: 'listed',
+      shopbackoffice: 'listed',
       shopextras: 'autoload',
       shopfacades: 'listed',
       shopocc: 'listed',
@@ -49,7 +53,7 @@ describe('discoverProject on fixtures/shop', () => {
 
   it("doesn't load extensions nothing asks for", () => {
     expect(byName.has('unusedservices')).toBe(false);
-    expect(project.availableCount).toBe(9);
+    expect(project.availableCount).toBe(11);
   });
 
   it('knows where each extension lives', () => {

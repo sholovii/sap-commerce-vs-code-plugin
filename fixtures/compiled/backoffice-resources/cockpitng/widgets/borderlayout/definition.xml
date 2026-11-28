@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<widget-definition id="cockpit.widgets.borderlayout">
+	<name>Border Layout</name>
+	<sockets>
+		<input id="activate" type="java.lang.Object"/>
+	</sockets>
+</widget-definition>

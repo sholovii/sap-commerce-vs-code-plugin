@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<extensioninfo xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="extensioninfo.xsd">
+	<extension name="shopbackoffice" classprefix="Shopbackoffice" abstractclassprefix="Generated" jaloLogicFree="true">
+		<requires-extension name="backoffice"/>
+		<requires-extension name="shopcore"/>
+		<meta key="backoffice-module" value="true"/>
+	</extension>
+</extensioninfo>

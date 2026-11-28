@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<widgets xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="http://www.hybris.com/schema/cockpitng/widgets.xsd">
+
+	<import resource="shopbackoffice-backoffice-widgets/shopbackoffice-warranty-widgets.xml"/>
+
+	<!-- A panel beside the editor area, with a socket of its own. -->
+	<widget-extension widgetId="mainSlot">
+		<widget id="warrantyPanel" widgetDefinitionId="shop.backoffice.widgets.warrantypanel" slotId="east" template="false">
+			<virtual-sockets>
+				<input id="warrantyChanged" type="java.lang.Object"/>
+			</virtual-sockets>
+		</widget>
+	</widget-extension>
+
+	<widget-extension widgetId="editorArea">
+		<remove widgetId="editorToolbar"/>
+	</widget-extension>
+
+	<widget-connection sourceWidgetId="explorerTree" outputId="nodeSelected" targetWidgetId="warrantyPanel" inputId="selectedNode"/>
+	<widget-connection sourceWidgetId="warrantyPanel" outputId="warrantySelected" targetWidgetId="editorArea" inputId="inputObject"/>
+	<widget-connection sourceWidgetId="STUB_cockpit.actions.sync" outputId="syncContext" targetWidgetId="warrantyPanel" inputId="refresh"/>
+	<widget-connection sourceWidgetId="editorArea" outputId="cockpit.action.delete.success" targetWidgetId="warrantyPanel" inputId="warrantyChanged"/>
+</widgets>

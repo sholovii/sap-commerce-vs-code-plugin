@@ -4,6 +4,7 @@ import type { TextDocument } from 'vscode-languageserver-textdocument';
 import { URI } from 'vscode-uri';
 import type { ProjectState } from '../workspace';
 import { backofficeFile } from './backoffice';
+import { widgetsFile } from './backofficeWidgets';
 import { beansFile } from './beansXml';
 import { extensionInfoFile, localExtensionsFile } from './extensionConfig';
 import type { FileKind } from './fileKind';
@@ -24,6 +25,8 @@ export const FILE_KINDS: readonly FileKind[] = [
   flexibleSearchFile,
   itemsFile,
   backofficeFile,
+  // Widgets files by their root element: a module's, the Backoffice's own and the files they import.
+  widgetsFile,
   beansFile,
   localizationFile,
   propertiesFile,

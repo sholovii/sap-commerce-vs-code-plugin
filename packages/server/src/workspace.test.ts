@@ -67,7 +67,7 @@ describe('Workspace', () => {
   it('loads extensions and types', () => {
     const [project] = createWorkspace().projects;
     project!.load();
-    expect(project!.model.extensions).toHaveLength(8);
+    expect(project!.model.extensions).toHaveLength(10);
     expect(project!.types.get('Warranty')).toBeDefined();
     expect(project!.isItemsFile(shopcoreItems)).toBe(true);
   });
