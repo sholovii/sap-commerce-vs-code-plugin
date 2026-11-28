@@ -94,9 +94,10 @@ nodes nothing leads to, and process files no Spring bean loads are reported.
 
 ### Tests and ant
 
-Your extensions' JUnit tests in the Test Explorer, run through ant as the platform runs them;
-**Attach Debugger to Server**; and the common ant targets as VS Code tasks, with compiler
-errors in the Problems view.
+Your extensions' JUnit 4 and 5 tests in the Test Explorer, run and debugged through ant as the
+platform runs them (integration tests too); **Run Tests of Changed Classes** for the tests of
+what your branch changed; **Go to Test or Class**; **Attach Debugger to Server**; and the common
+ant targets as VS Code tasks, with compiler errors in the Problems view.
 
 ![The Test Explorer with a test class run through ant](packages/client/images/screenshots/test-explorer.png)
 
@@ -201,6 +202,21 @@ with the `hybris.tests` settings above (keep it outside the repo), then:
 ```bash
 HYBRIS_SMOKE_ANT_WORKSPACE=/path/to/project.code-workspace HYBRIS_SMOKE_TEST_CLASS=com.example.SomeTest npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-ant
 ```
+
+To debug one real test class through ant (the debug profile, with Debugger for Java and Red Hat
+Java already in `.vscode-test/extensions`; nothing is installed), write a `.code-workspace` with
+the project's folder and `hybris.tests.javaHome`, outside the repo, and name a class and a line a
+test method runs. It sets a breakpoint there, waits for the debug session to stop at it,
+continues, and checks the result in the Test Explorer. Use a copy of a project you may run ant
+in, and a test that needs only the database (an integration test needs the junit tenant:
+`ant yunitinit`).
+
+```bash
+HYBRIS_SMOKE_DEBUG_WORKSPACE=/path/to/copy.code-workspace HYBRIS_SMOKE_DEBUG_TEST='{"className":"com.example.SomeIntegrationTest","kind":"integration","file":"/path/to/SomeIntegrationTest.java","line":42}' npx vscode-test --config packages/client/.vscode-test.mjs --label smoke-debug
+```
+
+`HYBRIS_SMOKE_PROJECT=… npm run smoke` also shows what **Run Tests of Changed Classes** picks
+on the project's branch (`server/smoke/changedTests.smoke.ts`; `BASE=branch` names the base).
 
 To check Java navigation through Red Hat Java (installed into `.vscode-test` with Test Runner
 for Java), write a `.code-workspace` for the project with only its folder and

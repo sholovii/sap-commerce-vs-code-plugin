@@ -243,7 +243,7 @@
           "hybris.review.baseBranch": {
             "type": "string",
             "default": "",
-            "markdownDescription": "The branch **Review Type System Changes** and the `typeSystemChanges` checks compare with, from where this branch left it (the merge base), for example `develop` or `origin/release/2026.1` (a name without `origin/` is tried locally, then on origin). Empty: `origin/HEAD`, else `main`, `master` or `develop`. Read with git, only in a trusted workspace."
+            "markdownDescription": "The branch **Review Type System Changes**, the `typeSystemChanges` checks and **Run Tests of Changed Classes** compare with, from where this branch left it (the merge base), for example `develop` or `origin/release/2026.1` (a name without `origin/` is tried locally, then on origin). Empty: `origin/HEAD`, else `main`, `master` or `develop`. Read with git, only in a trusted workspace."
           }
         }
       },
@@ -2864,6 +2864,17 @@
         "icon": "$(debug-alt)"
       },
       {
+        "command": "hybris.tests.runChanged",
+        "title": "Run Tests of Changed Classes",
+        "category": "SAP Commerce",
+        "icon": "$(git-compare)"
+      },
+      {
+        "command": "hybris.tests.goToTestOrClass",
+        "title": "Go to Test or Class",
+        "category": "SAP Commerce"
+      },
+      {
         "command": "hybris.impex.rowToFlexibleSearch",
         "title": "Open Row as FlexibleSearch Query",
         "category": "SAP Commerce"
@@ -2977,6 +2988,14 @@
           "when": "hybris.active"
         },
         {
+          "command": "hybris.tests.runChanged",
+          "when": "hybris.active"
+        },
+        {
+          "command": "hybris.tests.goToTestOrClass",
+          "when": "hybris.active && editorLangId == java"
+        },
+        {
           "command": "hybris.impex.rowToFlexibleSearch",
           "when": "hybris.active && editorLangId == impex"
         },
@@ -3062,6 +3081,11 @@
           "command": "hybris.java.goToDeclaration",
           "when": "hybris.active && editorLangId == java",
           "group": "navigation@90"
+        },
+        {
+          "command": "hybris.tests.goToTestOrClass",
+          "when": "hybris.active && editorLangId == java",
+          "group": "navigation@91"
         }
       ]
     },

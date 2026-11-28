@@ -1,7 +1,11 @@
 #!/bin/bash
 # Synthetic fixture for vscode-hybris tests. Not an SAP file and not ant.
-# Prints what it was asked and writes a JUnit report for DefaultWarrantyServiceTest:
-# passing, or failing at line 15 when HYBRIS_FAKE_RESULT=fail.
+# Prints what it was asked and writes a JUnit report for the classes named in
+# -Dtestclasses.packages (DefaultWarrantyServiceTest when none is): passing, or
+# DefaultWarrantyServiceTest failing at line 15 when HYBRIS_FAKE_RESULT=fail. The JUnit 5 class
+# gets the names the platform's JUnit 5 launcher writes (`method()`), and is left out of the
+# report when HYBRIS_FAKE_NO_JUNIT5=1 (as the legacy runner leaves it out).
+# With a debug agent in -Dstandalone.javaoptions, prints the line the agent prints.
 echo "fake ant $*"
 echo "JAVA_HOME=${JAVA_HOME:-unset}"
 hybris="$(cd "$(dirname "$0")/../../../.." && pwd)"
@@ -9,6 +13,17 @@ hybris="$(cd "$(dirname "$0")/../../../.." && pwd)"
 if [ -n "$HYBRIS_FAKE_JAVAC" ]; then
   echo "    [javac] $hybris/bin/custom/shop/shopcore/src/com/example/shop/core/warranty/WarrantyService.java:3: error: cannot find symbol"
 fi
+packages=""
+for arg in "$@"; do
+  case "$arg" in
+    -Dtestclasses.packages=*) packages="${arg#-Dtestclasses.packages=}" ;;
+    -Dstandalone.javaoptions=*)
+      port="$(echo "$arg" | sed -n 's/.*-agentlib:jdwp=[^ ]*address=127\.0\.0\.1:\([0-9]*\).*/\1/p')"
+      if [ -n "$port" ]; then echo "[yunitlauncher] Listening for transport dt_socket at address: $port"; fi
+      ;;
+  esac
+done
+[ -z "$packages" ] && packages="com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest"
 mkdir -p "$hybris/log/junit"
 failure=""
 if [ "$HYBRIS_FAKE_RESULT" = "fail" ]; then
@@ -17,12 +32,28 @@ if [ "$HYBRIS_FAKE_RESULT" = "fail" ]; then
 	at com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest.returnsNoWarrantiesForUnknownProduct(DefaultWarrantyServiceTest.java:15)
 </failure>'
 fi
-cat > "$hybris/log/junit/TESTS-TestSuites.xml" <<EOF
-<?xml version="1.0" encoding="UTF-8" ?>
-<testsuites>
-  <testsuite name="DefaultWarrantyServiceTest" package="com.example.shop.core.warranty.impl" tests="1">
-    <testcase classname="com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest" name="returnsNoWarrantiesForUnknownProduct" time="0.012">$failure</testcase>
-  </testsuite>
-</testsuites>
-EOF
+{
+  echo '<?xml version="1.0" encoding="UTF-8" ?>'
+  echo '<testsuites>'
+  case ",$packages," in *,com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest,*)
+    echo '  <testsuite name="DefaultWarrantyServiceTest" package="com.example.shop.core.warranty.impl" tests="1">'
+    echo "    <testcase classname=\"com.example.shop.core.warranty.impl.DefaultWarrantyServiceTest\" name=\"returnsNoWarrantiesForUnknownProduct\" time=\"0.012\">$failure</testcase>"
+    echo '  </testsuite>' ;;
+  esac
+  case ",$packages," in *,com.example.shop.core.warranty.impl.DefaultWarrantyServiceIntegrationTest,*)
+    echo '  <testsuite name="DefaultWarrantyServiceIntegrationTest" package="com.example.shop.core.warranty.impl" tests="1">'
+    echo '    <testcase classname="com.example.shop.core.warranty.impl.DefaultWarrantyServiceIntegrationTest" name="serviceIsWired" time="0.2"></testcase>'
+    echo '  </testsuite>' ;;
+  esac
+  case ",$packages," in *,com.example.shop.facades.warranty.impl.DefaultWarrantyFacadeTest,*)
+    if [ -z "$HYBRIS_FAKE_NO_JUNIT5" ]; then
+      echo '  <testsuite name="DefaultWarrantyFacadeTest" package="com.example.shop.facades.warranty.impl" tests="3">'
+      echo '    <testcase classname="com.example.shop.facades.warranty.impl.DefaultWarrantyFacadeTest" name="returnsNoWarrantiesForUnknownProduct()" time="0.003"></testcase>'
+      echo '    <testcase classname="com.example.shop.facades.warranty.impl.DefaultWarrantyFacadeTest" name="returnsNoWarrantiesForAnyCode(String)[1]" time="0.001"></testcase>'
+      echo '    <testcase classname="com.example.shop.facades.warranty.impl.DefaultWarrantyFacadeTest" name="returnsNoWarrantiesForAnyCode(String)[2]" time="0.001"></testcase>'
+      echo '  </testsuite>'
+    fi ;;
+  esac
+  echo '</testsuites>'
+} > "$hybris/log/junit/TESTS-TestSuites.xml"
 echo "BUILD SUCCESSFUL"

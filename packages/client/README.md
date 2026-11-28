@@ -26,7 +26,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 - **Type localization files:** keys go to the type or attribute they name, complete and are
   checked; the hover in `items.xml` shows a type's names in each language.
 - **Business processes, Backoffice config, `localextensions.xml`:** navigation and checks.
-- **Tests and ant:** JUnit tests in the Test Explorer, run through ant; ant targets as tasks.
+- **Tests and ant:** JUnit 4 and 5 tests in the Test Explorer, run and debugged through ant; the
+  tests of what the branch changed; from a class to its test; ant targets as tasks.
 
 ![A hover on a type in items.xml: where it's created and extended, its supertypes, table and attributes](images/screenshots/items-xml-hover.png)
 
@@ -51,7 +52,8 @@ The screenshots are of the synthetic test project the extension's tests use.
   - **Language Support for Java** by Red Hat: Java navigation into SAP's classes in jars
     (after **SAP Commerce: Set Up Java Navigation**), and links in its Java hovers.
   - **Test Runner for Java**: runs unit tests on that classpath, from the editor.
-  - **Debugger for Java**: for **Attach Debugger to Server**.
+  - **Debugger for Java**: for **Attach Debugger to Server** and the debug profiles of the
+    Test Explorer.
 
 ## Features
 
@@ -554,6 +556,33 @@ published there at all.
   through ant (`ant unittests`, `ant integrationtests`, …), filtered to what you picked;
   results, failure messages and failing lines come from ant's JUnit report. Running tests
   is turned off until the workspace is trusted.
+- **JUnit 5**: a class that imports `org.junit.jupiter` (`@Test`, `@ParameterizedTest`,
+  `@RepeatedTest`) is listed and run like a JUnit 4 class, as long as it has one of SAP's
+  test annotations. Since 2211 the platform runs tests through the JUnit 5 launcher, with the
+  Jupiter and Vintage engines (`tests.runner.legacy=false`, the default). With
+  `tests.runner.legacy=true` ant runs JUnit 4 and Spock only: a JUnit 5 class then gets no
+  result, and the Test Explorer says why. A parameterized method's runs count as one result,
+  the worst of them.
+- **Debug profiles** (**Debug Test** in the Test Explorer and the editor), one per test kind,
+  for unit and integration tests alike: ant runs as for a run, and the test JVM starts waiting
+  for a debugger on a free port of `127.0.0.1`. When it says it listens, Debugger for Java
+  attaches, and your breakpoints are hit; the results come in as for a run. The JDWP agent is
+  added to `standalone.javaoptions`, the property the platform starts the test JVM with
+  (the `jvmargs` of its `yunit` macro): the value that wins in your properties is passed again
+  whole, with the agent at the end, so the heap and other options stay. A debug agent already
+  in it is taken out. Needs Debugger for Java (and Red Hat Java, which it runs in). Stopping
+  the run stops ant.
+- **SAP Commerce: Run Tests of Changed Classes**: runs the tests of the Java files your branch
+  changed against its base, uncommitted and untracked files included: a changed test class
+  itself, and for a changed class `Foo` the tests `FooTest`, `FooUnitTest` and
+  `FooIntegrationTest` in the same extension (those in `Foo`'s package, or elsewhere in the
+  extension when its package has none). The base is the one of the review of type system
+  changes (`hybris.review.baseBranch`, else `origin/HEAD`, `main`, `master` or `develop`);
+  git is read when you run the command, and only in a trusted workspace. Unit and integration
+  tests each get their ant run.
+- **SAP Commerce: Go to Test or Class** (in a Java file, also in the editor's context menu): from
+  a class to its test by the same names, or from a test to its class, in the same extension.
+  With several, it asks which; with none, it says so.
 - **SAP Commerce: Attach Debugger to Server** attaches Debugger for Java to
   `hybrisserver.sh debug`, on the port from the `tomcat.debugjavaoptions` that wins (see
   Configuration properties).
@@ -571,7 +600,7 @@ published there at all.
 | `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. `HYBRIS_OPT_CONFIG_DIR` is also the optional config folder the configuration properties read last. |
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
-| `hybris.review.baseBranch` | empty | The branch the review of type system changes compares with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
+| `hybris.review.baseBranch` | empty | The branch the review of type system changes and **Run Tests of Changed Classes** compare with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
 
 ### Checks
@@ -655,6 +684,8 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Refresh Extensions | Read the extension list again |
 | SAP Commerce: Show Language Server Info | What the language server found |
 | SAP Commerce: Attach Debugger to Server | Attach to a server started in debug mode |
+| SAP Commerce: Run Tests of Changed Classes | Run the tests of the Java files the branch changed against its base |
+| SAP Commerce: Go to Test or Class | In Java: from a class to its test, or from a test to its class |
 | SAP Commerce: Open Row as FlexibleSearch Query | In an ImpEx file: the query for the row under the cursor |
 | SAP Commerce: Move ImpEx Column Left, Move ImpEx Column Right | In an ImpEx file: move the column under the cursor, its values with it |
 | SAP Commerce: Insert ImpEx Column After | In an ImpEx file: an empty column after the one under the cursor |
@@ -677,6 +708,12 @@ Click **SAP Commerce** in the status bar to see what was found.
 - Not tried on Windows yet. Paths, drive letters and the ant command (`setantenv.bat`,
   `ant.bat`) are handled, but haven't been run there.
 - Ant's test targets don't compile; build first, or turn on `hybris.tests.buildFirst`.
+- Tests in a Backoffice extension's `backoffice/testsrc` aren't listed in the Test Explorer, so
+  Run Tests of Changed Classes doesn't pick them. `@TestFactory` and `@TestTemplate` methods
+  aren't listed (the class still runs whole).
+- A debug run was tried on a copy of a 2211 project, not on every layout. Debugger for Java
+  stops at breakpoints by class and line; without **Set Up Java Navigation** the stack shows no
+  source for the test's frames.
 - Queries built in Java from variables are checked only where they're known.
 - Beans that Java declares are read as Spring reads them in the common cases, not all of them:
   your own stereotype annotations (an annotation that carries `@Component`), the filters of

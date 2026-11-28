@@ -90,6 +90,18 @@ One minor version per phase of the plan.
 - Check `springXml.unknownField`: a mapping field the DTO and its superclasses don't have, which
   makes OCC fail every request that reaches that level (`Incorrect field:'…'`), with the closest
   fields as quick fixes.
+- Tests: JUnit 5 classes get their results (the platform's JUnit 5 launcher names methods
+  `name()`, which were missed), `@ParameterizedTest` and `@RepeatedTest` methods are listed, and a
+  JUnit 5 class without results says that `tests.runner.legacy=true` leaves it out. A method the
+  report doesn't have is an error with a message, not a test with no result.
+- Debug profiles for ant runs, one per test kind: the test JVM waits for a debugger on a free
+  port (a JDWP agent added to `standalone.javaoptions`, kept as the properties set it), and
+  Debugger for Java attaches when it listens. Integration tests can be debugged now.
+- **SAP Commerce: Run Tests of Changed Classes**: the tests of the Java files the branch changed
+  against its base (`hybris.review.baseBranch`, as the review uses it), uncommitted files
+  included: a changed test, and `FooTest`, `FooUnitTest` or `FooIntegrationTest` for a changed
+  `Foo` in its extension.
+- **SAP Commerce: Go to Test or Class**: from a class to its test by those names, and back.
 
 ## 0.17.0
 

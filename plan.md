@@ -8,7 +8,9 @@ hover, script lines, the column of a value and column commands; not tried by han
 Extension Development Host), 19.5 done (type localization files; rules read in SAP's classes,
 not tried on a started server or by hand in the Extension Development Host), 19.7 done (OCC
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
-the Extension Development Host).
+the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
+class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
+not tried by hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -188,7 +190,7 @@ docs/        spike results and decisions
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
-| 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | todo |
+| 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | todo |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
@@ -2812,6 +2814,81 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   names, within the extension.
 - Done when a breakpoint in an integration test of the ant project is hit, and the changed-tests
   run picks the right classes on a branch of each reference project.
+- Outcome: in `core/testRunning`, `testNames.ts` (`testNamesOf`, `classNamesOfTest`,
+  `pickChangedTests`: a changed test itself; for a changed `Foo` its `FooTest`, `FooUnitTest` and
+  `FooIntegrationTest` in the same extension, those in `Foo`'s package when there are any there;
+  a deleted class still picks its tests, a deleted test isn't run), `withDebugAgent` and
+  `listeningPort` in `debugPort.ts`, `resultsOfMethod` in `junitReport.ts`, and in discovery a
+  `junit5` flag and `@ParameterizedTest` / `@RepeatedTest` methods. In the server,
+  `testsOfChanges.ts` with the requests `hybris/changedTests` (git read when asked, with
+  `changedFiles.ts` as 19.3 reads it, only in a trusted workspace; the client passes
+  `hybris.review.baseBranch`, so the review's setting is reused) and `hybris/testOrClass`; the
+  path mapping of 19.3 moved to `changedFiles.ts` (`projectPaths`); the test list carries
+  `standalone.javaoptions` as the properties expand it. In the client, a debug profile per test
+  kind next to each run profile, **Run Tests of Changed Classes** and **Go to Test or Class**
+  (`tests/testCommands.ts`).
+  What the platform does, read in the 2211 platform's `resources/ant/testing.xml` (the same in
+  both projects) and in `yant.jar` with javap: `annotationtests` finds classes by SAP's class
+  annotations only (`TestClassesUtil` and `YTests` map `unittests` to `@UnitTest` and so on), and
+  with `tests.runner.legacy=false`, the default in the platform's `project.properties`, the
+  `yunit` macro runs them through `yunitlauncher` (`JUnitLauncherTask`, one forked JVM, the
+  Jupiter and Vintage engines of `ext/core/lib`); with `true` it's `yunitint`, which the
+  property's comment says runs JUnit 4 and Spock only. So JUnit 5 classes with `@UnitTest` run,
+  and what 6.8 left out was its own command-line runs. Found in the first run: the launcher's
+  report names a JUnit 5 method `name()` (`name(String)[1]` for a parameterized one), which the
+  Test Explorer didn't match, so every method of a JUnit 5 class showed no result; now matched,
+  a parameterized method's runs counted as one (the worst), and a method the report lacks is an
+  error with a message. A JUnit 5 class with no results says that `tests.runner.legacy=true`
+  leaves it out. The test JVM's options: the macro's `jvmargs` default is
+  `${standalone.javaoptions} ${standalone.jdkmodulesexports} -Ddeployed.server.type=… -javaagent:…`,
+  and nothing else of the test targets reads `standalone.javaoptions` (`yrun`, which also does,
+  runs only in `yunitinit` and the like). A `-D` on ant's command line wins over the platform's
+  properties, so the debug run passes `-Dstandalone.javaoptions=<the winning value, expanded>
+  -agentlib:jdwp=transport=dt_socket,server=y,suspend=y,address=127.0.0.1:<free port>`, and the
+  agent's line `Listening for transport dt_socket at address: <port>` comes through ant's output
+  (`[yunitlauncher] …`), which is when Debugger for Java attaches. A debug agent already in the
+  value is taken out; if Debugger for Java doesn't attach, ant is stopped, since the JVM would
+  wait for ever.
+  Run in a copy of the Gradle project (2211-jdk21, HSQLDB, ant from the platform), each class read
+  first: by hand, a pure JUnit 5 unit test through `ant unittests`: 6 of 6 passed in 29 s, in the
+  report as `name()`; the same with the JDWP agent: the port opened 7 s after ant started, `jdb`
+  attached and continued, 6 of 6 passed; `ant yunitinit` (94 s), then an integration test that only
+  imports ImpEx and runs a Groovy script on the junit tenant: 2 of 2 in 33 s. Through the
+  extension: the profile `smoke-debug` (`client/test/debugTests.test.ts`, only with its variables)
+  sets a breakpoint in that integration test, starts the debug profile, waits for the session's
+  `stopped` event, checks the frame (the reason `breakpoint`, the line, the class), continues and
+  checks the class passed in the Test Explorer: passed in three runs of three; the debugger
+  attached 9 / 9 / 9 s after the start, stopped at the breakpoint after 37–38 s, 43–44 s in all.
+  Without Set Up Java Navigation the frame has no source (Red Hat Java has the file in no
+  project), but the breakpoint is set and hit by class and line. `smoke-ant` on the copy: the JUnit
+  5 class through the Test Explorer, 6 of 6 methods passed (35 s); and, in a git repository made in
+  the copy for it, Run Tests of Changed Classes with one changed class picked its JUnit 5 test,
+  which passed (git 49 ms). Tests in a Backoffice extension's `backoffice/testsrc` aren't found by
+  ant (`ant unittests` on one says "No tests found!"), so they stay out of the Test Explorer and the
+  picking.
+  The picking on the reference projects, read-only (`server/smoke/changedTests.smoke.ts`, the
+  server's code, git as `changedFiles.ts` runs it): the Gradle project, `develop` against
+  `origin/main`: 177 changed files, 33 Java, 3 tests picked (two changed tests whose classes
+  changed too, and a changed test); of the other 28, 15 are the extensions' constants classes, 4 are
+  the `…Test` classes extgen writes, without SAP's annotations (ant doesn't run them either), 2 are
+  a Backoffice class and its test in `backoffice/src` and `backoffice/testsrc` (see above), and 7
+  (services, managers and controllers extgen writes, an action) have no test of their name and
+  none that names them; right. The ant project, a feature branch with its owner's
+  uncommitted changes, against its base branch: 25 changed files, 6 Java, 1 test picked
+  (a new service and its new test); the other 5 have no test that names them; right. Timings
+  (three runs): the lookup 111–178 ms on the Gradle project (git 88–151 ms) and 280–332 ms on the
+  ant project (git 237–286 ms).
+  Tests: unit tests of the names, the picking, the report names, the debug agent and JUnit 5
+  discovery; over the protocol, a temporary repository from the shop fixture (a class changed and
+  committed, a test changed and not, an untrusted workspace) and Go to Test or Class; extension
+  tests on the fixture (a JUnit 5 class `shopfacades`' `DefaultWarrantyFacadeTest`, the fake ant
+  writing the launcher's names and the agent's line): the JUnit 5 results, the message without
+  them, the debug profile's arguments and attach (the attach replaced), the message without
+  Debugger for Java, the command on a changed class (against `HEAD`), without a base, and the way
+  from a class to its test and back. Left out: `@TestFactory` and `@TestTemplate` methods
+  (the class still runs), tests in `backoffice/testsrc`, a debug run of several installations at
+  once (each gets its own port and session, not tried). **The ant project itself wasn't tried**:
+  no ant or debugger runs there; **not tried by hand in the Extension Development Host**.
 
 **19.9 Small additions** (5–6.5 days). Needs: –.
 Each piece stands alone; take them in any order, one commit each.

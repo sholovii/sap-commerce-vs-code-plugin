@@ -2,12 +2,11 @@
 // branch changes, as they were at the merge base (read with git, in the background), compared
 // with the project's type system now (the editor's text where a file is open). The problems go to
 // the Problems view as the typeSystemChanges checks; the summary is a Markdown page.
-import { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { compareTypeSystems, isInside, LineIndex, parseItemsXml, readText, type ItemsFile, type Location, type TypeSystemDifference } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 import { URI } from 'vscode-uri';
-import { changedFiles, fileAtCommit, resolveBase, type ChangedFile, type GitBase } from './changedFiles';
+import { changedFiles, fileAtCommit, projectPaths, realPath, resolveBase, type ChangedFile, type GitBase } from './changedFiles';
 import type { ReviewStatus } from './protocol';
 import type { OpenDocumentText, ProjectState } from './workspace';
 
@@ -57,7 +56,7 @@ export class TypeSystemReview {
     }
     const base = result.base;
     const changed = await changedFiles(base);
-    const toProject = this.pathMapper(base.root);
+    const toProject = projectPaths(this.project.layout.hybrisDir, base.root);
     const headFiles = new Map(this.project.types.files.map((f) => [f.file, f]));
     const baseFiles = new Map<string, ItemsFile | null>();
     const wanted = new Map<string, string>();
@@ -66,7 +65,7 @@ export class TypeSystemReview {
       if (projectFile && ITEMS_FILE.test(projectFile) && this.project.contains(projectFile)) wanted.set(projectFile, file);
     }
     const changedItems = new Set(wanted.keys());
-    for (const open of openFiles) if (headFiles.has(open) && !wanted.has(open)) wanted.set(open, this.realPath(open));
+    for (const open of openFiles) if (headFiles.has(open) && !wanted.has(open)) wanted.set(open, realPath(open));
     for (const [projectFile, gitFile] of wanted) {
       const extension = headFiles.get(projectFile)?.extension ?? ITEMS_FILE.exec(projectFile)?.[1];
       if (!extension) continue;
@@ -159,25 +158,6 @@ export class TypeSystemReview {
   private fingerprint(): string {
     const files = [...this.baseFiles].map(([file, parsed]) => `${file}=${parsed ? 'y' : 'n'}`).join(',');
     return JSON.stringify(this.status) + files;
-  }
-
-  /** git gives real paths (macOS: /private/var for /var); the project has its own. */
-  private pathMapper(root: string): (file: string) => string | undefined {
-    const hybrisDir = this.project.layout.hybrisDir;
-    const realHybris = this.realPath(hybrisDir);
-    return (file) => {
-      if (isInside(realHybris, file)) return path.join(hybrisDir, path.relative(realHybris, file));
-      return isInside(root, file) ? file : undefined;
-    };
-  }
-
-  private realPath(file: string): string {
-    try {
-      return realpathSync.native(file);
-    } catch {
-      const parent = path.dirname(file);
-      return parent === file ? file : path.join(this.realPath(parent), path.basename(file));
-    }
   }
 
   private rootElement(file: string): Location | undefined {

@@ -8,7 +8,9 @@
 // through a shell; the configured branch is checked before it's passed, and the options below turn
 // off what the repository's config could run for these read-only commands.
 import { execFile } from 'node:child_process';
+import { realpathSync } from 'node:fs';
 import path from 'node:path';
+import { isInside } from '@vscode-hybris/core';
 
 export interface GitBase {
   /** The repository's top folder. */
@@ -141,5 +143,27 @@ export async function fileAtCommit(base: GitBase, commit: string, file: string):
     return await git(base.root, ['show', '--no-textconv', `${commit}:${relative}`]);
   } catch {
     return undefined;
+  }
+}
+
+/**
+ * Maps git's paths to the project's: git gives real paths (macOS: /private/var for /var), the
+ * project has its own. Undefined for a file outside both.
+ */
+export function projectPaths(hybrisDir: string, root: string): (file: string) => string | undefined {
+  const realHybris = realPath(hybrisDir);
+  return (file) => {
+    if (isInside(realHybris, file)) return path.join(hybrisDir, path.relative(realHybris, file));
+    return isInside(root, file) ? file : undefined;
+  };
+}
+
+/** The real path of a file, or of its nearest folder that exists with the rest appended. */
+export function realPath(file: string): string {
+  try {
+    return realpathSync.native(file);
+  } catch {
+    const parent = path.dirname(file);
+    return parent === file ? file : path.join(realPath(parent), path.basename(file));
   }
 }

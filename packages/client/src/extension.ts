@@ -29,6 +29,7 @@ import { classNameAt, findClassWithJava, redHatJavaAnswers, registerJavaHoverLin
 import { downloadLibrarySources, type LibrarySourcesOptions } from './librarySources';
 import { setUpJavaNavigation, watchJavaNavigation, type JavaNavigationStatus, type JavaSetupOptions } from './javaSetup';
 import type { JavaNavigationState } from './javaSetupOffer';
+import { goToTestOrClass, runChangedTests } from './tests/testCommands';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
@@ -100,6 +101,10 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     ),
     vscode.commands.registerCommand('hybris.showLocations', showLocations),
     vscode.commands.registerCommand('hybris.attachDebugger', () => attachDebugger(layouts)),
+    vscode.commands.registerCommand('hybris.tests.runChanged', () => runChangedTests(languageClient, tests)),
+    vscode.commands.registerCommand('hybris.tests.goToTestOrClass', (options?: { uri?: vscode.Uri; choose?: string } | vscode.Uri) =>
+      goToTestOrClass(languageClient, options instanceof vscode.Uri ? { uri: options } : (options ?? {})),
+    ),
     vscode.commands.registerCommand('hybris.impex.rowToFlexibleSearch', () => openRowQuery(languageClient)),
     vscode.commands.registerCommand('hybris.impex.moveColumnLeft', () => editColumn(languageClient, 'moveLeft')),
     vscode.commands.registerCommand('hybris.impex.moveColumnRight', () => editColumn(languageClient, 'moveRight')),

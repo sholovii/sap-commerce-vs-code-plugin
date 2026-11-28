@@ -143,11 +143,19 @@ Cases it covers:
   tree, a list view (a path column and a renderer column), an editor area, an advanced search
   and a create wizard for `Warranty`, merged by type and by module. It has no problems; the
   tests rely on that.
-- **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`.
+- **Tests.** One `@UnitTest` and one `@IntegrationTest` class in `shopcore/testsrc`, and a
+  JUnit 5 `@UnitTest` class (`DefaultWarrantyFacadeTest`, with a `@ParameterizedTest`) in
+  `shopfacades/testsrc`. Each tests a class of its name (`DefaultWarrantyService`,
+  `DefaultWarrantyFacade`), for Go to Test or Class and the tests of changed classes.
   `bin/platform/setantenv.sh` and `bin/platform/apache-ant/bin/ant` are fakes: the "ant"
-  writes a JUnit report for `DefaultWarrantyServiceTest` into `hybris/log/junit` (ignored by
-  git), failing when `HYBRIS_FAKE_RESULT=fail`, and prints a javac error the way ant does when
-  `HYBRIS_FAKE_JAVAC` is set (for the ant tasks' problem matcher).
+  writes a JUnit report into `hybris/log/junit` (ignored by git) for the classes named in
+  `-Dtestclasses.packages` (`DefaultWarrantyServiceTest` when none is), the JUnit 5 class with
+  the names the platform's JUnit 5 launcher writes (`name()`, `name(String)[1]`) and left out
+  when `HYBRIS_FAKE_NO_JUNIT5` is set, failing when `HYBRIS_FAKE_RESULT=fail`; prints the JDWP
+  agent's "Listening" line when `-Dstandalone.javaoptions` has one; and prints a javac error the
+  way ant does when `HYBRIS_FAKE_JAVAC` is set (for the ant tasks' problem matcher).
+  `advanced.properties` sets `standalone.javaoptions` with a `${…}` reference, which the test
+  list gives expanded.
 - **Schema.** `bin/platform/resources/schemas/items.xsd` is a tiny schema of our own that
   knows only what the fixture uses, for the Red Hat XML tests. Keep the fixture's
   `items.xml` files valid against SAP's element order (atomic, collection, enum, map,

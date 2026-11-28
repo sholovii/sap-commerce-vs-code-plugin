@@ -21,6 +21,7 @@ export * from './spring/springXml';
 export * from './testRunning/junitReport';
 export * from './testRunning/testDiscovery';
 export * from './testRunning/debugPort';
+export * from './testRunning/testNames';
 export * from './impex/parser';
 export * from './impex/analysis';
 export * from './impex/navigation';

@@ -31,6 +31,7 @@ import { quickFixes } from './features/quickFixes';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
 import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
+  CHANGED_TESTS_REQUEST,
   COMPILED_BEAN_CLASS_REQUEST,
   EXTENSIONS_REQUEST,
   GIT_CHANGED,
@@ -46,6 +47,7 @@ import {
   XML_LANGUAGES,
   SERVER_NAME,
   TESTS_REQUEST,
+  TEST_OR_CLASS_REQUEST,
   TYPES_REQUEST,
   TYPE_SYSTEM_REVIEW_REQUEST,
   WORKSPACE_TRUSTED,
@@ -58,6 +60,7 @@ import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps
 import { projectCheckFiles } from './projectChecks';
 import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
+import { changedTestsOf, testOrClassOf } from './testsOfChanges';
 import { reviewMarkdown, TypeSystemReview } from './typeSystemReview';
 import { Workspace, type DiskChange, type LoadStats, type ProjectState } from './workspace';
 
@@ -377,10 +380,39 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         hybrisDir: p.layout.hybrisDir,
         ...(p.layout.platformDir ? { platformDir: p.layout.platformDir } : {}),
         junitDir: path.join(p.layout.hybrisDir, 'log', 'junit'),
+        ...javaOptionsOf(p),
         tests: discoverTests(p.model),
       })) ?? []
     );
   });
+
+  // Reads git now, so the answer waits for it (a fraction of a second); only in a trusted workspace.
+  connection.onRequest(CHANGED_TESTS_REQUEST, async (params) => {
+    await ready;
+    const branch = params?.baseBranch !== undefined ? params.baseBranch || undefined : baseBranch;
+    const answers = [];
+    for (const project of workspace?.projects ?? []) {
+      const answer = await changedTestsOf(project, gitAllowed, branch);
+      connection.console.info(
+        `${project.layout.hybrisDir}: tests of changed classes ${answer.state === 'ready' ? `against ${answer.ref}: ${answer.tests.length} of ${answer.changedJavaFiles} changed Java files (git ${answer.gitMs} ms)` : `off: ${answer.reason}`}`,
+      );
+      answers.push(answer);
+    }
+    return answers;
+  });
+
+  connection.onRequest(TEST_OR_CLASS_REQUEST, async ({ textDocument }) => {
+    await ready;
+    const file = fileOf(textDocument.uri);
+    const project = file ? workspace?.projectFor(file) : undefined;
+    if (!file || !project) return { found: [], reason: 'This file is not in an SAP Commerce installation of the workspace.' };
+    return testOrClassOf(project, file);
+  });
+
+  function javaOptionsOf(project: ProjectState): { javaOptions?: string } {
+    const value = project.propertyIndex().expanded('standalone.javaoptions');
+    return value === undefined ? {} : { javaOptions: value };
+  }
 
   connection.onRequest(EXTENSIONS_REQUEST, async () => {
     await ready;

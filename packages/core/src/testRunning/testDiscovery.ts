@@ -37,6 +37,8 @@ export interface TestClass {
   file: string;
   extension: string;
   kind: TestKind;
+  /** Written for JUnit 5 (imports `org.junit.jupiter`): only the platform's JUnit 5 launcher runs it. */
+  junit5?: boolean;
   /** The class name in its declaration. */
   range: Range;
   methods: TestMethod[];
@@ -58,7 +60,7 @@ export function parseTestClass(text: string, file: string, extension: string): T
   const packageName = /\bpackage\s+([\w.]+)\s*;/.exec(code)?.[1];
   const methods: TestMethod[] = [];
   const methodPattern =
-    /@(?:org\.junit\.)?Test\b(?:\s*\([^)]*\))?\s*(?:@[\w.]+(?:\s*\([^)]*\))?\s*)*(?:(?:public|protected|private|static|final)\s+)*void\s+([\p{L}_$][\p{L}\p{N}_$]*)\s*\(/gu;
+    /@(?:org\.junit\.(?:jupiter\.api\.|jupiter\.params\.)?)?(?:Test|ParameterizedTest|RepeatedTest)\b(?:\s*\([^)]*\))?\s*(?:@[\w.]+(?:\s*\([^)]*\))?\s*)*(?:(?:public|protected|private|static|final)\s+)*void\s+([\p{L}_$][\p{L}\p{N}_$]*)\s*\(/gu;
   for (const m of code.matchAll(methodPattern)) {
     const method = m[1]!;
     const start = m.index + m[0].lastIndexOf(method);
@@ -70,6 +72,7 @@ export function parseTestClass(text: string, file: string, extension: string): T
     file,
     extension,
     kind: ANNOTATIONS[annotation[1]!]!,
+    ...(/\borg\.junit\.jupiter\./.test(code) ? { junit5: true } : {}),
     range: lines.range({ start: nameStart, end: nameStart + name.length }),
     methods,
   };

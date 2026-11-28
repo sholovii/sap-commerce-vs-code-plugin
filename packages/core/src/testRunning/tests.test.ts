@@ -55,6 +55,7 @@ describe('discoverTests on fixtures/shop', () => {
     expect(discoverTests(project).map((t) => `${t.kind}:${t.simpleName}:${t.methods.map((m) => m.name).join(',')}`)).toEqual([
       'integration:DefaultWarrantyServiceIntegrationTest:serviceIsWired',
       'unit:DefaultWarrantyServiceTest:returnsNoWarrantiesForUnknownProduct',
+      'unit:DefaultWarrantyFacadeTest:returnsNoWarrantiesForUnknownProduct,returnsNoWarrantiesForAnyCode',
     ]);
   });
 });

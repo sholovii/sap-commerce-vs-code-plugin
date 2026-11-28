@@ -2,7 +2,7 @@
 // notification with the types of its parameters and result, which both sides use, so they can't
 // disagree. Bundled into both the extension and the server: at runtime this imports only
 // vscode-jsonrpc's message types, which both bundles have already (no server or client library).
-import type { ExtensionArea, HybrisLayout, ImpexColumnCommand, JavaClasspath, LoadReason, PackedClassFolder, Range, TestClass, TypeKind } from '@vscode-hybris/core';
+import type { ExtensionArea, HybrisLayout, ImpexColumnCommand, JavaClasspath, LoadReason, PackedClassFolder, Range, TestClass, TestKind, TypeKind } from '@vscode-hybris/core';
 import { NotificationType0, RequestType, RequestType0 } from 'vscode-jsonrpc';
 import type { Command, Position, TextDocumentPositionParams, TextEdit } from 'vscode-languageserver';
 
@@ -94,7 +94,45 @@ export interface TestListEntry {
   platformDir?: string;
   /** Folder of the JUnit reports ant writes. */
   junitDir: string;
+  /**
+   * `standalone.javaoptions` as the platform reads it (expanded): the test targets start the test
+   * JVM with these, so a debug run passes them again with a debug agent added.
+   */
+  javaOptions?: string;
   tests: TestClass[];
+}
+
+/**
+ * Custom request: the tests of the files changed against the base branch (as the review reads it),
+ * per project. Reads git now. `baseBranch` is hybris.review.baseBranch as the client reads it at
+ * the time (the server's copy may lag a change of the setting).
+ */
+export const CHANGED_TESTS_REQUEST = new RequestType<{ baseBranch?: string }, ChangedTestsEntry[], void>('hybris/changedTests');
+
+export type ChangedTestsEntry =
+  | { hybrisDir: string; state: 'off'; reason: string }
+  | {
+      hybrisDir: string;
+      state: 'ready';
+      /** The branch compared against, and the commit the branch left it at. */
+      ref: string;
+      mergeBase: string;
+      changedFiles: number;
+      changedJavaFiles: number;
+      /** How long git took. */
+      gitMs: number;
+      tests: { qualifiedName: string; kind: TestKind; extension: string; reason: 'test changed' | 'class changed'; because: string }[];
+    };
+
+/** Custom request: the tests of a class, or the class of a test, by name in its extension. */
+export const TEST_OR_CLASS_REQUEST = new RequestType<{ textDocument: { uri: string } }, TestOrClassAnswer, void>('hybris/testOrClass');
+
+export interface TestOrClassAnswer {
+  /** What was looked for; undefined when the file isn't in a source folder. */
+  target?: 'test' | 'class';
+  found: { file: string; qualifiedName: string }[];
+  /** Why nothing was found. */
+  reason?: string;
 }
 
 /** Notification from the server: extensions or types changed; views should refresh. */

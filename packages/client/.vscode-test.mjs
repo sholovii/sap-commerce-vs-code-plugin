@@ -39,6 +39,24 @@ if (antWorkspace) {
   throw new Error('Set HYBRIS_SMOKE_ANT_WORKSPACE to a .code-workspace file of an ant project.');
 }
 
+// A .code-workspace of a project ant may run in, with hybris.tests.javaHome, and
+// HYBRIS_SMOKE_DEBUG_TEST naming a test class and a line to stop at: runs it with the debug
+// profile and Debugger for Java. Uses the extensions already in .vscode-test/extensions (Red Hat
+// Java and Debugger for Java); installs nothing. See test/debugTests.test.ts.
+const debugWorkspace = process.env.HYBRIS_SMOKE_DEBUG_WORKSPACE;
+if (debugWorkspace) {
+  profiles.push({
+    ...common,
+    label: 'smoke-debug',
+    files: 'out/test/debugTests.test.js',
+    workspaceFolder: debugWorkspace,
+    launchArgs: ['--disable-workspace-trust'],
+    mocha: { ...common.mocha, timeout: 20 * 60_000 },
+  });
+} else if (process.argv.includes('smoke-debug')) {
+  throw new Error('Set HYBRIS_SMOKE_DEBUG_WORKSPACE to a .code-workspace file of a project ant may run in.');
+}
+
 // A .code-workspace of a real project. With HYBRIS_SMOKE_JAVA_SETUP=1, runs Set Up Java Navigation,
 // which writes the settings into that file; a second run with HYBRIS_SMOKE_JAVA_PROBES (and
 // optionally HYBRIS_SMOKE_JAVA_XML, HYBRIS_SMOKE_JAVA_UNIT_TEST) checks what Red Hat Java then

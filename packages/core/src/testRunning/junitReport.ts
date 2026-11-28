@@ -49,3 +49,12 @@ export function failureLine(details: string | undefined, className: string): num
   const match = new RegExp(`at ${escaped}\\.[\\w$<>]+\\(${simple}\\.java:(\\d+)\\)`).exec(details);
   return match ? Number.parseInt(match[1]!, 10) : undefined;
 }
+
+/**
+ * The results of one test method in a class's results: JUnit 4 names it `foo`, or `foo[0]` for a
+ * parameterized run; the platform's JUnit 5 launcher writes `foo()`, `foo(String)` and
+ * `foo(String)[1]` (the legacy XML report names a method with its parameter types).
+ */
+export function resultsOfMethod(results: readonly TestCaseResult[], method: string): TestCaseResult[] {
+  return results.filter((r) => r.name === method || r.name.startsWith(`${method}(`) || r.name.startsWith(`${method}[`));
+}
