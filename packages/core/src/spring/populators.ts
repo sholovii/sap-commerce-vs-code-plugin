@@ -18,8 +18,18 @@
 //   ModifableConfigurablePopulatorPostProcessor the same way: `add` sets the option's populator
 //   (replacing the one it had), `remove` takes the option out only while it has that populator.
 //   Which options run, and in what order, is up to the caller.
-// A bean post processor works in its own context only: a web context's ModifyPopulatorList beans
-// change nothing unless that context has the post processor too.
+// Web contexts: a post processor reacts to the modification beans of its own bean factory and
+// finds the target among that factory's own PopulatorList beans, by object. So a web context's
+// modification never changes a converter of the core context, with or without a post processor of
+// its own; a converter declared in the web context is changed only if that context declares the
+// post processor. And then every PopulatorList bean of that context needs its chain of parent names
+// inside the context: else the first modification bean fails (NoSuchBeanDefinitionException from
+// getBeanDefinition) and the web application doesn't start. Confirmed on a started 2211 server
+// (Spring 6.2.19) in a storefront's root web context; the configurable post processor uses the same
+// ChildBeanPostProcessorStrategy, read in the class files only. The index says a web application
+// doesn't start only for that case: a parent name that is a bean of a parent context. It leaves out
+// an alias as a parent name (getBeanDefinition doesn't follow aliases, but that wasn't run) and a
+// name it doesn't know anywhere (the index isn't complete: no platform on disk, a jar not read).
 // A ListMergeDirective into a converter's `populators` (a property or a field) adds to it too: when
 // the converter is made, so before every ModifyPopulatorList (each one's `list` makes it first),
 // unless its depends-on is an alias, when it's applied as the directive bean is made.
@@ -163,8 +173,21 @@ export interface ContextPopulators {
   modifications: PopulatorModification[];
   /** Modifications that change nothing, by the bean their target names. */
   notApplied: Map<SpringBean, PopulatorModification[]>;
-  /** PopulatorList beans whose chain of parent names leaves the context: the platform's post processor fails on them (it doesn't start). */
-  brokenChains: { bean: SpringBean; name: string }[];
+  /**
+   * Converters, lists and configurable populators whose chain of parent names leaves the context,
+   * by what the name is: a bean of a parent context (the post processor of a web context fails on
+   * it, and the web application doesn't start: seen on a started server), an alias of this
+   * context (getBeanDefinition doesn't follow aliases: read in the class files only), or a name
+   * the index doesn't know (it isn't complete: that proves nothing).
+   */
+  brokenChains: BrokenChain[];
+}
+
+/** A chain of parent names that leaves the context, at `name`. */
+export interface BrokenChain {
+  bean: SpringBean;
+  name: string;
+  kind: 'parentContext' | 'alias' | 'unknown';
 }
 
 /** Where a populator is: a converter or list (with its place) or a configurable populator (with the option). */
@@ -296,7 +319,7 @@ export class PopulatorIndex {
     for (const bean of result.assembled.keys()) {
       const chain = this.nameChain(bean, contextId, live.indexOf(bean));
       names.set(bean, chain.names);
-      if (chain.broken) result.brokenChains.push({ bean, name: chain.broken });
+      if (chain.broken) result.brokenChains.push({ bean, name: chain.broken, kind: this.brokenKind(contextId, chain.broken) });
     }
     // Merge directives into `populators`: those applied when the converter is made come first; the others where the directive bean is.
     const steps: { position: number; run: () => void }[] = [];
@@ -347,21 +370,42 @@ export class PopulatorIndex {
       if (target) result.notApplied.set(target, [...(result.notApplied.get(target) ?? []), modification]);
     };
     const processor = modification.kind === 'list' ? 'ModifyPopulatorListBeanPostProcessor' : 'ModifableConfigurablePopulatorPostProcessor';
-    if (!(modification.kind === 'list' ? result.appliesLists : result.appliesConfigurable)) {
-      noEffect(`the ${spring.context(contextId)?.label ?? contextId} has no ${processor}`);
+    const wanted = modification.kind === 'list' ? 'list' : 'configurable';
+    const here = spring.context(contextId);
+    const label = here?.label ?? contextId;
+    const applies = modification.kind === 'list' ? result.appliesLists : result.appliesConfigurable;
+    // A web context's post processor looks up the parent names of every bean of its kind first: one that is a bean of a parent
+    // context fails every modification, and the web application doesn't start. Only that case, as a started server showed it.
+    const broken = applies && here?.kind === 'web' ? result.brokenChains.find((b) => b.kind === 'parentContext' && result.assembled.get(b.bean)?.kind === wanted) : undefined;
+    if (broken) {
+      const beans = modification.kind === 'list' ? 'converter and populator list' : 'configurable populator';
+      const owner = broken.bean.names[0] ? `\`${broken.bean.names[0]}\`` : `a bean without a name (${broken.bean.extension})`;
+      noEffect(
+        `the web application doesn't start: its ${processor} looks up the parent of every ${beans} in the ${label} only, and ${owner}'s parent \`${broken.name}\` is a bean of the ${spring.context(spring.resolve(contextId, broken.name)?.steps[0]?.context ?? '')?.label ?? 'parent context'} (NoSuchBeanDefinitionException)${modification.kind === 'configurable' ? '; read in the class files, not tried on a started server' : ''}`,
+      );
+      return;
+    }
+    const name = target?.names[0];
+    // A bean of a parent context: the post processor finds the target among its own context's beans only.
+    if (target && name && spring.definitionIn(contextId, name) !== target) {
+      const where = spring.contextsOf(target.file).map((c) => spring.context(c)?.label ?? c)[0];
+      noEffect(
+        `its ${modification.kind === 'list' ? 'list' : 'target'} is a bean of the ${where ?? 'another context'}, which ${here?.kind === 'web' ? 'a web context' : `the ${label}`} can't change, even with a ${processor} of its own`,
+      );
+      return;
+    }
+    if (!applies) {
+      noEffect(`the ${label} has no ${processor}`);
       return;
     }
     if (!target) {
       noEffect(modification.target ? `no bean \`${modification.target.name}\`` : `it names no ${modification.kind === 'list' ? 'list' : 'target'}`);
       return;
     }
-    const name = target.names[0];
-    if (!name || spring.definitionIn(contextId, name) !== target) {
-      const where = spring.contextsOf(target.file).map((c) => spring.context(c)?.label ?? c)[0];
-      noEffect(`its ${modification.kind === 'list' ? 'list' : 'target'} is a bean of the ${where ?? 'another context'}, which the ${processor} of this context doesn't change`);
+    if (!name) {
+      noEffect(`its ${modification.kind === 'list' ? 'list' : 'target'} has no name, so the ${processor} doesn't find it among the beans of the ${label}`);
       return;
     }
-    const wanted = modification.kind === 'list' ? 'list' : 'configurable';
     if (result.assembled.get(target)?.kind !== wanted) {
       noEffect(`\`${name}\` isn't a ${modification.kind === 'list' ? 'converter or populator list' : 'configurable populator'}`);
       return;
@@ -412,10 +456,19 @@ export class PopulatorIndex {
     return undefined;
   }
 
+  /** What a parent name that isn't a definition of the context is: see `brokenChains`. */
+  private brokenKind(contextId: string, name: string): BrokenChain['kind'] {
+    const found = this.spring.resolve(contextId, name);
+    const first = found?.steps[0];
+    if (!found?.bean || !first) return 'unknown';
+    if (first.context !== contextId) return 'parentContext';
+    return first.kind === 'alias' ? 'alias' : 'unknown';
+  }
+
   /**
    * The names the post processor finds for a bean: its name, then each parent name as written,
    * each looked up in this context only (getBeanDefinition). `broken` is a name that isn't a
-   * bean name of this context (an alias, or a bean of a parent context): there it fails.
+   * bean name of this context (an alias, a bean of a parent context, or a name the index doesn't know).
    */
   private nameChain(bean: SpringBean, contextId: string, position: number): { names: Set<string>; broken?: string } {
     const names = new Set([bean.names[0] ?? `#${position}`]);

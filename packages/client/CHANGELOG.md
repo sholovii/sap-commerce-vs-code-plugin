@@ -39,7 +39,10 @@ One minor version per phase of the plan.
   bean, and says when a populator runs twice, when the order of two extensions isn't certain,
   and when a change in a web context's file does nothing there. A configurable populator's hover
   lists its populator per option, with what `configurablePopulatorModification` beans change. A
-  populator's hover names the converters it's in.
+  populator's hover names the converters it's in. A web context's `modifyPopulatorList` bean
+  never changes a converter of the core context, and the hover says so; when a web context
+  declares the post processor and one of its converters has a parent of the core context, the
+  hover says the web application doesn't start (both checked on a started server).
 - Merge directives: the hover of a list or map that `listMergeDirective` and
   `mapMergeDirective` beans change shows what it holds, in order, with the extension each item
   comes from or the directive that added it, `afterBeanNames` and `beforeBeanNames` applied as

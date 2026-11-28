@@ -2,8 +2,8 @@
 
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
 on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, merge directives;
-not compared with a started server), 19.3 done (rules read in SAP's classes, not tried on a
-started server; `ordered` left out), 19.4 done (document ids, classes and job beans, the cron
+only the web-context rule of populator modifications compared with a started server), 19.3
+done (rules read in SAP's classes, not tried on a started server; `ordered` left out), 19.4 done (document ids, classes and job beans, the cron
 hover, script lines, the column of a value and column commands; not tried by hand in the
 Extension Development Host), 19.5 done (type localization files; rules read in SAP's classes,
 not tried on a started server or by hand in the Extension Development Host), 19.7 done (OCC
@@ -199,7 +199,7 @@ docs/        spike results and decisions
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
 | **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | done (with the qualifiers of its chunks) |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
-| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
+| 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (the web-context rule of populator modifications compared with a started server; interceptors, the order of populators and the merge directives not) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
@@ -2197,11 +2197,19 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   `ChildBeanPostProcessorStrategy`, `DefaultModifableConfigurablePopulator`,
   `ConfigurablePopulatorModification`, `ModifableConfigurablePopulatorPostProcessor`; the
   Gradle project's class files are the same bytes), in its two test Spring files with their
-  tests, and in Spring 6.2.17's `DefaultListableBeanFactory` (javap): the post processors are
-  beans of the core context (`converters-spring.xml`), so a web context's `modifyPopulatorList`
-  beans change nothing (unless that context declares the post processor, which neither project
-  does); each modification is applied when its bean is made, so in the order the context lists
-  its beans (extensions in load order, a replaced bean at its first place); it goes to every
+  tests, and in Spring 6.2.17's `DefaultListableBeanFactory` (javap; the ant project ships 6.2.17,
+  the Gradle project 6.2.19, as the `spring-beans` jars in `platform/ext/core/lib` say): the post
+  processors are beans of the core context (`converters-spring.xml`); a post processor reacts to
+  the modification beans of its own bean factory and finds the target among that factory's own
+  PopulatorList beans, by object, so a web context's `modifyPopulatorList` beans never change a
+  converter of the core context, with or without a post processor of their own; a converter
+  declared in the web context changes only if that context declares the post processor (neither
+  project does), and then every converter and list of that context needs its chain of parent
+  names inside the context, else the first modification bean fails and the web application
+  doesn't start (the hover says so only when the parent is a bean of a parent context: not for
+  an alias, which wasn't run, nor for a name the index doesn't know, which proves nothing);
+  each modification is applied when its bean is made, so in the order the
+  context lists its beans (extensions in load order, a replaced bean at its first place); it goes to every
   PopulatorList bean of the same bean factory whose chain of parent names has the target's
   name, the target itself included, so a child converter gets its parent's changes whether its
   list merges or replaces the parent's; there it removes the first `remove` (by object) and then
@@ -2241,7 +2249,20 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   alias registration as Spring 6.2 does it, parent merge, the modifications applied as above):
   the same lists, order included; then for every named converter, list and configurable
   populator of the core context: 805 on the ant project, 396 on the Gradle project, the same.
-  **Not done: the comparison with a started server**, which wasn't available;
+  On 2026-11-28 the web-context rule was confirmed on a started server of the Gradle project, in a
+  storefront's root web context, in three runs. 1: without the post processor in the web
+  context, neither a core converter nor a web one changed, while a core context's modification
+  of a core converter did. 2: with `ModifyPopulatorListBeanPostProcessor` declared there, a web
+  converter without a parent changed, the core converter (the same object in both contexts)
+  still didn't. 3: with also a web converter of `parent="abstractPopulatingConverter"`, the
+  first modification bean failed with `NoSuchBeanDefinitionException` and the web application
+  didn't start. The index now says each of these in the hover; the configurable post processor
+  follows the same rule, read in the class files only. Over 14 projects (12 with the platform on
+  disk, 2 without) the "doesn't start" reason fires in no context and no web context declares
+  either post processor; the core contexts of the two without the platform have 30 and 405
+  chains of parent names the index can't follow, which is why the reason needs the parent to be
+  a known bean of a parent context.
+  **Not done: the comparison with a started server** of the rest (the lists themselves);
   `docs/populators-per-converter.groovy` prints, in hAC's scripting console, the lines the smoke
   script `server/smoke/populators.smoke.ts` prints for `CONVERTERS=a,b,c`, to compare with diff
   when a server is at hand. The second reading shares the reading of the platform's rules with

@@ -1,9 +1,11 @@
 // Converters and populators over the protocol: a converter's hover lists its populators in the
 // order they run, with what other extensions add and take out; a configurable populator's, by
 // option; a populator's, the converters it's in. In the context of the file the hover is in.
+import { parseSpringXml, PopulatorIndex, SpringIndex, type SpringContext, type SpringFile } from '@vscode-hybris/core';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { HoverRequest, type MarkupContent } from 'vscode-languageserver';
 import { startServer, type TestDocument, type TestServer } from '../serverHarness';
+import { populatorsMarkdown } from './populators';
 
 const shopfacades = 'bin/custom/shop/shopfacades/resources/shopfacades-spring.xml';
 const commercefacades = 'bin/modules/commerce-services/commercefacades/resources/commercefacades-spring.xml';
@@ -102,5 +104,57 @@ describe('populators', () => {
     expect(facade).not.toContain('**Populators**');
     expect(facade).not.toContain('**Runs in**');
     await own.close();
+  });
+});
+
+/** A core context with a converter, and a web context with these beans: the hover's lines on a name there, without the links. */
+function webHover(webBeans: string, name: string): string[] {
+  const beans = 'xmlns="http://www.springframework.org/schema/beans"';
+  const platform = parseSpringXml(
+    `<beans ${beans}>
+	<bean class="de.hybris.platform.converters.impl.ModifyPopulatorListBeanPostProcessor"/>
+	<bean id="abstractPopulatingConverter" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter" abstract="true"/>
+	<bean id="modifyPopulatorList" class="de.hybris.platform.converters.impl.ModifyPopulatorList" abstract="true"/>
+	<bean id="a" class="x.A"/><bean id="b" class="x.B"/>
+	<bean id="currencyConverter" parent="abstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+</beans>`,
+    '/p/platform-spring.xml',
+    'platformservices',
+  );
+  const web = parseSpringXml(`<beans ${beans}>${webBeans}</beans>`, '/w/web/webroot/WEB-INF/web-spring.xml', 'shopstorefront');
+  const files = new Map<string, SpringFile>([
+    [platform.file, platform],
+    [web.file, web],
+  ]);
+  const contexts: SpringContext[] = [
+    { id: 'core', kind: 'core', label: 'core context', files: [platform.file] },
+    { id: 'web:shopstorefront', kind: 'web', label: 'shopstorefront web context', extension: 'shopstorefront', parent: 'core', files: [web.file] },
+  ];
+  const index = new PopulatorIndex(new SpringIndex(contexts, files, () => true), () => undefined);
+  return populatorsMarkdown(index, 'web:shopstorefront', name).map((l) => l.replace(/\[([^\]]+)\]\([^)]*\)/g, '$1'));
+}
+
+describe('populators: a web context\'s modifications', () => {
+  const processor = '<bean class="de.hybris.platform.converters.impl.ModifyPopulatorListBeanPostProcessor"/>';
+  const ofCore = '<bean parent="modifyPopulatorList"><property name="list" ref="currencyConverter"/><property name="add" ref="b"/></bean>';
+  const parented = `<bean id="parentedConverter" parent="abstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+	<bean parent="modifyPopulatorList"><property name="list" ref="parentedConverter"/><property name="add" ref="b"/></bean>`;
+
+  it('says a web context can\'t change a converter of the core context, also with a post processor of its own', () => {
+    for (const beans of [ofCore, processor + ofCore]) {
+      expect(webHover(beans, 'currencyConverter')).toEqual([
+        '**Populators**, in the order they run (core context):',
+        '',
+        '1. `a` (platformservices)',
+        "- Not applied: shopstorefront (add `b`): its list is a bean of the core context, which a web context can't change, even with a ModifyPopulatorListBeanPostProcessor of its own",
+      ]);
+    }
+  });
+
+  it('says the web application doesn\'t start when its post processor meets a parent of the core context', () => {
+    expect(webHover(processor + parented, 'parentedConverter')).toContain(
+      "- Not applied: shopstorefront (add `b`): the web application doesn't start: its ModifyPopulatorListBeanPostProcessor looks up the parent of every converter and populator list in the shopstorefront web context only, and `parentedConverter`'s parent `abstractPopulatingConverter` is a bean of the core context (NoSuchBeanDefinitionException)",
+    );
+    expect(webHover(parented, 'parentedConverter')).toContain('- Not applied: shopstorefront (add `b`): the shopstorefront web context has no ModifyPopulatorListBeanPostProcessor');
   });
 });

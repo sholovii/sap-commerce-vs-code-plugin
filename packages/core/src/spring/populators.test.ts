@@ -207,3 +207,110 @@ describe('populators on fixtures/shop', () => {
     expect(index.forName('web:shopocc', 'defaultProductSearchConverter')?.context).toBe('core');
   });
 });
+
+/** The platform's core beans, a converter of the core context, and a web context with these beans. */
+function coreAndWeb(webBeans: string): PopulatorIndex {
+  const platform = parseSpringXml(
+    `<beans ${BEANS}>
+	<bean class="de.hybris.platform.converters.impl.ModifyPopulatorListBeanPostProcessor"/>
+	<bean id="abstractPopulatingConverter" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter" abstract="true"/>
+	<bean id="modifyPopulatorList" class="de.hybris.platform.converters.impl.ModifyPopulatorList" abstract="true"/>
+	<bean id="abstractConfigurablePopulator" class="de.hybris.platform.converters.impl.DefaultModifableConfigurablePopulator" abstract="true"/>
+	<bean id="a" class="x.A"/><bean id="b" class="x.B"/><bean id="c" class="x.C"/>
+	<bean id="currencyConverter" parent="abstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+</beans>`,
+    '/p/platform-spring.xml',
+    'platformservices',
+  );
+  const web = parseSpringXml(`<beans ${BEANS}>${webBeans}</beans>`, '/w/web/webroot/WEB-INF/web-spring.xml', 'shopstorefront');
+  const files = new Map<string, SpringFile>([
+    [platform.file, platform],
+    [web.file, web],
+  ]);
+  const contexts: SpringContext[] = [
+    { id: 'core', kind: 'core', label: 'core context', files: [platform.file] },
+    { id: 'web:shopstorefront', kind: 'web', label: 'shopstorefront web context', extension: 'shopstorefront', parent: 'core', files: [web.file] },
+  ];
+  return new PopulatorIndex(new SpringIndex(contexts, files, () => true), () => undefined);
+}
+
+const PROCESSOR = '<bean class="de.hybris.platform.converters.impl.ModifyPopulatorListBeanPostProcessor"/>';
+const OF_CORE = '<bean id="ofCore" parent="modifyPopulatorList"><property name="list" ref="currencyConverter"/><property name="add" ref="b"/></bean>';
+const LOCAL = `<bean id="localConverter" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+	<bean id="ofLocal" parent="modifyPopulatorList"><property name="list" ref="localConverter"/><property name="add" ref="c"/></bean>`;
+const PARENTED = `<bean id="parentedConverter" parent="abstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+	<bean id="ofParented" parent="modifyPopulatorList"><property name="list" ref="parentedConverter"/><property name="add" ref="c"/></bean>`;
+const reasons = (index: PopulatorIndex) => Object.fromEntries(index.of('web:shopstorefront').modifications.map((m) => [m.bean.id, m.noEffect]));
+
+// As three runs on a started 2211 server showed, in a storefront's root web context.
+describe('a web context\'s modifications, as a started server applies them', () => {
+  const ofCoreReason = 'its list is a bean of the core context, which a web context can\'t change, even with a ModifyPopulatorListBeanPostProcessor of its own';
+
+  it('never changes a converter of the core context, without or with a post processor of its own', () => {
+    for (const index of [coreAndWeb(OF_CORE), coreAndWeb(PROCESSOR + OF_CORE)]) {
+      expect(reasons(index)).toEqual({ ofCore: ofCoreReason });
+      expect(run(index.forName('web:shopstorefront', 'currencyConverter'))).toEqual(['a']);
+      expect(index.of('web:shopstorefront').notApplied.get(index.forName('core', 'currencyConverter')!.bean)?.map((m) => m.bean.id)).toEqual(['ofCore']);
+    }
+  });
+
+  it('changes a converter of its own only with the post processor', () => {
+    const without = coreAndWeb(LOCAL);
+    expect(reasons(without)).toEqual({ ofLocal: 'the shopstorefront web context has no ModifyPopulatorListBeanPostProcessor' });
+    expect(run(without.forName('web:shopstorefront', 'localConverter'))).toEqual(['a']);
+    const withIt = coreAndWeb(PROCESSOR + LOCAL + OF_CORE);
+    expect(reasons(withIt)).toEqual({ ofLocal: undefined, ofCore: ofCoreReason });
+    expect(run(withIt.forName('web:shopstorefront', 'localConverter'))).toEqual(['a', 'c']);
+  });
+
+  it('with the post processor, a converter whose parent is a bean of the core context stops the web application', () => {
+    const index = coreAndWeb(PROCESSOR + LOCAL + PARENTED + OF_CORE);
+    const failed =
+      'the web application doesn\'t start: its ModifyPopulatorListBeanPostProcessor looks up the parent of every converter and populator list in the shopstorefront web context only, and `parentedConverter`\'s parent `abstractPopulatingConverter` is a bean of the core context (NoSuchBeanDefinitionException)';
+    expect(reasons(index)).toEqual({ ofLocal: failed, ofParented: failed, ofCore: failed });
+    expect(run(index.forName('web:shopstorefront', 'localConverter'))).toEqual(['a']);
+    expect(run(index.forName('web:shopstorefront', 'parentedConverter'))).toEqual(['a']);
+    // Without the post processor nothing looks the parents up: only "no post processor" again.
+    expect(reasons(coreAndWeb(PARENTED))).toEqual({ ofParented: 'the shopstorefront web context has no ModifyPopulatorListBeanPostProcessor' });
+  });
+
+  it('the configurable post processor by the same rule, read in the class files', () => {
+    const index = coreAndWeb(`<bean class="de.hybris.platform.converters.impl.ModifableConfigurablePopulatorPostProcessor"/>
+	<bean id="abstractOptions" class="de.hybris.platform.converters.impl.DefaultModifableConfigurablePopulator" abstract="true"/>
+	<bean id="options" parent="abstractOptions"><property name="populators"><map><entry key="BASIC" value-ref="a"/></map></property></bean>
+	<bean id="coreParented" parent="abstractConfigurablePopulator"><property name="populators"><map><entry key="BASIC" value-ref="a"/></map></property></bean>
+	<bean id="optionChange" class="de.hybris.platform.converters.config.ConfigurablePopulatorModification"><property name="target" ref="options"/><property name="key" value="PRICE"/><property name="add" ref="b"/></bean>`);
+    expect(reasons(index).optionChange).toBe(
+      'the web application doesn\'t start: its ModifableConfigurablePopulatorPostProcessor looks up the parent of every configurable populator in the shopstorefront web context only, and `coreParented`\'s parent `abstractConfigurablePopulator` is a bean of the core context (NoSuchBeanDefinitionException); read in the class files, not tried on a started server',
+    );
+  });
+});
+
+// The "doesn't start" reason only where the server showed it: a web context's parent name that is a bean of the core context.
+describe('a chain of parent names the index can\'t follow', () => {
+  const converter = (id: string, parent: string) =>
+    `<bean id="${id}" parent="${parent}" class="de.hybris.platform.converters.impl.AbstractPopulatingConverter"><property name="populators"><list><ref bean="a"/></list></property></bean>
+	<bean id="of${id}" parent="modifyPopulatorList"><property name="list" ref="${id}"/><property name="add" ref="b"/></bean>`;
+
+  it('in the core context, a parent the index doesn\'t know changes nothing: the modification applies', () => {
+    const index = oneFile(converter('orphan', 'unknownParent'));
+    expect(index.of('core').brokenChains.map((b) => `${b.bean.id} → ${b.name}: ${b.kind}`)).toEqual(['orphan → unknownParent: unknown']);
+    expect(index.of('core').modifications.map((m) => m.noEffect)).toEqual([undefined]);
+    expect(run(index.forName('core', 'orphan'))).toEqual(['a', 'b']);
+  });
+
+  it('in a web context with the post processor, a parent unknown everywhere or an alias gives no "doesn\'t start" reason', () => {
+    const index = coreAndWeb(`${PROCESSOR}${LOCAL}${converter('orphan', 'unknownParent')}
+	<alias name="localConverter" alias="localAlias"/>
+	${converter('aliased', 'localAlias')}`);
+    expect(index.of('web:shopstorefront').brokenChains.map((b) => `${b.bean.id} → ${b.name}: ${b.kind}`)).toEqual(['orphan → unknownParent: unknown', 'aliased → localAlias: alias']);
+    expect(reasons(index)).toEqual({ ofLocal: undefined, oforphan: undefined, ofaliased: undefined });
+    expect(run(index.forName('web:shopstorefront', 'orphan'))).toEqual(['a', 'b']);
+  });
+
+  it('a parent that is a bean of the core context still gives it', () => {
+    const index = coreAndWeb(PROCESSOR + converter('parented', 'abstractPopulatingConverter'));
+    expect(index.of('web:shopstorefront').brokenChains.map((b) => b.kind)).toEqual(['parentContext']);
+    expect(reasons(index).ofparented).toMatch(/^the web application doesn't start: .* `parented`'s parent `abstractPopulatingConverter` is a bean of the core context \(NoSuchBeanDefinitionException\)$/);
+  });
+});

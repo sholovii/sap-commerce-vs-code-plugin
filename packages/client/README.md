@@ -275,7 +275,8 @@ nothing, alters no existing column and moves no data.
   platform's own code does it (its post processors and registries, read in its class files), in
   the context of the file you're in. Their post processors are beans of the core context: a bean
   in a web context's file that changes a converter or a list does nothing there unless that
-  context declares the post processor too, and the hover says so. Beans of different extensions
+  context declares the post processor too (and a populator change never reaches a converter of
+  the core context), and the hover says so. Beans of different extensions
   are applied in load order; where two extensions that don't require each other both change the
   same thing and their order matters, the hover says the order isn't certain.
   - Interceptors: the beans of `InterceptorMapping` the core context has (the platform's
@@ -304,7 +305,11 @@ nothing, alters no existing column and moves no data.
     with what the `configurablePopulatorModification` beans set or take out; which options run,
     and in what order, the code that calls it decides. A populator's hover names the converters,
     populator lists and configurable populators it's in, and where. A web context's own
-    converter of a name gets none of the core context's changes.
+    converter of a name gets none of the core context's changes. A `modifyPopulatorList` bean in
+    a web context's Spring file isn't applied, and the hover says so: put it in your extension's
+    core `*-spring.xml`. Merge directives are different: a web context's directive is applied
+    where that context declares their post processor, as storefront and OCC contexts usually do,
+    and one whose `depends-on` names a bean of the core context changes that bean.
   - Merge directives (beans whose parent is `listMergeDirective` or `mapMergeDirective`): the
     hover of a list or map they change (on its `id`, a `ref` to it, or a name in Java) shows what
     it holds, in order, each item or entry with the extension it comes from or the directive that
