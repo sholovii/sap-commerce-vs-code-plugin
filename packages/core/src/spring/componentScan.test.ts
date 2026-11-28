@@ -158,7 +158,7 @@ describe('component scanning on the shop fixture', () => {
   });
 
   it('reads the configuration class web.xml names: its XML, @Bean methods, imports and scans', () => {
-    expect(spring.context('web:shopocc')?.files.map((f) => path.basename(f))).toEqual(['shopextras-web-spring.xml', 'shopocc-web-app-config.xml', 'shopocc-v2-servlet.xml']);
+    expect(spring.context('web:shopocc')?.files.map((f) => path.basename(f))).toEqual(['dto-level-mappings-v2-spring.xml', 'shopextras-web-spring.xml', 'shopocc-web-app-config.xml', 'shopocc-v2-servlet.xml']);
     const format = spring.resolve('web:shopocc', 'dateFormat')?.bean;
     expect(format).toMatchObject({ className: 'java.text.SimpleDateFormat', element: '@Bean', beanMethod: 'WebConfig.warrantyDateFormat', id: 'warrantyDateFormat' });
     expect(spring.resolve('web:shopocc', 'apiDocsTitle')?.bean?.beanMethod).toBe('ApiDocsConfig.apiDocsTitle');

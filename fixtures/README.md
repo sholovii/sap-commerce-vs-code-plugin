@@ -82,6 +82,18 @@ Cases it covers:
   `defaultProductConverter`'s `populators` (before its `modifyPopulatorList`) and has one without
   `depends-on`. shopocc's web context declares only the list post processor: its list directive
   changes the core context's list, its map directive changes nothing.
+- **OCC field-level mappings.** `commercefacades-spring.xml` has the abstract
+  `fieldSetLevelMapping` (with a stub of `FieldSetLevelMapping` in `bin/platform/ext/core/src`)
+  and a mapping of `ProductWsDTO` in the core context. `commercefacades-beans.xml` declares
+  `ProductWsDTO` and `OrderEntryWsDTO`; the price, `PriceWsDTO` with its superclass
+  `AbstractPriceWsDTO`, is only in `commercefacadesserver.jar` (compiled from `fixtures/compiled`).
+  `shopocc/resources/shopocc-beans.xml` declares `WarrantyWsDTO`, `WarrantyListWsDTO` (a list
+  and a map) and `ShopProductWsDTO` (extends `ProductWsDTO`), and adds `warrantyYears` to
+  `ProductWsDTO`. shopocc's web context imports `WEB-INF/config/v2/dto-level-mappings-v2-spring.xml`:
+  mappings by `parent` and by `class`, nesting, a map's parentheses, a value over several lines,
+  levels used inside a value and in parentheses, a mapping that adds to the core context's one of
+  `ProductWsDTO` and defines a level of its own (`EXTENDED`), used from `OrderEntryWsDTO`. Every
+  field exists; the tests make the unknown ones in the editor.
 - **Spring XML checks.** The Spring files have no problems; the tests rely on that, and make
   their problems in the editor without saving. The classes the Spring files name exist: stubs
   of `WarrantyMapper` and `WarrantyCodeValidator` in `shopocc/web/src` (shopextras' web file is

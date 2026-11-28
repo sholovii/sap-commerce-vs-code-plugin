@@ -18,19 +18,23 @@
 // - a `<property>` or `p:` attribute with no setter in the bean's class (its own, or its
 //   parent's) or its supertypes, when every class on the way up is known. Not for abstract
 //   beans, or beans a factory makes (their properties belong to what the factory returns).
+// - a field of an OCC field-level mapping that the DTO at its depth doesn't have (nor its
+//   superclasses, nor a subclass a SubclassMapping registers), when every class on the way up
+//   is known: the request fails (see fieldMappings.ts).
 // A context that reads XML from jars (the Backoffice's cockpit beans), or from a location with a
 // placeholder, is known only in part: names aren't checked there. A location that names no file
 // at all hides nothing (SAP's own extensions list some that don't exist, which the platform
 // skips). Names every application context has without a bean definition (`messageSource`, …)
 // count as known.
 import type { ProblemData } from '../checks';
+import type { FieldMappingIndex, ResolvedField } from './fieldMappings';
 import { INTERCEPTOR_MAPPING_CLASS, interceptorTypeCode } from './interceptors';
 import { jarEntryOf } from '../java/jarContents';
 import type { SpringContext, SpringIndex } from './springIndex';
 import type { SpringBean, SpringFile } from './springXml';
 import type { Location } from '../text';
 
-export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property' | 'unknown-type';
+export type SpringProblemCode = 'unknown-bean' | 'bean-not-in-every-context' | 'missing-import' | 'unknown-class' | 'duplicate-bean' | 'unknown-property' | 'unknown-type' | 'unknown-field';
 
 export interface SpringProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -57,6 +61,34 @@ export interface SpringCheckContext {
   hasSetter?(className: string, property: string): boolean | undefined;
   /** Whether a type code is declared by a loaded extension. Without it, interceptor mappings' types aren't checked. */
   typeExists?(code: string): boolean;
+  /** OCC's field-level mappings. Without them, their fields aren't checked. */
+  fieldMappings?(): FieldMappingIndex;
+}
+
+const simpleName = (className: string) => className.slice(className.lastIndexOf('.') + 1);
+
+/** The fields of the own mappings that their DTO doesn't have. */
+function unknownFields(mappings: FieldMappingIndex, isOwn: (extension: string) => boolean): SpringProblem[] {
+  const problems: SpringProblem[] = [];
+  const visit = (fields: readonly ResolvedField[]) => {
+    for (const f of fields) {
+      if (f.resolution === 'unknown' && f.owner) {
+        problems.push({
+          severity: 'warning',
+          code: 'unknown-field',
+          message: `No field "${f.name}" in ${simpleName(f.owner)} or its superclasses: a request whose fields reach this level fails with "Incorrect field:'${f.name}'" (400 Bad Request with OCC's default error settings)`,
+          location: f.location,
+          data: { owner: f.owner },
+        });
+      }
+      if (f.children) visit(f.children);
+    }
+  };
+  for (const mapping of mappings.mappings) {
+    if (!isOwn(mapping.bean.extension) || jarEntryOf(mapping.bean.file)) continue;
+    for (const level of mapping.levels) visit(level.fields ?? []);
+  }
+  return problems;
 }
 
 /** Classes of the JDK, which the jars don't hold. */
@@ -83,7 +115,7 @@ function classpathPath(location: string, bare = false): string | undefined {
 export function checkSpring(index: SpringIndex, context: SpringCheckContext): SpringProblem[] {
   if (!context.platformInstalled || !index.resources) return [];
   const resources = index.resources;
-  const problems: SpringProblem[] = [];
+  const problems: SpringProblem[] = context.fieldMappings ? unknownFields(context.fieldMappings(), context.isOwn) : [];
 
   // Contexts known only in part: a location among its roots or imports that is in a jar, or has
   // a placeholder (or names no file, when the jars aren't known).

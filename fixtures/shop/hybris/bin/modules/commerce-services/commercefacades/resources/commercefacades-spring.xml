@@ -50,4 +50,17 @@
 			</map>
 		</property>
 	</bean>
+	<!-- OCC's field-level mappings: the abstract parent (webservicescommons has it) and a mapping the web contexts get from the core context. -->
+	<alias alias="fieldSetLevelMapping" name="defaultFieldSetLevelMapping"/>
+	<bean id="defaultFieldSetLevelMapping" class="de.hybris.platform.webservicescommons.mapping.config.FieldSetLevelMapping" abstract="true"/>
+	<bean parent="fieldSetLevelMapping" id="productWsDTOFieldSetLevelMapping">
+		<property name="dtoClass" value="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="BASIC" value="code,name"/>
+				<entry key="DEFAULT" value="BASIC,price(currencyIso,value)"/>
+				<entry key="FULL" value="DEFAULT,summary,price(FULL)"/>
+			</map>
+		</property>
+	</bean>
 </beans>

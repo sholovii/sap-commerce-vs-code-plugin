@@ -50,10 +50,12 @@ for it, by kind and in the order they run, its supertypes' too. The hover of a c
 its populators in the order they run, with what other extensions' `modifyPopulatorList` beans
 and merge directives add and take out; a populator's names the converters it's in. The hover of
 a list or map that list and map merge directives change shows what it holds, in order, and which
-extension added what. Your own Spring files are
+extension added what. In OCC's field-level mappings, a field goes to its property in `beans.xml`
+(a nested one to its type's DTO), has a hover and completes, and Find References on a property
+lists the mappings that name it. Your own Spring files are
 checked: beans that don't exist, classes that aren't there, properties without a setter, names
-defined twice, interceptors mapped to a type no extension declares. The quick fixes offer the
-closest names.
+defined twice, interceptors mapped to a type no extension declares, mapping fields the DTO
+doesn't have. The quick fixes offer the closest names.
 
 ![An unknown bean in Spring XML, with the closest bean name as the quick fix](packages/client/images/screenshots/spring-quick-fix.png)
 

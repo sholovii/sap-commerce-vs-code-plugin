@@ -81,6 +81,15 @@ One minor version per phase of the plan.
   enums and attributes of your own items.xml without a name in any language (`missingName`):
   off by default.
 - A check can be off by default: `default` leaves it off, a severity turns it on.
+- OCC field-level mappings (`FieldSetLevelMapping` beans): in a `levelMapping` value, a field goes
+  to its property in beans.xml (through `extends`; in parentheses, to the property type's DTO,
+  also a list's element type), has a hover and completes with the fields and levels of the DTO
+  at that depth; a level name goes to the mappings that define it, and its hover lists them.
+  Find References on a property in beans.xml lists the mappings that name it. A DTO only a jar
+  has is read from its class file.
+- Check `springXml.unknownField`: a mapping field the DTO and its superclasses don't have, which
+  makes OCC fail every request that reaches that level (`Incorrect field:'…'`), with the closest
+  fields as quick fixes.
 
 ## 0.17.0
 

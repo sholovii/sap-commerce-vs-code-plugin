@@ -2286,6 +2286,28 @@
             "default": "default",
             "markdownDescription": "An interceptor mapping's `typeCode` that no loaded extension declares: the interceptor never runs. Usually a warning.",
             "order": 6
+          },
+          "hybris.checks.springXml.unknownField": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A field of an OCC field-level mapping (`levelMapping`) that its DTO doesn't have: a request whose fields reach that level fails. Checked when the DTO and its superclasses are known (beans.xml or class files). Usually a warning.",
+            "order": 7
           }
         }
       },

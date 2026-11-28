@@ -14,6 +14,7 @@ import { showLocationsCommand } from './commands';
 import type { FileKind } from './fileKind';
 import { beansOutline } from './outline';
 import { classLocation } from './springBeans';
+import { propertyMappingReferences } from './fieldMappings';
 
 export type BeansTarget =
   | { kind: 'bean'; className: string; start: number; end: number }
@@ -128,7 +129,13 @@ export const beansFile: FileKind = {
   },
   references(here, includeDeclaration) {
     const target = beansTargetAt(here.text, here.offset);
-    return target ? beansReferences(here.project.beans, target, includeDeclaration) : null;
+    if (!target) return null;
+    // A property: the field-level mappings that name it, and its declarations.
+    if (target.kind === 'property') {
+      const declarations = includeDeclaration ? beansDefinition(here.project, target, '', here.range(target)) : [];
+      return [...declarations, ...propertyMappingReferences(here.project.fieldMappings(), target.owner, target.name)];
+    }
+    return beansReferences(here.project.beans, target, includeDeclaration);
   },
   hover(here) {
     const target = beansTargetAt(here.text, here.offset);

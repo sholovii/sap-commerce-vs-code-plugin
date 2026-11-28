@@ -379,6 +379,8 @@ export interface ClassMembers {
   className: string;
   supertypes: string[];
   setters: string[];
+  /** Every field the class itself declares (static ones too, as Class.getDeclaredField finds them), with its type as Java writes it: `java.util.List<a.B>`, `int[]`. */
+  fields: { name: string; type: string }[];
 }
 
 /** A class's supertypes and public setters, from its class file; null when it isn't one. */
@@ -431,10 +433,21 @@ export function classMembers(data: Buffer): ClassMembers | null {
         at += length;
       }
     };
-    const fields = u2();
-    for (let i = 0; i < fields; i++) {
-      at += 6;
-      skipAttributes();
+    const fieldCount = u2();
+    const fields: { name: string; type: string }[] = [];
+    for (let i = 0; i < fieldCount; i++) {
+      u2(); // access
+      const name = utf8[u2()] ?? '';
+      let signature = utf8[u2()] ?? '';
+      // The Signature attribute, when there is one, has the type arguments.
+      const attributes = u2();
+      for (let j = 0; j < attributes; j++) {
+        const attributeName = utf8[u2()];
+        const length = u4();
+        if (attributeName === 'Signature' && length === 2) signature = utf8[data.readUInt16BE(at)] ?? signature;
+        at += length;
+      }
+      if (name) fields.push({ name, type: javaType(signature) });
     }
     const setters: string[] = [];
     const methods = u2();
@@ -446,10 +459,48 @@ export function classMembers(data: Buffer): ClassMembers | null {
       // Public, not static, named set…, with one parameter.
       if (access & 0x0001 && !(access & 0x0008) && name.length > 3 && name.startsWith('set') && parameterCount(descriptor) === 1) setters.push(name);
     }
-    return self ? { className: self, supertypes: supertypes.filter(Boolean), setters } : null;
+    return self ? { className: self, supertypes: supertypes.filter(Boolean), setters, fields } : null;
   } catch {
     return null;
   }
+}
+
+const BASE_TYPES: Record<string, string> = { B: 'byte', C: 'char', D: 'double', F: 'float', I: 'int', J: 'long', S: 'short', Z: 'boolean', V: 'void' };
+
+/**
+ * A field's descriptor or generic signature as Java writes the type: `Ljava/util/List<La/B;>;` →
+ * `java.util.List<a.B>`, `[I` → `int[]`, a type variable by its name, `? extends a.B` for a wildcard.
+ */
+export function javaType(signature: string): string {
+  let at = 0;
+  const type = (): string => {
+    const c = signature[at++];
+    if (c === undefined) return '';
+    if (c === '[') return `${type()}[]`;
+    if (c === 'T') {
+      const end = signature.indexOf(';', at);
+      const name = signature.slice(at, end < 0 ? undefined : end);
+      at = end < 0 ? signature.length : end + 1;
+      return name;
+    }
+    if (c === '*') return '?';
+    if (c === '+') return `? extends ${type()}`;
+    if (c === '-') return `? super ${type()}`;
+    if (c !== 'L') return BASE_TYPES[c] ?? c;
+    let name = '';
+    while (at < signature.length) {
+      const d = signature[at++]!;
+      if (d === ';') break;
+      if (d === '<') {
+        const args: string[] = [];
+        while (at < signature.length && signature[at] !== '>') args.push(type());
+        at++;
+        name += `<${args.join(', ')}>`;
+      } else name += d === '/' ? '.' : d === '.' ? '$' : d;
+    }
+    return name;
+  };
+  return type();
 }
 
 /** The number of parameters of a method descriptor, `(Ljava/lang/String;I)V` → 2. */

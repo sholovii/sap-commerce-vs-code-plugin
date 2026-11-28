@@ -109,7 +109,7 @@ describe('Spring contexts on fixtures/shop', () => {
     ]);
     // shopextras' file comes from a classpath*: import with a pattern; the servlet XML from the
     // @ImportResource of the configuration class web.xml names.
-    expect(names('web:shopocc')).toEqual(['shopextras-web-spring.xml', 'shopocc-web-app-config.xml', 'shopocc-v2-servlet.xml']);
+    expect(names('web:shopocc')).toEqual(['dto-level-mappings-v2-spring.xml', 'shopextras-web-spring.xml', 'shopocc-web-app-config.xml', 'shopocc-v2-servlet.xml']);
     expect(index.resolve('web:shopocc', 'warrantyCodeValidator')?.bean?.extension).toBe('shopextras');
   });
 

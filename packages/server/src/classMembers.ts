@@ -11,6 +11,8 @@ interface Members {
   supertypes: string[];
   /** Undefined when Lombok writes them. */
   setters: Set<string> | undefined;
+  /** The fields the class declares, from a class file (a source's aren't read). */
+  fields?: { name: string; type: string }[];
 }
 
 export class ClassMembersIndex {
@@ -55,6 +57,11 @@ export class ClassMembersIndex {
       this.sources.set(file, { mtime, members });
       return members;
     }
+    return this.compiledMembersOf(className);
+  }
+
+  /** A class's members from its class file in a jar or class folder; null when it can't be read, undefined when there is none. */
+  private compiledMembersOf(className: string): Members | null | undefined {
     if (this.compiled.has(className)) return this.compiled.get(className);
     const place = this.jars()?.placeOf(className);
     if (!place) return undefined;
@@ -76,7 +83,7 @@ export class ClassMembersIndex {
       }
     }
     const read = data ? classMembers(data) : null;
-    const members = read ? { supertypes: read.supertypes, setters: new Set(read.setters) } : null;
+    const members = read ? { supertypes: read.supertypes, setters: new Set(read.setters), fields: read.fields } : null;
     this.compiled.set(className, members);
     return members;
   }
@@ -90,6 +97,18 @@ export class ClassMembersIndex {
       for (const supertype of this.membersOf(name)?.supertypes ?? []) visit(supertype);
     };
     visit(className);
+  }
+
+  /**
+   * The fields a class declares and its superclass, as OCC's field set builder looks fields up
+   * (Class.getDeclaredField, then the superclass): from its class file; undefined when there is
+   * none to read (a class only in a source folder, a JDK class, one nowhere).
+   */
+  declaredFieldsOf(className: string): { superclass?: string; fields: readonly { name: string; type: string }[] } | undefined {
+    // Also for a class with a source: the class file of a jar has the fields (a source's aren't read).
+    const members = this.compiledMembersOf(className);
+    if (!members?.fields) return undefined;
+    return { ...(members.supertypes[0] ? { superclass: members.supertypes[0] } : {}), fields: members.fields };
   }
 
   /** A class's direct superclass and interfaces; undefined when it can't be read (a JDK class, one nowhere). */

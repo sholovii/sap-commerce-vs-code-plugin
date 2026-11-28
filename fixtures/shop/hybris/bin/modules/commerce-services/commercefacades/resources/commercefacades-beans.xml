@@ -6,4 +6,17 @@
 		<property name="name" type="String"/>
 		<property name="summary" type="String"/>
 	</bean>
+
+	<!-- OCC's DTOs. The price is a class only commercefacadesserver.jar has (no beans.xml declares it). -->
+	<bean class="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO">
+		<property name="code" type="String"/>
+		<property name="name" type="String"/>
+		<property name="summary" type="String"/>
+		<property name="price" type="de.hybris.platform.commercewebservicescommons.dto.product.PriceWsDTO"/>
+	</bean>
+	<bean class="de.hybris.platform.commercewebservicescommons.dto.order.OrderEntryWsDTO">
+		<property name="entryNumber" type="Integer"/>
+		<property name="quantity" type="Long"/>
+		<property name="product" type="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO"/>
+	</bean>
 </beans>

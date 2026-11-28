@@ -4,7 +4,7 @@
 import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { findJavaQueries, findLayoutsInFolder, impexCompletionAt, jarEntryOf, modelConstantResolver, parseImpex, parseItemsXml, readText, validateImpex } from '@vscode-hybris/core';
+import { FieldMappingIndex, findJavaQueries, findLayoutsInFolder, impexCompletionAt, jarEntryOf, modelConstantResolver, parseImpex, parseItemsXml, readText, validateImpex } from '@vscode-hybris/core';
 import { describe, it } from 'vitest';
 import { backofficeDiagnosticsByFile } from '../src/features/backoffice';
 import { diagnosticsByFile } from '../src/features/extensionConfig';
@@ -146,6 +146,12 @@ async function measure(storage: string): Promise<void> {
   const localProperties = path.join(p.layout.configDir, 'local.properties');
   lines.push(`  Spring index rebuilt after a properties change (contexts laid out again): ${median(() => p.updateFile(localProperties))} ms; same index as with the contexts kept: ${signature() === kept ? 'yes' : 'NO'}`);
   lines.push(`  Spring checks: ${median(() => springDiagnosticsByFile(p))} ms`);
+  // OCC's field-level mappings, made again after each Spring rebuild (their classes' fields stay read).
+  const fieldMappings = p.fieldMappings();
+  lines.push(
+    `  OCC field-level mappings: ${median(() => new FieldMappingIndex(p.spring, p.beans, (n) => p.classMembers.declaredFieldsOf(n)))} ms for ${fieldMappings.mappings.length} mappings, ` +
+      `${fieldMappings.mappings.reduce((n, m) => n + m.levels.length, 0)} levels`,
+  );
     const checks = new CheckSettings();
     const openText = (file: string) => open.get(file);
     lines.push(`  every check of the project (what publishing problems computes): ${median(() => projectProblemsByFile(p, checks, openText))} ms`);

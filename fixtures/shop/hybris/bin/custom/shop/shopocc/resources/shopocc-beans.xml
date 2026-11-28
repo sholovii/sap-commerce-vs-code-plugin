@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. -->
+<beans xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="beans.xsd">
+
+	<bean class="com.example.shop.occ.dto.WarrantyWsDTO">
+		<property name="code" type="String"/>
+		<property name="name" type="String"/>
+		<property name="years" type="int"/>
+		<property name="type" type="com.example.shop.core.enums.WarrantyType"/>
+	</bean>
+
+	<bean class="com.example.shop.occ.dto.WarrantyListWsDTO">
+		<property name="warranties" type="java.util.List&lt;com.example.shop.occ.dto.WarrantyWsDTO>"/>
+		<property name="byCode" type="java.util.Map&lt;String, com.example.shop.occ.dto.WarrantyWsDTO>"/>
+	</bean>
+
+	<bean class="com.example.shop.occ.dto.ShopProductWsDTO" extends="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO">
+		<property name="warranties" type="java.util.List&lt;com.example.shop.occ.dto.WarrantyWsDTO>"/>
+	</bean>
+
+	<!-- Adds a property to commercefacades' DTO. -->
+	<bean class="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO">
+		<property name="warrantyYears" type="Integer"/>
+	</bean>
+</beans>

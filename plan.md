@@ -6,7 +6,9 @@ not compared with a started server), 19.3 done (rules read in SAP's classes, not
 started server; `ordered` left out), 19.4 done (document ids, classes and job beans, the cron
 hover, script lines, the column of a value and column commands; not tried by hand in the
 Extension Development Host), 19.5 done (type localization files; rules read in SAP's classes,
-not tried on a started server or by hand in the Extension Development Host).
+not tried on a started server or by hand in the Extension Development Host), 19.7 done (OCC
+field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
+the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -185,7 +187,7 @@ docs/        spike results and decisions
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
-| 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | todo |
+| 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | todo |
 | 19.9 | Small additions | 5–6.5 | – | todo |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
@@ -2701,6 +2703,98 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
 - Check (in `springXml`): a field the DTO doesn't have. Confirm first, on a started server, what
   OCC does with one; the message says that.
 - Done when both reference projects report only real ones, each looked at.
+- Outcome: `core/spring/fieldMappings.ts` (`parseFieldList`, the value split as the platform
+  splits it, tolerant of what is being typed; `fieldTypeShape`, what a field's parentheses are
+  read against; `dtoFields`, a DTO's fields from beans.xml through `extends`, else from its class
+  file, up to `Object`; `FieldMappingIndex`: every FieldSetLevelMapping bean the contexts make
+  (`liveBeans`, `classOf`), its `dtoClass` and levels (a parent's where the bean has none, or
+  merges), each element resolved against the class at its depth as `field`, `level`, `unknown`
+  or `not-checked`, the levels each class has, where each is defined, and the mappings that name
+  each property), the Spring parse keeping `dtoClass`, `levelMapping`, `parentClass` and
+  `subclassesSet` (and a `<value>`'s place without the whitespace around it, with `decoded` where
+  entities make the text differ, so offsets in a value are offsets in the file; cache format 15),
+  the class file reader keeping each class's declared fields with their generic types
+  (`classMembers().fields`, `javaType`), a check `springXml` `unknown-field` (a warning, with the
+  DTO's closest fields as quick fixes), and in the server `features/fieldMappings.ts` (Go to
+  Definition of a field to its property in beans.xml, or to the class of a class file's field;
+  of a level or a level's key to the mappings that define that level of its class; hovers of
+  fields and levels; Find References on a field; completion of the fields and levels of the DTO
+  at the cursor's depth; all on the document as edited), Find References on a beans.xml property
+  listing the mappings, `ProjectState.fieldMappings()` (made again when the Spring index, beans.xml
+  or the jars change) and `ClassMembersIndex.declaredFieldsOf` (from the class file, also for a
+  class with a source). What OCC does, read in webservicescommons' class files (javap on the
+  Gradle project's `webservicescommonsserver.jar`; its test sources `DefaultFieldSetBuilderTest`
+  and `DefaultFieldSetLevelHelperTest` are on disk too): `DefaultFieldSetLevelHelper` gets every
+  FieldSetLevelMapping bean of its context and the ones above it
+  (`BeanFactoryUtils.beansOfTypeIncludingAncestors`, when the context sets it) and keeps a map by
+  `dtoClass` (the class itself: a subclass or superclass has its own levels); a second mapping of
+  the same class appends its value to the first's per level (`existing + "," + value`), so
+  mappings add up and none replaces another. `isLevelName` is BASIC, DEFAULT and FULL, or any key
+  of the class's map: any key is a level. `DefaultFieldSetBuilder` trims the value, refuses one
+  ending in `,` or `(`, splits elements at `,` with the name ending at `(` or `,` and trimmed
+  (whitespace is every character up to a space, so line breaks too), takes a name that is a level
+  of the class at that depth as that level (BASIC and DEFAULT a mapping doesn't define are the
+  class's own non-static, non-final fields, FULL all of them up the superclasses), and otherwise
+  looks the name up with `getDeclaredField` in the class and its superclasses, by the field's
+  name (not a getter); with a subclass registry (cmswebservices, assistedservicewebservices,
+  personalization and a few more set one; commercewebservices doesn't) it then looks in the
+  subclasses SubclassMapping beans register; else it throws `ConversionException("Incorrect
+  field:'<name>'")`. Parentheses are read against the field's type: a Collection's element type,
+  an array's component type, a type variable by the request's DTO (`buildTypeVariableMap`), a
+  Map's as `((key fields)(value fields))`; a simple type (primitives, the boxed types, String,
+  Date, Time, Object, Number and its subclasses, enums, HybrisEnumValue) refuses non-empty
+  parentheses; a field of another class without parentheses takes that class's BASIC. No
+  wildcards. What happens with an unknown field, read twice: from the builder (above; SAP's own
+  `testIncorrectFieldName` expects that message), and from the controller side:
+  commercewebservices' controllers call `DataMapper.map(source, XWsDTO.class, fields)`, whose
+  `DefaultDataMapper.createMappingContext` calls `createFieldSet` on every call with nothing
+  caught (no exception table) and nothing cached; `BaseController`'s exception handlers (its
+  sources are on disk) don't take `ConversionException`; the web context's
+  `RestExceptionResolver` reads `webservicescommons.resthandlerexceptionresolver.ConversionException.status=400`,
+  `messageFormatterType=FORWARD` and `logstack=true` from webservicescommons' project.properties
+  (an extension can set its own). The level helper reads the values once, when it's made, and
+  checks nothing then. So a mapping with an unknown field starts fine, and every request whose
+  `fields` reach that level of that DTO (also through another DTO's `product(DEFAULT)`) fails
+  with 400 and the message; the check's message says so, with "with OCC's default error
+  settings". **Not done: confirming this on a started server**, which wasn't available; the two
+  readings agree. Counted (the Why's 52 / 550 were lines of a regular expression): own mapping
+  beans 19 / 277 (the Gradle project's all in commercewebservices' web context, from OCC
+  extensions' `resources/occ/v2/*/web/spring` files; the ant project's in its two own web
+  extensions' web contexts, 117 and 160), 56 / 831 levels, 395 / 4,588 names in them (324 / 3,576
+  fields, 71 / 1,011 levels); with SAP's 205 / 322 beans, 610 / 963 levels, 3,365 / 5,092 names.
+  Every own DTO is in beans.xml (19 / 171); of SAP's on the ant project one is only in a jar
+  (`SearchPageWsDTO`, with a source too, read from its class file); no own field was left
+  untold, of SAP's 8 / 1 (below a map). No mapping uses a `ref`, entities or CDATA. Findings in
+  the own files: the Gradle project none, the ant project 1, real: a mapping names `datePlaced`
+  where the DTO's property is `placed`. Run over SAP's mappings to learn from them: 13 on the
+  Gradle project (b2bocc: `sorts` and `pagination` in three levels of two list DTOs, `orgUnit` of
+  `BudgetShallowWsDTO`), 10 on the ant project (cmswebservices' `SyncJobData`: `cronJobStatus`
+  and `syncJobResult` in three levels; personalizationwebservices' `segmetns`;
+  previewwebservices' `userGroup` for `userGroups`, twice; the deprecated cmsoccaddon's
+  `description` of cmsfacades' `AbstractPageData`), each checked with javap against the DTO the
+  build generated (`bootstrap/modelclasses`): all real, latent until a request asks for that
+  level. No false positive turned up, so no rule had to change; the first runs left
+  `SearchPageWsDTO` untold until the class file was read for a class with a source.
+  Timing (three runs each, before / after in the same sitting, the performance smoke): startup
+  unchanged (the ant project 1,094–1,129 / 1,094–1,111 ms cold, 567–597 / 563–600 ms warm; the
+  Gradle project 619–855 / 622–634 ms cold, the 855 a first run, 283–294 / 287–294 ms warm), as
+  the index is made only when problems are published or a feature asks; the Spring cache grows by
+  0.1 MB on both. The index takes 8.6–8.9 ms on the ant project (322 mappings, 963 levels) and
+  6.1–6.3 ms on the Gradle project (205, 610) with the class files read; the Spring checks with it
+  77–80 / 77–80 ms and 23 / 23 ms (the index kept between them); an edit of an own Spring file
+  with every check after it, where the index is made again, 216–217 / 227–236 ms and 66–69 /
+  73–74 ms.
+  Smoke: `server/smoke/fieldMappings.smoke.ts` (counts, where DTOs come from, what wasn't told
+  and why, every own problem, SAP's with `ALL=1`), and a line in the performance smoke. Beyond
+  the chunk: a level's hover and Go to Definition, Find References on a field in a mapping, the
+  subclass registry, a value over several lines. Left out: a field with parentheses whose type
+  takes none (`code(x)`, which fails too), empty elements and a value ending in `,` (which fail
+  too), the fields inside a Map's parentheses, levels of a `<util:map>` a `levelMapping` names by
+  `ref` (read for the level names, not navigated; none on either project), the hover or
+  navigation of `dtoClass` itself, and an own DTO written by hand in a source folder (its fields
+  aren't read, so its mappings aren't checked; none on either project). **Not tried by hand in
+  the Extension Development Host**; tests over the protocol and an extension test cover the
+  features.
 
 **19.8 Tests: JUnit 5 and debugging through ant, tests of what changed** (2–4 days). Needs: 3.A2.
 - JUnit 5 through ant first (0.5 days): 25 test files of the Gradle project use

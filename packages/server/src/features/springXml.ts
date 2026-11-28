@@ -32,6 +32,7 @@ import { classLocation, registrationLocation, resolutionMarkdown, springReferenc
 import { interceptorMappingLocations, type InterceptorSource } from './interceptors';
 import { withInterceptors } from './itemsXml';
 import { mergeDirectivesMarkdown } from './mergeDirectives';
+import { fieldMappingAt, fieldMappingCompletions, fieldMappingDefinition, fieldMappingHover, fieldMappingReferences } from './fieldMappings';
 import { typeMarkdown } from './typeMarkdown';
 
 export type SpringTarget =
@@ -244,6 +245,8 @@ export const springFile: FileKind = {
   definition(here) {
     const property = springProperties.definition(here);
     if (property) return property;
+    const mapping = fieldMappingAt(here);
+    if (mapping) return fieldMappingDefinition(here, mapping);
     const target = springTargetAt(here.text, here.offset, here.project.java);
     if (!target) return null;
     const loose = here.project.isLooseSpringFile(here.file) ? parseSpringXml(here.text, here.file, '') : undefined;
@@ -252,6 +255,8 @@ export const springFile: FileKind = {
   references(here, includeDeclaration) {
     const property = springProperties.references(here, includeDeclaration);
     if (property) return property;
+    const mapping = fieldMappingAt(here);
+    if (mapping) return fieldMappingReferences(here, mapping, includeDeclaration);
     const target = springTargetAt(here.text, here.offset, here.project.java);
     if (!target) return null;
     // Business processes run beans by name too.
@@ -263,11 +268,19 @@ export const springFile: FileKind = {
   hover(here) {
     const property = springProperties.hover(here);
     if (property) return property;
+    const mapping = fieldMappingAt(here);
+    if (mapping) {
+      const hover = fieldMappingHover(here, mapping);
+      const range = mapping.onKey ? mapping.level.levelLocation.range : mapping.field?.location.range;
+      return hover ? { ...hover, ...(range ? { range } : {}) } : null;
+    }
     const target = springTargetAt(here.text, here.offset, here.project.java);
     const hover = target && springHover(here.project, target, here.file);
     return hover && target ? { ...hover, range: here.range(target) } : null;
   },
   completion(here) {
+    const mapping = fieldMappingAt(here);
+    if (mapping) return fieldMappingCompletions(here, mapping);
     const target = springTargetAt(here.text, here.offset, here.project.java);
     return target ? springCompletions(here.project.spring, target, here.text, here.file, here.project.types) : null;
   },

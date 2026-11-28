@@ -4,7 +4,7 @@
 import { checkSpring, LineIndex, type JarContents, type SpringProblemCode } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 import type { ProjectState } from '../workspace';
-import { beanFix, classFix, typeFix, type QuickFixes } from './quickFixes';
+import { beanFix, classFix, closestNames, typeFix, type QuickFixes } from './quickFixes';
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
 
@@ -41,6 +41,7 @@ export function springDiagnosticsByFile(project: ProjectState): Map<string, Diag
     classExists: (name) => classExists(project, jars, sourceIndex().names, name),
     hasSetter: (className, property) => project.classMembers.hasSetter(className, property),
     typeExists: (code) => project.types.get(code) !== undefined,
+    fieldMappings: () => project.fieldMappings(),
     classesNamed: (simpleName) => [...new Set([...(sourceIndex().bySimpleName.get(simpleName) ?? []), ...jars.classesNamed(simpleName)])],
   });
   for (const p of problems) {
@@ -60,6 +61,11 @@ export const springFixes: QuickFixes<SpringProblemCode> = {
     'unknown-type': (here, diagnostic, data) => {
       const lines = new LineIndex(here.text);
       return /[#$]\{/.test(here.text.slice(lines.offsetAt(diagnostic.range.start), lines.offsetAt(diagnostic.range.end))) ? [] : typeFix(here, diagnostic, data);
+    },
+    // A field of a mapping: the closest fields of the DTO at its depth.
+    'unknown-field': (here, diagnostic, data) => {
+      const owner = data.owner;
+      return owner ? closestNames(here, diagnostic, () => here.project.fieldMappings().fieldsOf(owner)?.fields.keys() ?? []) : [];
     },
   },
 };

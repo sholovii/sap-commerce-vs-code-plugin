@@ -108,7 +108,9 @@ const facadesSpring = custom('shop/shopfacades/resources/shopfacades-spring.xml'
 const itemsXml = custom('shop/shopcore/resources/shopcore-items.xml');
 const backofficeConfig = custom('shop/shopcore/resources/shopcore-backoffice-config.xml');
 const localizationEn = custom('shop/shopcore/resources/localization/shopcore-locales_en.properties');
+const fieldMappings = custom('shop/shopocc/web/webroot/WEB-INF/config/v2/dto-level-mappings-v2-spring.xml');
 const edited = new Map<string, string>([
+  [fieldMappings, readFileSync(fieldMappings, 'utf8').replace('value="BASIC,years,type"', 'value="BASIC,yeers,type"')],
   [localizationEn, `${readFileSync(localizationEn, 'utf8')}type.Warranti.name=W\ntype.Warranty.yeers.name=Y\n`],
   [itemsXml, readFileSync(itemsXml, 'utf8').replace('<attribute qualifier="years" type="java.lang.Integer">', '<attribute qualifier="years" type="Warranti">')],
   [backofficeConfig, readFileSync(backofficeConfig, 'utf8').replace('type-node code="Warranty"', 'type-node code="Warrnaty"').replace('qualifier="years"', 'qualifier="yeers"')],
@@ -208,6 +210,7 @@ const SPEC: Case[] = [
   { kind: 'springXml', code: 'unknown-bean', file: springFile, problems: inProject(facadesSpring), data: { context: 'core' }, fix: 'Change to "warrantyService"' },
   { kind: 'springXml', code: 'bean-not-in-every-context', file: springFile, problems: inProject(facadesSpring), data: { context: 'core' }, fix: 'Change to "shopoccWarrantyMapper"' },
   { kind: 'springXml', code: 'unknown-type', file: springFile, problems: inProject(facadesSpring), data: {}, fix: 'Change to "Warranty"' },
+  { kind: 'springXml', code: 'unknown-field', file: springFile, problems: inProject(fieldMappings), data: { owner: 'com.example.shop.occ.dto.WarrantyWsDTO' }, fix: 'Change to "years"' },
   {
     kind: 'springXml',
     code: 'unknown-class',

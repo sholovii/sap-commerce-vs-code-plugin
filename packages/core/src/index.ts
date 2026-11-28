@@ -55,4 +55,5 @@ export * from './spring/springChecks';
 export * from './spring/interceptors';
 export * from './spring/populators';
 export * from './spring/mergeDirectives';
+export * from './spring/fieldMappings';
 export * from './checks';

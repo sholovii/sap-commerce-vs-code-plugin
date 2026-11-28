@@ -1,0 +1,67 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Synthetic fixture for vscode-hybris tests. Not an SAP file. OCC's field-level mappings of the shopocc web context. -->
+<beans xmlns="http://www.springframework.org/schema/beans"
+	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+	xsi:schemaLocation="http://www.springframework.org/schema/beans http://www.springframework.org/schema/beans/spring-beans.xsd">
+
+	<bean parent="fieldSetLevelMapping" id="warrantyWsDTOFieldSetLevelMapping">
+		<property name="dtoClass" value="com.example.shop.occ.dto.WarrantyWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="BASIC" value="code,name"/>
+				<entry key="DEFAULT" value="BASIC,years,type"/>
+				<entry key="FULL" value="DEFAULT"/>
+			</map>
+		</property>
+	</bean>
+
+	<!-- A list, a map (whose parentheses hold the key's and the value's fields) and a value over several lines. -->
+	<bean parent="fieldSetLevelMapping" id="warrantyListWsDTOFieldSetLevelMapping">
+		<property name="dtoClass" value="com.example.shop.occ.dto.WarrantyListWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="BASIC" value="warranties"/>
+				<entry key="DEFAULT" value="warranties(DEFAULT),byCode"/>
+				<entry key="FULL">
+					<value>
+						warranties(FULL),
+						byCode(()(FULL))
+					</value>
+				</entry>
+			</map>
+		</property>
+	</bean>
+
+	<!-- A subclass of the platform's DTO: its own levels, inherited fields, the price from a class file, a level of its own. -->
+	<bean id="shopProductWsDTOFieldSetLevelMapping" class="de.hybris.platform.webservicescommons.mapping.config.FieldSetLevelMapping">
+		<property name="dtoClass" value="com.example.shop.occ.dto.ShopProductWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="BASIC" value="code, name, warrantyYears"/>
+				<entry key="DEFAULT" value="BASIC,price(BASIC,formattedValue,priceType),warranties(BASIC,years)"/>
+				<entry key="SUMMARY" value="code,warrantyYears"/>
+			</map>
+		</property>
+	</bean>
+
+	<!-- Adds to the core context's mapping of the same DTO (joined per level) and defines a level of its own. -->
+	<bean parent="fieldSetLevelMapping" id="shopoccProductWsDTOFieldSetLevelMapping">
+		<property name="dtoClass" value="de.hybris.platform.commercewebservicescommons.dto.product.ProductWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="DEFAULT" value="warrantyYears"/>
+				<entry key="EXTENDED" value="DEFAULT,summary"/>
+			</map>
+		</property>
+	</bean>
+
+	<bean parent="fieldSetLevelMapping" id="orderEntryWsDTOFieldSetLevelMapping">
+		<property name="dtoClass" value="de.hybris.platform.commercewebservicescommons.dto.order.OrderEntryWsDTO"/>
+		<property name="levelMapping">
+			<map>
+				<entry key="BASIC" value="entryNumber,quantity"/>
+				<entry key="DEFAULT" value="BASIC,product(EXTENDED)"/>
+			</map>
+		</property>
+	</bean>
+</beans>

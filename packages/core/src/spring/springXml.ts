@@ -1,6 +1,6 @@
 // Reads one Spring XML file: bean definitions, aliases, references to bean names and imports.
 import { LineIndex, type Location } from '../text';
-import { attribute, findAttribute, parseXml, type XmlElement } from '../xml';
+import { attribute, findAttribute, parseXml, type XmlAttribute, type XmlElement } from '../xml';
 
 export interface SpringBean {
   /** `id`, or the first `name`. */
@@ -80,7 +80,12 @@ export interface SpringEntry {
  * constant.
  */
 export type SpringValue =
-  | { kind: 'value'; value: string; location: Location }
+  /**
+   * `location` covers the value as written (a `<value>` element's text without the whitespace
+   * around it); `decoded` when that differs from `value` (entities, CDATA), so offsets in `value`
+   * aren't offsets in the file.
+   */
+  | { kind: 'value'; value: string; location: Location; decoded?: true }
   | { kind: 'ref'; name: string; location: Location }
   | { kind: 'bean'; bean: number }
   | { kind: 'list'; items: SpringValue[]; location: Location }
@@ -91,8 +96,8 @@ export type SpringValue =
  * The properties whose values the parse keeps however they're set (of the others it keeps only
  * the names, unless they're set to a collection, to stay small): those of the platform's
  * interceptor mappings, of its converters, populator lists, configurable populators and the beans
- * that change them, and of its list and map merge directives. Whatever reads more of what Spring
- * assembles adds its properties here.
+ * that change them, of its list and map merge directives, and of OCC's field-level and subclass
+ * mappings. Whatever reads more of what Spring assembles adds its properties here.
  */
 export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set([
   'typeCode',
@@ -118,6 +123,10 @@ export const PROPERTIES_WITH_VALUES: ReadonlySet<string> = new Set([
   'afterClasses',
   'beforeClasses',
   'targetMapClass',
+  'dtoClass',
+  'levelMapping',
+  'parentClass',
+  'subclassesSet',
 ]);
 
 const COLLECTIONS = new Set(['list', 'set', 'array', 'map']);
@@ -214,6 +223,11 @@ export function parseSpringXml(text: string, file: string, extension: string): S
       if (found) return found.value;
     }
     return undefined;
+  };
+  /** An attribute's value as a SpringValue: `decoded` when entities make it differ from the text. */
+  const attributeValue = (a: XmlAttribute): SpringValue => {
+    const location = locate(a.valueRange.start, a.valueRange.end);
+    return { kind: 'value', value: a.value, location, ...(text.slice(a.valueRange.start, a.valueRange.end) !== a.value ? { decoded: true as const } : {}) };
   };
   let filterChain = false;
   /** Each bean element's index in `result.beans`, and the property values waiting for an inner bean's. */
@@ -322,7 +336,7 @@ export function parseSpringXml(text: string, file: string, extension: string): S
         const property: SpringProperty = { name, location: locate(a.range.start + 2, a.range.start + 2 + name.length) };
         if (PROPERTIES_WITH_VALUES.has(name)) {
           const location = locate(a.valueRange.start, a.valueRange.end);
-          property.values = [a.name.endsWith('-ref') ? { kind: 'ref', name: a.value.trim(), location } : { kind: 'value', value: a.value, location }];
+          property.values = [a.name.endsWith('-ref') ? { kind: 'ref', name: a.value.trim(), location } : attributeValue(a)];
         }
         properties.push(property);
       }
@@ -347,10 +361,13 @@ export function parseSpringXml(text: string, file: string, extension: string): S
   const readItem = (element: XmlElement, values: SpringValue[]) => {
     const local = localName(element);
     if (local === 'value') {
-      // Between the tags: the end tag is `</name>`.
-      const start = element.startTagRange.end;
-      const end = element.range.end > start ? element.range.end - element.name.length - 3 : start;
-      values.push({ kind: 'value', value: element.text.trim(), location: locate(start, Math.max(start, end)) });
+      // Between the tags (the end tag is `</name>`), without the whitespace around the text.
+      let start = element.startTagRange.end;
+      let end = Math.max(start, element.range.end > start ? element.range.end - element.name.length - 3 : start);
+      while (start < end && text.charCodeAt(start) <= 32) start++;
+      while (end > start && text.charCodeAt(end - 1) <= 32) end--;
+      const value = element.text.trim();
+      values.push({ kind: 'value', value, location: locate(start, end), ...(text.slice(start, end) !== value ? { decoded: true as const } : {}) });
     } else if (local === 'ref' || local === 'idref') {
       const bean = findAttribute(element, 'bean') ?? findAttribute(element, 'local');
       if (bean) values.push({ kind: 'ref', name: bean.value.trim(), location: locate(bean.valueRange.start, bean.valueRange.end) });
@@ -397,7 +414,7 @@ export function parseSpringXml(text: string, file: string, extension: string): S
       const values: SpringValue[] = [];
       const value = findAttribute(entry, 'value');
       const ref = findAttribute(entry, 'value-ref');
-      if (value) values.push({ kind: 'value', value: value.value, location: locate(value.valueRange.start, value.valueRange.end) });
+      if (value) values.push(attributeValue(value));
       else if (ref) values.push({ kind: 'ref', name: ref.value.trim(), location: locate(ref.valueRange.start, ref.valueRange.end) });
       else for (const c of entry.children) if (localName(c) !== 'key') readItem(c, values);
       const entryKey = key;
@@ -415,9 +432,9 @@ export function parseSpringXml(text: string, file: string, extension: string): S
   /** A property's value: its `value` or `ref` attribute, or the element in it (a list's items each, a map's entries). */
   const readValues = (property: XmlElement, into: SpringProperty) => {
     const values: SpringValue[] = [];
-    const attributeValue = findAttribute(property, 'value');
+    const valueAttribute = findAttribute(property, 'value');
     const ref = findAttribute(property, 'ref');
-    if (attributeValue) values.push({ kind: 'value', value: attributeValue.value, location: locate(attributeValue.valueRange.start, attributeValue.valueRange.end) });
+    if (valueAttribute) values.push(attributeValue(valueAttribute));
     else if (ref) values.push({ kind: 'ref', name: ref.value.trim(), location: locate(ref.valueRange.start, ref.valueRange.end) });
     for (const child of property.children) {
       const local = localName(child);

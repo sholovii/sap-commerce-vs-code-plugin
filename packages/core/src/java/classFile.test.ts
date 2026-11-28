@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterAll, describe, expect, it } from 'vitest';
-import { classMembers, forEachJarFile, parseClassFile, readJarEntries } from './classFile';
+import { classMembers, forEachJarFile, javaType, parseClassFile, readJarEntries } from './classFile';
 import { writeJar } from './jarWriter';
 
 const modules = path.resolve(import.meta.dirname, '../../../../fixtures/shop/hybris/bin/modules/commerce-services');
@@ -25,6 +25,8 @@ describe('compiled classes', () => {
       'de/hybris/platform/commercefacades/sample/AbstractSampleHelper.class',
       'de/hybris/platform/commercefacades/sample/SampleConfig.class',
       'de/hybris/platform/commercefacades/sample/SampleWarrantyHelper.class',
+      'de/hybris/platform/commercewebservicescommons/dto/product/AbstractPriceWsDTO.class',
+      'de/hybris/platform/commercewebservicescommons/dto/product/PriceWsDTO.class',
     ]);
   });
 
@@ -70,8 +72,28 @@ describe('class members', () => {
       className: 'de.hybris.platform.commercefacades.sample.AbstractSampleHelper',
       supertypes: ['java.lang.Object'],
       setters: ['setPriority'],
+      fields: [],
     });
+    // Every field the class declares, with its generic type; static ones too, as getDeclaredField finds them.
+    expect(members.get('de/hybris/platform/commercewebservicescommons/dto/product/PriceWsDTO.class')?.fields).toEqual([
+      { name: 'currencyIso', type: 'java.lang.String' },
+      { name: 'value', type: 'java.math.BigDecimal' },
+      { name: 'formattedValue', type: 'java.lang.String' },
+      { name: 'volumePrices', type: 'java.util.List<de.hybris.platform.commercewebservicescommons.dto.product.PriceWsDTO>' },
+    ]);
+    expect(members.get('de/hybris/platform/commercewebservicescommons/dto/product/AbstractPriceWsDTO.class')?.fields.map((f) => f.name)).toEqual(['serialVersionUID', 'priceType']);
     expect(members.get('de/hybris/platform/commercefacades/sample/SampleWarrantyHelper.class')?.supertypes).toEqual(['de.hybris.platform.commercefacades.sample.AbstractSampleHelper']);
     expect(classMembers(Buffer.from('not a class'))).toBeNull();
+  });
+});
+
+describe('a field\'s type from its descriptor or signature', () => {
+  it('is written as Java writes it', () => {
+    expect(javaType('Ljava/lang/String;')).toBe('java.lang.String');
+    expect(javaType('[[I')).toBe('int[][]');
+    expect(javaType('Ljava/util/Map<Ljava/lang/String;+La/B;>;')).toBe('java.util.Map<java.lang.String, ? extends a.B>');
+    expect(javaType('Ljava/util/List<*>;')).toBe('java.util.List<?>');
+    expect(javaType('TRESULT;')).toBe('RESULT');
+    expect(javaType('La/Outer<TT;>.Inner;')).toBe('a.Outer<T>$Inner');
   });
 });

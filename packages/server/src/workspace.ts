@@ -33,6 +33,7 @@ import {
   interceptorKinds,
   PopulatorIndex,
   MergeDirectiveIndex,
+  FieldMappingIndex,
   type InterceptorKinds,
   type BeansFile,
   type HybrisLayout,
@@ -57,7 +58,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 14;
+const CACHE_FORMAT = 15;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -172,6 +173,8 @@ export class ProjectState {
   private interceptorIndex: InterceptorIndex | undefined;
   /** The converters and populators of the Spring index it was made from. */
   private populatorIndex: PopulatorIndex | undefined;
+  /** OCC's field-level mappings, with what they were made from (the DTOs come from beans.xml and the jars' classes). */
+  private fieldMappingIndex: { index: FieldMappingIndex; jars: JarContents | undefined; members: ClassMembersIndex } | undefined;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
   private sourceClasses: { names: Set<string>; bySimpleName: Map<string, string[]> } | undefined;
   /** Spring files inside jars, by the jar's size and time, kept across loads. */
@@ -554,6 +557,16 @@ export class ProjectState {
   /** What the list and map merge directives add, from the current Spring index (the populator index's, which applies them to converters too). */
   mergeDirectives(): MergeDirectiveIndex {
     return this.populators().merges!;
+  }
+
+  /** OCC's field-level mappings and their fields, from the current Spring index, beans.xml and class files. */
+  fieldMappings(): FieldMappingIndex {
+    const known = this.fieldMappingIndex;
+    if (known && known.index.spring === this.spring && known.index.beans === this.beans && known.jars === this.jarContents && known.members === this.classMembers) return known.index;
+    const members = this.classMembers;
+    const index = new FieldMappingIndex(this.spring, this.beans, (name) => members.declaredFieldsOf(name));
+    this.fieldMappingIndex = { index, jars: this.jarContents, members };
+    return index;
   }
 
   /** The kinds of an interceptor class, from its interfaces and its supertypes'. */

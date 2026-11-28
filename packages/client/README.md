@@ -17,8 +17,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
   quick fixes, formatting, navigation.
 - **Spring as SAP Commerce assembles it:** the right context for every name, the interceptors
   that run for a type, the populators a converter runs, in order, what merge directives add to a
-  list or map, and checks of your own Spring files (unknown beans, classes, properties, types,
-  names defined twice).
+  list or map, the fields of OCC's field-level mappings, and checks of your own Spring files
+  (unknown beans, classes, properties, types, mapping fields, names defined twice).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
@@ -310,6 +310,22 @@ nothing, alters no existing column and moves no data.
     held before isn't in the XML (a property the class fills itself), the hover lists only what
     the directives add; for a `HashMap` it says the order shown isn't the map's.
 
+- OCC field-level mappings (beans of `FieldSetLevelMapping`, usually with
+  `parent="fieldSetLevelMapping"`): in a `levelMapping` value, a field goes to its property in
+  `beans.xml` (also one a superclass declares through `extends`, or another extension adds), and
+  its hover shows its type, where it's declared and how often mappings name it. In parentheses
+  (`entries(product(code))`) the fields are those of the field's type: the element type of a
+  list or set, the component type of an array. Completion offers the fields of the DTO at that
+  depth and its levels. A level name (`BASIC`, `DEFAULT`, `FULL`, or any other a mapping of that
+  DTO defines) goes to the mappings that define it; its hover lists them, as OCC joins the
+  values of every mapping of one DTO per level, or says how OCC makes the level when no mapping
+  defines it (BASIC and DEFAULT from the fields the DTO declares itself, FULL from all of them).
+  A level belongs to one class: a subclass of a DTO has its own. **Find References** on a field,
+  or on a property in `beans.xml`, lists the mappings that name it. A DTO that no `beans.xml`
+  declares is read from its class file in a jar, once the jars are read in the background. A
+  map's parentheses (the key's fields, then the value's), a type variable and a DTO that can't
+  be found aren't followed.
+
 - Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
   whole, again as they change, once the project's jars are read in the background (about a
   second on a large project); not while the platform isn't on disk:
@@ -333,6 +349,12 @@ nothing, alters no existing column and moves no data.
   - an interceptor mapping's `typeCode` that no loaded extension declares, a warning: the
     platform only logs it when it starts, and the interceptor never runs. The quick fixes offer
     the closest type codes.
+  - a field of an OCC field-level mapping that its DTO doesn't have, nor its superclasses (nor a
+    subclass a `SubclassMapping` registers), a warning: OCC reads the values only when a request
+    asks for that level, and then fails it with `Incorrect field:'…'` (a 400 with OCC's default
+    error settings). Checked only when the DTO and every class above it can be read
+    (`beans.xml` or class files); the quick fixes offer the DTO's closest fields. The setting is
+    `hybris.checks.springXml.unknownField`.
 
 ### Business processes
 
