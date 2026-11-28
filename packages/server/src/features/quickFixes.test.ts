@@ -167,6 +167,27 @@ const SPEC: Case[] = [
   { kind: 'impex', code: 'unknown-enum-value', file: impexFile, problems: impex('INSERT_UPDATE Warranty;code[unique=true];type(code)\n;a;STANDRAD\n'), data: { enumType: 'WarrantyType' }, fix: 'Change to "STANDARD"' },
   { kind: 'impex', code: 'unknown-macro', file: impexFile, problems: impex('$lang=en\nINSERT Warranty;code[unique=true];name[lang=$lnag]\n;a;A\n'), data: {}, fix: 'Change to "$lang"' },
   { kind: 'impex', code: 'syntax', file: impexFile, problems: impex('$START_USERRIGHTS\nType;UID\nUserGroup;g\n'), data: { missing: '$END_USERRIGHTS' }, fix: 'Add $END_USERRIGHTS' },
+  {
+    kind: 'impex',
+    code: 'unknown-document-id',
+    file: impexFile,
+    problems: impex('INSERT_UPDATE Product;&productRef;code[unique=true]\n;kettle;P-1\nINSERT_UPDATE Warranty;code[unique=true];product(&productRef)\n;w;kettel\n'),
+    data: {},
+    fix: 'Change to "kettle"',
+  },
+  { kind: 'impex', code: 'unknown-bean', file: impexFile, problems: impex('INSERT_UPDATE ServicelayerJob;code[unique=true];springId\n;j;warrantyRemindrJob\n'), data: { context: 'core' }, fix: 'Change to "warrantyReminderJob"' },
+  {
+    kind: 'impex',
+    code: 'unknown-class',
+    file: impexFile,
+    // Classes are checked once the jars are read.
+    problems: () => {
+      const text = 'INSERT_UPDATE Warranty;code[unique=true];years[translator=com.example.shop.WarrantyYearsTranslator]\n;a;1\n';
+      return { text, diagnostics: impexDiagnostics(editedProject, parseImpex(text)), project: editedProject };
+    },
+    data: { replacements: ['com.example.shop.core.impex.WarrantyYearsTranslator'] },
+    fix: 'Change to "com.example.shop.core.impex.WarrantyYearsTranslator"',
+  },
   { kind: 'flexibleSearch', code: 'unknown-type', file: flexibleSearchFile, problems: query('SELECT {pk} FROM {Warranti}'), data: {}, fix: 'Change to "Warranty"' },
   { kind: 'flexibleSearch', code: 'unknown-attribute', file: flexibleSearchFile, problems: query('SELECT {w.yeers} FROM {Warranty AS w}'), data: { owner: 'Warranty' }, fix: 'Change to "years"' },
   { kind: 'flexibleSearch', code: 'unknown-type', file: polyglotFile, problems: query('GET {Warranti}', 'polyglot'), data: {}, fix: 'Change to "Warranty"' },

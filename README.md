@@ -24,7 +24,9 @@ Extensions** view shows which extensions load and why.
 
 Completion for types, attributes, modifiers, enum values and macros; validation of headers,
 values and macros as you type, with quick fixes; formatting that lines up the columns; and
-navigation from any column to its `items.xml`.
+navigation from any column to its `items.xml`. Document ids (`&name`) go from a use to the row
+that defines them, and rename in the file; translator and processor classes go to their source,
+a job's `springId` to its Spring bean, and a trigger's cron expression reads in words.
 
 ![Completion of a Warranty's attributes in an ImpEx header](packages/client/images/screenshots/impex-completion.png)
 

@@ -76,15 +76,15 @@ are. After an update, a note names what's new, with the changelog a click away.
 - **Outlines** (and so breadcrumbs, sticky scroll and Go to Symbol in Editor) name what matters:
   types and attributes in items.xml, beans in beans.xml and Spring XML, nodes and their
   transitions in business processes, contexts in Backoffice config, extensions in
-  localextensions.xml and extensioninfo.xml, macros, blocks with their columns and user rights
-  in ImpEx.
-- **Highlights** of a name's other places in the file (ImpEx macros, process nodes and action
-  beans, Spring bean names), **links** on the files Spring XML names (`import`, `classpath:`
+  localextensions.xml and extensioninfo.xml, macros, blocks with their columns and the document
+  ids their rows define, and user rights in ImpEx.
+- **Highlights** of a name's other places in the file (ImpEx macros and document ids, process
+  nodes and action beans, Spring bean names), **links** on the files Spring XML names (`import`, `classpath:`
   values) and on the Spring files `project.properties` lists, and folding of ImpEx blocks,
   comments and user rights.
 - **Quick fixes**: an unknown type, attribute, enum value, macro, process node or bean offers
   the closest known names; a `$START_USERRIGHTS` without its end gets one added. **Rename**
-  (F2) renames an ImpEx macro or a process node everywhere in its file.
+  (F2) renames an ImpEx macro, an ImpEx document id or a process node everywhere in its file.
 
 ### Configuration properties
 
@@ -333,6 +333,31 @@ nothing, alters no existing column and moves no data.
 - Go to definition, find references and hover for types, attributes (also through
   references and macros), macros and `$config-` keys; find references in `items.xml` lists
   ImpEx usages too.
+- **Document ids**: a `&name` column gives each row's item an id, and `&name` inside a reference
+  (`product(&productRef)`) names an item by it. Go to Definition goes from a use to the row that
+  defines the id, also one further down; Find References lists the uses, highlights show both,
+  Rename (F2) renames an id (or a `&name` column) in the whole file, and the outline lists the
+  ids under their block. Ids are read as ImpEx reads them: by the name after `&` and the value,
+  case-sensitive; a collection's value is split at its `collection-delimiter`, and a reference
+  of several attributes at its `path-delimiter`. Checks: an id no row of the file defines (the
+  row can't be imported; one defined further down is fine, ImpEx imports that row in a later
+  pass; not checked in a file that includes data with a `#%` line), and one id given to two
+  items (another type, or other values in the unique columns; rows under different `#% if:`
+  lines aren't compared). Ids live for one import: another file imported on its own doesn't see
+  them.
+- **Classes and job beans**: the class of a `translator`, `cellDecorator` or `processor` goes to
+  its source, or, with Language Support for Java running, into its jar; a `ServicelayerJob`'s
+  `springId` (also its subtypes', and a column's `default=`) goes to the bean of the core
+  context, with the bean's hover. Both are checked once the platform is on disk (classes once
+  the jars are read): a class that is in no source folder, jar or class folder, with the classes
+  of the same simple name as quick fixes, and a `springId` no bean or alias of the core context
+  has, which fails only when the job runs. A value given by a macro is checked too. A REMOVE
+  block's `springId` isn't checked.
+- The hover of a Trigger's `cronExpression` reads it in words ("At 02:00, on Monday through
+  Friday") with its fields named, in Quartz's syntax: seconds first, 6 or 7 fields, `?`, `L`,
+  `W`, `#`, names of days and months. Where it doesn't describe an expression for certain (`L`
+  or `W` in a list, a name with a step), it shows the fields only; one Quartz doesn't accept
+  says why.
 - Completion of modes, types, attributes, modifiers and their values, macros, `$config-`
   keys and enum values.
 - **SAP Commerce: Open Row as FlexibleSearch Query** (editor context menu): the query that

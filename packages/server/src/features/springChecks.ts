@@ -4,13 +4,13 @@
 import { checkSpring, LineIndex, type JarContents, type SpringProblemCode } from '@vscode-hybris/core';
 import { DiagnosticSeverity, type Diagnostic } from 'vscode-languageserver';
 import type { ProjectState } from '../workspace';
-import { beanFix, changeTo, typeFix, type QuickFixes } from './quickFixes';
+import { beanFix, classFix, typeFix, type QuickFixes } from './quickFixes';
 
 const SEVERITY = { error: DiagnosticSeverity.Error, warning: DiagnosticSeverity.Warning, info: DiagnosticSeverity.Information, hint: DiagnosticSeverity.Hint };
 
 
 /** Whether a class is the project's: in a jar or class folder, a source folder, or generated from items.xml or beans.xml. */
-function classExists(project: ProjectState, jars: JarContents, sources: Set<string>, name: string): boolean {
+export function classExists(project: ProjectState, jars: JarContents, sources: Set<string>, name: string): boolean {
   if (jars.hasClass(name)) return true;
   // In a source folder: the class, or the outer class of a nested one (`a.B$C`, `a.B.C`).
   const outer = name.replace(/\$.*$/, '');
@@ -55,8 +55,7 @@ export const springFixes: QuickFixes<SpringProblemCode> = {
   byCode: {
     'unknown-bean': beanFix,
     'bean-not-in-every-context': beanFix,
-    // The classes the check found itself (a class that moved package); one alone is the fix.
-    'unknown-class': (here, diagnostic, { replacements }) => (replacements ? changeTo(here, diagnostic, replacements, (i) => i === 0 && replacements.length === 1) : []),
+    'unknown-class': classFix,
     // A typeCode written as a type: the closest types (not for a `T(…Model)._TYPECODE` expression).
     'unknown-type': (here, diagnostic, data) => {
       const lines = new LineIndex(here.text);

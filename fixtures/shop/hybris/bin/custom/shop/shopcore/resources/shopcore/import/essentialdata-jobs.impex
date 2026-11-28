@@ -1,0 +1,27 @@
+# The warranty reminder job and its trigger; products and warranties that name each other by
+# document id.
+$catalogVersion=catalogVersion(catalog(id[default=shopProductCatalog]),version[default='Staged'])[unique=true]
+$yearsTranslator=com.example.shop.core.impex.WarrantyYearsTranslator
+
+INSERT_UPDATE ServicelayerJob;code[unique=true];springId[default=warrantyReminderJob]
+;warrantyReminder;
+;warrantyReminderAgain;warrantyReminderJob
+
+INSERT_UPDATE CronJob;code[unique=true];job(code)
+;warrantyReminderCronJob;warrantyReminder
+
+INSERT_UPDATE Trigger;cronJob(code)[unique=true];cronExpression
+;warrantyReminderCronJob;0 0 2 ? * MON-FRI
+
+INSERT_UPDATE Product;&productRef;code[unique=true];$catalogVersion
+;coffeeMachine;P-2000;
+;kettle;P-2001;
+
+# toaster is defined below: ImpEx imports that row in its second pass.
+INSERT_UPDATE Warranty;code[unique=true];product(&productRef);years[translator=$yearsTranslator];type(code)[cellDecorator=de.hybris.platform.commercefacades.sample.SampleWarrantyHelper]
+;coffee-basic;coffeeMachine;2;STANDARD
+;kettle-basic;kettle;1;STANDARD
+;toaster-basic;toaster;1;STANDARD
+
+INSERT_UPDATE Product;&productRef;code[unique=true];$catalogVersion
+;toaster;P-2002;

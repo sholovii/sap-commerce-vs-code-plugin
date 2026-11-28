@@ -112,5 +112,50 @@
 				</attributes>
 			</itemtype>
 		</typegroup>
+
+		<!-- In the platform's processing extension; here for the ImpEx cron job cases. -->
+		<typegroup name="Cron jobs">
+			<itemtype code="Job" extends="GenericItem" jaloclass="de.hybris.platform.cronjob.jalo.Job" abstract="true" autocreate="true" generate="true">
+				<deployment table="Jobs" typecode="501"/>
+				<attributes>
+					<attribute qualifier="code" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+			<itemtype code="ServicelayerJob" extends="Job" jaloclass="de.hybris.platform.servicelayer.internal.jalo.ServicelayerJob" autocreate="true" generate="true">
+				<attributes>
+					<attribute qualifier="springId" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" initial="true"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+			<itemtype code="CronJob" extends="GenericItem" jaloclass="de.hybris.platform.cronjob.jalo.CronJob" autocreate="true" generate="true">
+				<deployment table="CronJobs" typecode="502"/>
+				<attributes>
+					<attribute qualifier="code" type="java.lang.String">
+						<persistence type="property"/>
+						<modifiers optional="false" unique="true" initial="true"/>
+					</attribute>
+					<attribute qualifier="job" type="Job">
+						<persistence type="property"/>
+						<modifiers optional="false" initial="true"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+			<itemtype code="Trigger" extends="GenericItem" jaloclass="de.hybris.platform.cronjob.jalo.Trigger" autocreate="true" generate="true">
+				<deployment table="Triggers" typecode="503"/>
+				<attributes>
+					<attribute qualifier="cronJob" type="CronJob">
+						<persistence type="property"/>
+					</attribute>
+					<attribute qualifier="cronExpression" type="java.lang.String">
+						<persistence type="property"/>
+					</attribute>
+				</attributes>
+			</itemtype>
+		</typegroup>
 	</itemtypes>
 </items>

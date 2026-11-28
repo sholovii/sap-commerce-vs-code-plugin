@@ -10,6 +10,7 @@ describe('the files the project-wide checks look at', () => {
     const project = new Workspace(findLayoutsInFolder(fixture), undefined, 'test', () => undefined).projects[0]!;
     project.load();
     expect(projectCheckFiles(project).map((f) => path.basename(f)).sort()).toEqual([
+      'essentialdata-jobs.impex',
       'essentialdata-warranties.impex',
       'sampledata-products.impex',
       'warranties-by-type.fxs',

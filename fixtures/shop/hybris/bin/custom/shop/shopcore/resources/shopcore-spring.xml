@@ -120,4 +120,7 @@
 		<property name="listPropertyDescriptor" value="channels"/>
 		<property name="add" value="sms"/>
 	</bean>
+
+	<!-- The job essentialdata-jobs.impex names by its springId. -->
+	<bean id="warrantyReminderJob" class="com.example.shop.core.warranty.impl.WarrantyReminderJob"/>
 </beans>

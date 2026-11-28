@@ -104,11 +104,16 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore-items.xml:32:19`,
         'bin/custom/autoloaded/shopextras/resources/shopextras-items.xml:5:18',
         `${shopcore}/resources/shopcore-items.xml:26:24`,
+        `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
         `${shopcore}/resources/shopcore-spring.xml:33:35`,
       ]);
-      expect(await references(items, 'qualifier="years"', 12)).toEqual([`${shopcore}/resources/shopcore-items.xml:46:27`, `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`]);
+      expect(await references(items, 'qualifier="years"', 12)).toEqual([
+        `${shopcore}/resources/shopcore-items.xml:46:27`,
+        `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:62`,
+        `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:69`,
+      ]);
     });
 
     it('beans.xml: the declarations and uses of a bean class', async () => {
@@ -145,6 +150,7 @@ describe('requests by kind of file', () => {
         `${shopcore}/resources/shopcore-items.xml:32:19`,
         'bin/custom/autoloaded/shopextras/resources/shopextras-items.xml:5:18',
         `${shopcore}/resources/shopcore-items.xml:26:24`,
+        `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex:21:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:7:14`,
         `${shopcore}/resources/shopcore/import/essentialdata-warranties.impex:16:7`,
       ];
@@ -230,7 +236,7 @@ describe('requests by kind of file', () => {
     ]);
     expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
     const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
-    expect(await symbols(spring)).toHaveLength(27);
+    expect(await symbols(spring)).toHaveLength(28);
     await spring.close();
     expect(await symbols(await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`))).toBeNull();
     // Decided from the text alone: a Spring file outside every installation has an outline too.
@@ -278,6 +284,71 @@ describe('requests by kind of file', () => {
     const unsaved = await server.client.sendRequest(RenameRequest.type, { textDocument: untitled.textDocument, position: { line: 0, character: 1 }, newName: 'b' });
     expect(edits(unsaved?.changes?.['untitled:Untitled-3'] ?? null)).toEqual(['1:1-1:2 b', '3:2-3:3 b']);
     await untitled.close();
+  });
+
+  describe('ImpEx document ids, classes and jobs', () => {
+    const jobs = `${shopcore}/resources/shopcore/import/essentialdata-jobs.impex`;
+
+    it('a document id: definition, references, highlights, rename, the outline', async () => {
+      const impex = await server.open(jobs);
+      // From a use (a row of the Warranty block) to the row that defines it, also one further down.
+      expect(await definition(impex, ';kettle;1;', 2)).toEqual([`${jobs}:18:1`]);
+      expect(await definition(impex, ';toaster;1;', 2)).toEqual([`${jobs}:27:1`]);
+      expect(await definition(impex, '(&productRef)', 2)).toEqual([`${jobs}:16:22`, `${jobs}:26:22`]);
+      expect(await references(impex, ';kettle;P-2001', 2)).toEqual([`${jobs}:18:1`, `${jobs}:23:14`]);
+      expect(await highlights(impex, impex.at(';kettle;1;', 0, 2))).toEqual(['18:1-18:7 3', '23:14-23:20 2']);
+      const at = impex.at(';kettle;P-2001', 0, 2);
+      expect(await server.client.sendRequest(PrepareRenameRequest.type, { textDocument: impex.textDocument, position: at })).toEqual({ range: { start: { line: 17, character: 1 }, end: { line: 17, character: 7 } }, placeholder: 'kettle' });
+      const renamed = await server.client.sendRequest(RenameRequest.type, { textDocument: impex.textDocument, position: at, newName: 'waterKettle' });
+      expect(edits(renamed?.changes?.[impex.uri] ?? null)).toEqual(['18:1-18:7 waterKettle', '23:14-23:20 waterKettle']);
+      // The column's name, in every header.
+      const column = await server.client.sendRequest(RenameRequest.type, { textDocument: impex.textDocument, position: impex.at('&productRef', 0, 2), newName: '&product' });
+      expect(edits(column?.changes?.[impex.uri] ?? null)).toEqual(['16:23-16:33 product', '21:50-21:60 product', '26:23-26:33 product']);
+      await expect(server.client.sendRequest(RenameRequest.type, { textDocument: impex.textDocument, position: at, newName: 'a;b' })).rejects.toThrow(/can't hold/);
+      const outline = (await server.client.sendRequest(DocumentSymbolRequest.type, { textDocument: impex.textDocument })) as DocumentSymbol[];
+      const products = outline.find((s) => s.name === 'INSERT_UPDATE Product')!;
+      expect(products.children?.map((c) => `${c.name} ${c.detail ?? ''}`.trim())).toEqual(['&productRef', 'code [unique=true]', '$catalogVersion', 'coffeeMachine &productRef', 'kettle &productRef']);
+      await impex.close();
+    });
+
+    it('a class, a job bean and a cron expression', async () => {
+      const impex = await server.open(jobs);
+      expect(await definition(impex, 'cellDecorator=de.hybris', 20)).toEqual([]);
+      // A class with no source: the client asks the Java extension for it by name.
+      const compiled = await server.client.sendRequest('hybris/compiledBeanClass', { textDocument: impex.textDocument, position: impex.at('cellDecorator=de.hybris', 0, 20) });
+      expect(compiled).toBe('de.hybris.platform.commercefacades.sample.SampleWarrantyHelper');
+      const hover = async (needle: string, inside: number) => {
+        const result = await server.client.sendRequest(HoverRequest.type, { textDocument: impex.textDocument, position: impex.at(needle, 0, inside) });
+        return result && typeof result.contents === 'object' && 'value' in result.contents ? result.contents.value : undefined;
+      };
+      expect(await hover('cellDecorator=de.hybris', 20)).toMatch(/^\*\*de\.hybris\.platform\.commercefacades\.sample\.SampleWarrantyHelper\*\*\n\nNo source in this project/);
+      // springId: the bean of the core context, from a row and from the column's default.
+      expect(await definition(impex, ';warrantyReminderJob', 3)).toEqual([`${shopcore}/resources/shopcore-spring.xml:125:11`]);
+      expect(await definition(impex, 'default=warrantyReminderJob', 10)).toEqual([`${shopcore}/resources/shopcore-spring.xml:125:11`]);
+      expect(await hover(';warrantyReminderJob', 3)).toMatch(/^\*\*warrantyReminderJob\*\* \(`com\.example\.shop\.core\.warranty\.impl\.WarrantyReminderJob`\)/);
+      expect(await hover('0 0 2 ? * MON-FRI', 3)).toMatch(/^\*\*Cron expression\*\* \(Quartz, seconds first\)\n\nAt 02:00, on Monday through Friday\.\n\n\| Field \| Value \| Means \|/);
+      await impex.close();
+    });
+
+    it('the checks: an id no row defines, a class and a job bean that exist nowhere', async () => {
+      const text = [
+        'INSERT_UPDATE Product;&productRef;code[unique=true]',
+        ';kettle;P-1',
+        'INSERT_UPDATE Warranty;code[unique=true];product(&productRef);years[translator=com.example.shop.Missing]',
+        ';w;kettel;1',
+        'INSERT_UPDATE ServicelayerJob;code[unique=true];springId',
+        ';j;noSuchJob',
+        '',
+      ].join('\n');
+      const impex = await server.open(jobs, { text });
+      const diagnostics = await server.diagnostics(impex.uri, (d) => d.some((p) => p.code === 'unknown-class'));
+      expect(diagnostics.filter((d) => ['unknown-document-id', 'unknown-class', 'unknown-bean'].includes(String(d.code))).map((d) => `${span(d.range)} ${d.code} ${d.severity}`)).toEqual([
+        '4:3-4:9 unknown-document-id 2',
+        '3:79-3:103 unknown-class 1',
+        '6:3-6:12 unknown-bean 1',
+      ]);
+      await impex.close();
+    });
   });
 
   it('formatting: ImpEx by document and by range, a query file whole', async () => {

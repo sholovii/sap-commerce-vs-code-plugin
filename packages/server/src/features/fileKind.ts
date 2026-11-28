@@ -84,6 +84,8 @@ export interface FileKind {
 
   /** The Spring bean at the cursor, for opening a compiled one's class. */
   compiledBean?(here: Here): SpringBean | undefined;
+  /** A class at the cursor that has no source in the project, for opening it from its jar. */
+  compiledClass?(here: Here): string | undefined;
   /** An ImpEx row as a FlexibleSearch query. */
   rowQuery?(here: Here): ImpexRowQuery | null;
   /** Links for the Java extension's hover. */

@@ -1669,6 +1669,94 @@
             "default": "default",
             "markdownDescription": "A value the enum of its column doesn't have. Usually an error.",
             "order": 12
+          },
+          "hybris.checks.impex.unknownDocumentId": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A document id (`&name` in a reference) that no row of the file defines: the row can't be imported. One defined further down isn't reported (ImpEx imports the row in a later pass); not checked in a file that includes data with a `#%` line. Usually a warning.",
+            "order": 13
+          },
+          "hybris.checks.impex.duplicateDocumentId": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A document id given to a second item in the file (another type, or other values in the unique columns): ImpEx fails that row. Rows under different `#% if:` lines aren't compared. Usually a warning.",
+            "order": 14
+          },
+          "hybris.checks.impex.unknownClass": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A `translator`, `cellDecorator` or `processor` class that is in no source folder, jar or class folder (checked once the jars are read, with the platform on disk). Usually an error.",
+            "order": 15
+          },
+          "hybris.checks.impex.unknownBean": {
+            "type": "string",
+            "enum": [
+              "default",
+              "error",
+              "warning",
+              "information",
+              "hint",
+              "off"
+            ],
+            "enumDescriptions": [
+              "The check's own severity",
+              "Error",
+              "Warning",
+              "Information",
+              "Hint",
+              "Not reported"
+            ],
+            "default": "default",
+            "markdownDescription": "A ServicelayerJob's `springId` that no bean or alias of the core context has: the job fails when it runs (checked with the platform on disk). Usually an error.",
+            "order": 16
           }
         }
       },

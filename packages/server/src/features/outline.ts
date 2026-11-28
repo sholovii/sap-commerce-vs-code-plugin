@@ -2,8 +2,8 @@
 // qualifiers, relation ends, enum values), beans.xml (bean classes, properties), business
 // processes (nodes and their transitions), Spring XML (beans, aliases, imports, scans),
 // Backoffice config (contexts), localextensions.xml and extensioninfo.xml, and ImpEx (macros,
-// blocks and their columns, user rights).
-import { attribute, childElements, findAttribute, LineIndex, parseXml, type ImpexDocument, type Span, type XmlElement } from '@vscode-hybris/core';
+// blocks with their columns and the document ids their rows define, user rights).
+import { attribute, childElements, documentIds, findAttribute, LineIndex, parseXml, type ImpexDocument, type Span, type XmlElement } from '@vscode-hybris/core';
 import { SymbolKind, type DocumentSymbol } from 'vscode-languageserver';
 
 const ITEMS_SECTIONS: Record<string, string> = {
@@ -262,6 +262,8 @@ export function impexOutline(doc: ImpexDocument): DocumentSymbol[] {
   const b = new OutlineBuilder(doc.text);
   const symbols: { at: number; symbol: DocumentSymbol }[] = [];
   for (const macro of doc.macros) symbols.push({ at: macro.span.start, symbol: b.span(macro.span, `$${macro.name}`, SymbolKind.Constant, macro.value.trim().slice(0, 60), macro.nameSpan) });
+  // The ids the rows define, under their block after its columns.
+  const definitions = documentIds(doc).definitions;
   for (const block of doc.blocks) {
     const end = block.rows.at(-1)?.span.end ?? block.header.span.end;
     const columns = block.header.columns.flatMap((c) => {
@@ -269,6 +271,8 @@ export function impexOutline(doc: ImpexDocument): DocumentSymbol[] {
       const modifiers = c.attribute.modifiers.length ? doc.text.slice(c.attribute.span.end, c.attribute.fullSpan.end).trim() : '';
       return [b.span(c.span, doc.text.slice(c.attribute.span.start, c.attribute.span.end), SymbolKind.Field, modifiers || undefined, c.attribute.span)];
     });
+    const rowsOfBlock = new Set(block.rows);
+    for (const d of definitions) if (rowsOfBlock.has(d.row)) columns.push(b.span(d.row.span, d.value, SymbolKind.Key, `&${d.qualifier}`, d.span));
     const rows = block.rows.length;
     symbols.push({
       at: block.header.span.start,

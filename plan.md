@@ -3,7 +3,8 @@
 Status: phases 0–18 done (16.3 skipped); 7.2 is out of scope (no Windows machine to run it
 on). Phase 19: 19.1 done, 19.2 done (interceptors, converters and populators, merge directives;
 not compared with a started server), 19.3 done (rules read in SAP's classes, not tried on a
-started server; `ordered` left out).
+started server; `ordered` left out), 19.4 parts 1–2 of 4 done (document ids, classes and job
+beans, the cron hover; not tried by hand in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -179,7 +180,7 @@ docs/        spike results and decisions
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
-| 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | todo |
+| 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | parts 1–2 of 4 done |
 | 19.5 | Type localization files | 2–3 | 1.1 | todo |
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | todo |
@@ -2442,6 +2443,67 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
 - Done when both reference projects' ImpEx files parse as before (the smoke report), what the
   new checks report there was each looked at, and the commands leave a formatted block
   formatted.
+- Outcome, parts 1–2: `core/impex/documentIds.ts` (the `&name` columns, the ids their rows
+  define and the values of references that use them), `references.ts` (the classes of
+  `translator`, `cellDecorator` and `processor`, a job's `springId`, a trigger's
+  `cronExpression`), `cron.ts` (a Quartz expression in words, with its fields named), the four
+  checks in `analysis.ts`, and `resolve.ts`, where what analysis and navigation share moved so
+  the new modules import no cycle. In the server: definition, references, hover, highlights,
+  rename and the outline for ids; definition and hover for classes (one without source goes
+  through the request a compiled bean's class uses, so the client asks the Java extension) and
+  for job beans; quick fixes (the ids of the column, the classes of the same simple name, the
+  core context's names); the project-wide checks run again once the jars are read. What ImpEx
+  does with ids, read in impexserver.jar (2211, bytecode: `DocumentIDRegistry`,
+  `ImpExImportReader`, `Importer`, `DocumentIDTranslator`) and in the platform's tests
+  (`ImpExImportTest`, `DocumentIdTest`): `Importer` makes one registry per import and gives it to
+  the reader of every later pass; it maps the name after `&` to its values, each to a PK, in
+  hash maps, so both are case-sensitive; a use whose id isn't known yet puts the row aside for
+  the next pass (`DocumentIdTest` imports customers whose addresses come below them, with no
+  unresolved lines); the same id for another PK throws "id … for qualifier … already used for
+  item with pk=…"; `<ignore>` registers nothing. Data a `#%` line includes is read by the same
+  reader; another file imported on its own starts empty (commerceservices'
+  `DefaultSetupImpexService`, which system setup uses, imports each file with an `ImportConfig`
+  of its own), so ids from a file imported before don't resolve. `springId` is declared on
+  `ServicelayerJob` (processing-items.xml) and redeclared with defaults by its subtypes
+  (`RetentionJob`, `ConsumeAllChangesJob`, `ScriptChangeConsumptionJob`, `Y2YSyncJob`,
+  `OutboundSyncJob` and others); `ServicelayerJob.getPerformable()` (processingserver.jar) asks
+  `Registry.getApplicationContext()`, the core context, for it. `springIdCronJobFactory`, also on
+  `ServicelayerJob`, is read by nothing in processing and is left out. `Trigger` reads
+  `cronExpression` with `org.quartz.CronExpression` (quartz 2.5.1); the error messages are
+  Quartz's. Counted before building the id checks, on the own extensions: the ant project's 2,056
+  files, 380 with ids, 1,380 id columns, 41,634 ids defined and 36,127 uses, of which 35,973 are
+  defined in an earlier row, 154 only in a later one, none only in another file and none
+  nowhere; 234 ids defined a second time, 68 for the same item (same type and unique values) and
+  166 under another `#% if:` line. The Gradle project: 54 files, 3 with ids, 23 definitions, 23
+  uses (13 defined further down). So the check is "an id no row of the file defines", not "no
+  earlier row" as the chunk said: the 167 uses defined further down are all imported in ImpEx's
+  next pass, and reporting them would be noise. Defined twice is reported only when the two rows
+  are surely two items (types that aren't subtypes of one another, or one type with the same
+  unique columns and other values, macros replaced), not across `#% if:` lines. Both checks are
+  warnings and on: they report nothing on the own extensions of either project; on SAP's files
+  (676 on the ant project, 1,245 on the Gradle project) the first reports 2, both real, in SAP's
+  sample content (an id column whose value lost its `;`, and a link no row defines). Not
+  checked: a file that includes data with a `#%` line. Classes: 414 uses of 4 classes on the ant
+  project, 23 uses of 7 on the Gradle project (9 through a macro), all found (in a source folder
+  or a jar), so `unknown-class` reports nothing; it uses the Spring checks' lookup, which counts
+  generated Models and DTOs too. Job beans: 113 `springId` values on the ant project, 5 on the
+  Gradle one; `unknown-bean` reported 2 on the ant project: one real (a cache filler job named a
+  performable no Spring file declares), one a REMOVE of a job whose bean was gone, so REMOVE
+  blocks aren't checked now, and neither is a `default=` no row takes. Both checks need the
+  platform on disk; classes wait for the jars. Cron expressions: 88 on the ant project (34
+  different) and 8 on the Gradle project, all read in words once a `/` with nothing before it
+  was read as `*/`, as Quartz does (`0 /15 * * * ?`). The words are built from the values a field
+  stands for, not its text: a step that doesn't divide its field (`0/7` in seconds) lists its
+  values instead of saying "every 7 seconds"; `L` or `W` in a list, a name with a step and a year
+  step without an end get the fields only. Timing, the ant project's own files parsed and
+  checked (the core validation smoke, run alternately with the code of the last commit, seven
+  times each): 1,825–2,234 ms before, 1,956–2,098 ms after; reading the ids and the repeats
+  alone takes 55–80 ms of it. The server's checks of the same files (three runs) take
+  1,129–1,137 ms before the jars are read and 1,076–1,133 ms after, with the class and bean
+  checks. The existing ImpEx smoke reports are as before on both projects,
+  apart from the 2 ids above. **Not done: trying the navigation into a jar with Language Support
+  for Java running, and the features by hand in the Extension Development Host**; they're
+  covered by tests over the protocol.
 
 **19.5 Type localization files** (2–3 days). Needs: 1.1.
 - Why: `resources/localization/*-locales_*.properties` name types and attributes by key, and

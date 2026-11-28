@@ -110,6 +110,7 @@ describe('outlines', () => {
       '(mapMergeDirective) (parent mapMergeDirective)',
       '(mapMergeDirective) (parent mapMergeDirective)',
       'smsChannelDirective (parent listMergeDirective)',
+      'warrantyReminderJob (com.example.shop.core.warranty.impl.WarrantyReminderJob)',
     ]);
   });
 

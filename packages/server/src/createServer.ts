@@ -284,6 +284,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   connection.onRequest(COMPILED_BEAN_CLASS_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);
+    const className = here?.kind.compiledClass?.(here);
+    if (className) return className;
     const bean = here?.kind.compiledBean?.(here);
     // A @Bean method's bean opens its configuration class.
     return bean?.compiled ? (bean.declaringClass ?? bean.className ?? null) : null;
@@ -856,9 +858,11 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const jarsStarted = Date.now();
     if (!(await project.readJarsInBackground())) return;
     connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes); Spring index rebuilt with the XML in jars`);
-    // Open process files check their beans against the index, which now has the jars' beans too.
+    // Open process files check their beans against the index, which now has the jars' beans too;
+    // ImpEx files their classes, also the closed ones.
     validateOpenScripts();
     publishDiagnostics();
+    if (checksProjectWide()) scheduleProjectChecks(0);
   }
 
   // --- Review of type system changes against the base branch ----------------------------

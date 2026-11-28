@@ -34,6 +34,16 @@ function target(marked: string): string {
       return `${t.level} modifier ${t.modifier.key}`;
     case 'mode':
       return `mode ${t.header.mode}`;
+    case 'documentIdColumn':
+      return `id column &${t.qualifier}`;
+    case 'documentId':
+      return `id &${t.qualifier} ${t.value} (${t.role}) at "${slice(t.span)}"`;
+    case 'class':
+      return `class ${t.className}`;
+    case 'bean':
+      return `bean ${t.name} at "${slice(t.span)}"`;
+    case 'cron':
+      return `cron ${t.expression}`;
   }
 }
 

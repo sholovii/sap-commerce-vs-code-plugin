@@ -2,6 +2,8 @@
 import {
   ATTRIBUTE_MODIFIERS,
   attributeKey,
+  definitionsOf,
+  documentIds,
   formatImpex,
   impexCompletionAt,
   impexTargetAt,
@@ -11,8 +13,10 @@ import {
   MODE_VALUES,
   MODIFIER_DOCS,
   parseImpex,
+  readCronExpression,
   rowToFlexibleSearch,
   TYPE_MODIFIERS,
+  usesOf,
   validateImpex,
   type ImpexCompletion,
   type ImpexDocument,
@@ -35,14 +39,16 @@ import {
   type Location,
 } from 'vscode-languageserver';
 import type { TextDocument } from 'vscode-languageserver-textdocument';
-import { toLocation } from '../lsp';
+import { beanLocation, toLocation } from '../lsp';
 import type { ProjectState } from '../workspace';
 import { impexFolding, impexHighlights } from './documentFeatures';
 import type { FileKind } from './fileKind';
 import { impexOutline } from './outline';
 import { propertyDefinition, propertyMarkdown, propertyReferences } from './properties';
-import { attributeFix, closestNames, typeFix, type FixHere, type QuickFixes } from './quickFixes';
+import { attributeFix, beanFix, classFix, closestNames, typeFix, type FixHere, type QuickFixes } from './quickFixes';
 import { prepareRename, rename } from './rename';
+import { classExists } from './springChecks';
+import { classLocation, resolutionMarkdown, springReferences } from './springBeans';
 import { attributeMarkdown, typeMarkdown } from './typeMarkdown';
 import { attributeCompletionItems, typeCompletionItems } from './typeItems';
 
@@ -53,8 +59,27 @@ const SEVERITY: Record<ImpexProblem['severity'], DiagnosticSeverity> = {
   hint: DiagnosticSeverity.Hint,
 };
 
+/** ServicelayerJob looks its springId up in the core context (Registry.getApplicationContext()). */
+const JOB_CONTEXT = 'core';
+
 export function impexDiagnostics(project: ProjectState, doc: ImpexDocument): Diagnostic[] {
-  const context = { types: project.types, propertyKeys: new Set(project.propertyMap().keys()), platformInstalled: Boolean(project.layout.platformDir) };
+  const platformInstalled = Boolean(project.layout.platformDir);
+  // Classes and beans are checked with the platform on disk, and classes once the jars are read.
+  const jars = platformInstalled ? project.jarContents : undefined;
+  let sources: ReturnType<ProjectState['sourceClassIndex']> | undefined;
+  const sourceIndex = () => (sources ??= project.sourceClassIndex());
+  const context = {
+    types: project.types,
+    propertyKeys: new Set(project.propertyMap().keys()),
+    platformInstalled,
+    ...(jars
+      ? {
+          classExists: (name: string) => classExists(project, jars, sourceIndex().names, name),
+          classesNamed: (simpleName: string) => [...new Set([...(sourceIndex().bySimpleName.get(simpleName) ?? []), ...jars.classesNamed(simpleName)])],
+        }
+      : {}),
+    ...(platformInstalled ? { beanExists: (name: string) => Boolean(project.spring.resolve(JOB_CONTEXT, name)) } : {}),
+  };
   return validateImpex(doc, context).map((p) => ({
     severity: SEVERITY[p.severity],
     range: doc.lines.range(p.span),
@@ -86,6 +111,14 @@ const impexFixes: QuickFixes<ImpexProblemCode> = {
     'unknown-enum-value': (here, diagnostic, { enumType }) =>
       enumType ? closestNames(here, diagnostic, () => here.project.types.get(enumType)?.enumValues.map((v) => v.code) ?? []) : [],
     'unknown-macro': (here, diagnostic) => closestNames(here, diagnostic, () => parseImpex(here.text).macros.map((m) => `$${m.name}`)),
+    'unknown-class': classFix,
+    'unknown-bean': beanFix,
+    // The ids the file defines for that column.
+    'unknown-document-id': (here, diagnostic) => {
+      const doc = parseImpex(here.text);
+      const use = documentIds(doc).uses.find((u) => doc.lines.range(u.span).start.line === diagnostic.range.start.line && doc.lines.range(u.span).start.character === diagnostic.range.start.character);
+      return use ? closestNames(here, diagnostic, () => documentIds(doc).definitions.filter((d) => d.qualifier === use.qualifier).map((d) => d.value)) : [];
+    },
     // Of the syntax errors, the one that says what's missing.
     syntax: (here, diagnostic, { missing }) => (missing === '$END_USERRIGHTS' ? [addEndUserRights(here, diagnostic)] : []),
   },
@@ -105,6 +138,22 @@ export function impexDefinition(project: ProjectState, doc: ImpexDocument, targe
       return target.definition && !target.isDefinition ? [{ uri, range: doc.lines.range(target.definition.nameSpan) }] : [];
     case 'config':
       return propertyDefinition(project, target.key);
+    case 'documentIdColumn': {
+      // From a reference to the columns that define the ids.
+      const ids = documentIds(doc, types);
+      return ids.columns.filter((c) => c.qualifier === target.qualifier && c.role === 'definition').map((c) => ({ uri, range: doc.lines.range(c.span) }));
+    }
+    case 'documentId':
+      return definitionsOf(documentIds(doc, types), target.qualifier, target.value).map((d) => ({ uri, range: doc.lines.range(d.span) }));
+    case 'class': {
+      const location = classLocation(project.java, target.className);
+      return location ? [location] : [];
+    }
+    case 'bean': {
+      const bean = project.spring.resolve(JOB_CONTEXT, target.name)?.bean;
+      const location = bean && beanLocation(bean);
+      return location ? [location] : [];
+    }
     default:
       return [];
   }
@@ -152,6 +201,17 @@ export function impexReferences(project: ProjectState, doc: ImpexDocument, targe
     }
     case 'config':
       return propertyReferences(project, target.key, includeDeclaration);
+    case 'documentIdColumn': {
+      const columns = documentIds(doc, types).columns.filter((c) => c.qualifier === target.qualifier && (includeDeclaration || c.role === 'use'));
+      return columns.map((c) => ({ uri, range: doc.lines.range(c.span) }));
+    }
+    case 'documentId': {
+      const ids = documentIds(doc, types);
+      const values = [...(includeDeclaration ? definitionsOf(ids, target.qualifier, target.value) : []), ...usesOf(ids, target.qualifier, target.value)];
+      return values.map((v) => ({ uri, range: doc.lines.range(v.span) }));
+    }
+    case 'bean':
+      return springReferences(project.spring, { kind: 'reference', name: target.name, start: target.span.start, end: target.span.end }, includeDeclaration);
     default:
       return [];
   }
@@ -168,7 +228,7 @@ export function impexUsagesOfAttribute(project: ProjectState, owner: string, qua
   return project.impex.usages(project.types, 'attribute', attributeKey(found.declaredOn, found.attribute.qualifier)).map(toLocation);
 }
 
-export function impexHover(project: ProjectState, target: ImpexTarget): Hover | undefined {
+export function impexHover(project: ProjectState, target: ImpexTarget, doc?: ImpexDocument): Hover | undefined {
   const types = project.types;
   let value: string | undefined;
   switch (target.kind) {
@@ -192,8 +252,55 @@ export function impexHover(project: ProjectState, target: ImpexTarget): Hover | 
     case 'config':
       value = propertyMarkdown(project.propertyIndex(), target.key);
       break;
+    case 'documentIdColumn':
+    case 'documentId':
+      value = doc && documentIdMarkdown(project, doc, target);
+      break;
+    case 'class':
+      value = `**${target.className}**\n\n${classLocation(project.java, target.className) ? 'Source in this project' : 'No source in this project (in a jar, or not built yet)'}`;
+      break;
+    case 'bean':
+      value = resolutionMarkdown(project.spring, JOB_CONTEXT, target.name);
+      break;
+    case 'cron':
+      value = cronMarkdown(target.expression);
+      break;
   }
   return value ? { contents: { kind: MarkupKind.Markdown, value } } : undefined;
+}
+
+/** Where an id is defined and how often it's used; for a column, how many ids its rows define. */
+function documentIdMarkdown(project: ProjectState, doc: ImpexDocument, target: Extract<ImpexTarget, { kind: 'documentIdColumn' | 'documentId' }>): string {
+  const ids = documentIds(doc, project.types);
+  const line = (span: { start: number }) => doc.lines.positionAt(span.start).line + 1;
+  const times = (n: number) => (n === 1 ? 'once' : `${n} times`);
+  if (target.kind === 'documentIdColumn') {
+    const defined = ids.definitions.filter((d) => d.qualifier === target.qualifier).length;
+    const used = ids.uses.filter((u) => u.qualifier === target.qualifier).length;
+    return [
+      `**&${target.qualifier}**: document id`,
+      '',
+      `${defined} ${defined === 1 ? 'id' : 'ids'} defined in this file, used ${times(used)}. A column of its own gives each row's item an id; inside a reference it names the item by its id.`,
+    ].join('\n');
+  }
+  const definitions = definitionsOf(ids, target.qualifier, target.value);
+  const uses = usesOf(ids, target.qualifier, target.value);
+  const where = definitions.length
+    ? `Defined on line ${definitions.map((d) => line(d.span)).join(', ')}`
+    : "No row of this file defines it: ImpEx can't import the rows that use it";
+  return [`**&${target.qualifier}** \`${target.value}\``, '', `${where}; used ${times(uses.length)} in this file.`].join('\n');
+}
+
+/** A cron expression in words, with its fields named. */
+export function cronMarkdown(expression: string): string {
+  const reading = readCronExpression(expression);
+  const lines = [`**Cron expression** (Quartz, seconds first)`, ''];
+  if (reading.error) lines.push(`Quartz doesn't accept it: ${reading.error}`, '');
+  else if (reading.sentence) lines.push(`${reading.sentence}.`, '');
+  else lines.push('Not read in words here; its fields:', '');
+  lines.push('| Field | Value | Means |', '|---|---|---|');
+  for (const field of reading.fields) lines.push(`| ${field.name} | \`${field.text}\` | ${field.words ?? ''} |`);
+  return lines.join('\n');
 }
 
 const SUGGEST_AGAIN = { title: 'Suggest', command: 'editor.action.triggerSuggest' };
@@ -266,8 +373,9 @@ export const impexFile: FileKind = {
     return target ? impexReferences(here.project, doc, target, here.uri, includeDeclaration) : null;
   },
   hover(here) {
-    const target = impexTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
-    const hover = target && impexHover(here.project, target);
+    const doc = here.parsed(parseDocument);
+    const target = impexTargetAt(doc, here.project.types, here.offset);
+    const hover = target && impexHover(here.project, target, doc);
     return hover && target ? { ...hover, range: here.range(target.span) } : null;
   },
   completion(here) {
@@ -294,4 +402,13 @@ export const impexFile: FileKind = {
     saved: { of: (file) => file.toLowerCase().endsWith('.impex'), check: (project, _file, text) => impexDiagnostics(project, parseImpex(text)) },
   },
   quickFixes: impexFixes,
+  // A class without source, which the client then asks the Java extension for; a job's bean that's a compiled class.
+  compiledClass(here) {
+    const target = impexTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+    return target?.kind === 'class' && !classLocation(here.project.java, target.className) ? target.className : undefined;
+  },
+  compiledBean(here) {
+    const target = impexTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+    return target?.kind === 'bean' ? here.project.spring.resolve(JOB_CONTEXT, target.name)?.bean : undefined;
+  },
 };

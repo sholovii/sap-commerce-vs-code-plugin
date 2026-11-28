@@ -1,7 +1,11 @@
 // What the cursor is on in an ImpEx file, and where an ImpEx file uses types and attributes.
-import type { TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
-import { headerTypeCode, resolveAttribute, type ResolvedNode } from './analysis';
-import type { ImpexColumn, ImpexDocument, ImpexHeader, ImpexMacro, ImpexModifier, Span } from './parser';
+import type { TypeIndex } from '../typeSystem/typeIndex';
+import { documentIdAt, type DocumentIdTarget } from './documentIds';
+import type { ImpexDocument, ImpexHeader, ImpexMacro, ImpexModifier, Span } from './parser';
+import { impexClassReferences, impexValueReferences } from './references';
+import { headerTypeCode, resolveColumn, type ResolvedNode } from './resolve';
+
+export { headerType, resolveColumn } from './resolve';
 
 export type ImpexTarget =
   | { kind: 'mode'; header: ImpexHeader; span: Span }
@@ -10,7 +14,15 @@ export type ImpexTarget =
   | { kind: 'modifier'; modifier: ImpexModifier; level: 'header' | 'attribute'; span: Span }
   /** `$name` where it's used or defined. `definition` is the one in effect there. */
   | { kind: 'macro'; name: string; definition?: ImpexMacro; isDefinition: boolean; span: Span }
-  | { kind: 'config'; key: string; span: Span };
+  | { kind: 'config'; key: string; span: Span }
+  /** `&name` in a header, or a row's value that defines or uses an id. */
+  | DocumentIdTarget
+  /** The class of a translator, cell decorator or processor. */
+  | { kind: 'class'; className: string; span: Span }
+  /** A ServicelayerJob's springId: a bean of the core context. */
+  | { kind: 'bean'; name: string; span: Span }
+  /** A Trigger's cronExpression. */
+  | { kind: 'cron'; expression: string; span: Span };
 
 const inside = (span: Span, offset: number) => offset >= span.start && offset <= span.end;
 
@@ -24,24 +36,26 @@ export function impexTargetAt(doc: ImpexDocument, types: TypeIndex, offset: numb
     if (usage.name.startsWith('config-')) return { kind: 'config', key: usage.name.slice('config-'.length), span: usage.span };
     return { kind: 'macro', name: usage.name, ...(usage.definition ? { definition: usage.definition } : {}), isDefinition: false, span: usage.span };
   }
+  const id = documentIdAt(doc, offset, types);
+  if (id) return id;
   const header = doc.blocks.find((b) => inside(b.header.span, offset))?.header;
-  if (!header) return undefined;
+  if (!header) {
+    // In a row: a bean name or a cron expression.
+    const value = impexValueReferences(doc, types).find((r) => !r.viaMacro && inside(r.span, offset));
+    if (!value) return undefined;
+    return value.kind === 'bean' ? { kind: 'bean', name: value.value, span: value.span } : { kind: 'cron', expression: value.value, span: value.span };
+  }
+  const classReference = impexClassReferences(doc).find((r) => !r.viaMacro && inside(r.span, offset));
+  if (classReference) return { kind: 'class', className: classReference.className, span: classReference.span };
+  // A bean name or cron expression given as a column's default.
+  const fallback = impexValueReferences(doc, types).find((r) => !r.viaMacro && inside(r.span, offset));
+  if (fallback) return fallback.kind === 'bean' ? { kind: 'bean', name: fallback.value, span: fallback.span } : { kind: 'cron', expression: fallback.value, span: fallback.span };
   if (inside(header.modeSpan, offset)) return { kind: 'mode', header, span: header.modeSpan };
   if (inside(header.typeSpan, offset)) return { kind: 'type', code: header.typeCode, span: header.typeSpan };
   const typeModifier = header.typeModifiers.find((m) => !m.fromMacro && inside(m.keySpan, offset));
   if (typeModifier) return { kind: 'modifier', modifier: typeModifier, level: 'header', span: typeModifier.keySpan };
   const column = header.columns.find((c) => c.attribute && inside(c.span, offset));
   return column ? nodeTarget(resolveColumn(doc, types, header, column), offset) : undefined;
-}
-
-/** The header's type, read through a macro if needed. */
-export function headerType(doc: ImpexDocument, types: TypeIndex, header: ImpexHeader): TypeInfo | undefined {
-  const code = headerTypeCode(doc, header);
-  return code ? types.get(code) : undefined;
-}
-
-export function resolveColumn(doc: ImpexDocument, types: TypeIndex, header: ImpexHeader, column: ImpexColumn): ResolvedNode {
-  return resolveAttribute(types, column.attribute!, headerType(doc, types, header), true);
 }
 
 function nodeTarget(resolved: ResolvedNode, offset: number): ImpexTarget | undefined {

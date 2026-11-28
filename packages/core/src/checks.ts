@@ -95,6 +95,10 @@ export const CHECKS: readonly CheckInfo[] = [
   check('impex', 'too-many-values', 'warning', 'A row with more values than the header has columns.'),
   check('impex', 'missing-unique', 'error', 'UPDATE or REMOVE without a unique column.'),
   check('impex', 'unknown-enum-value', 'error', 'A value the enum of its column doesn\'t have.'),
+  check('impex', 'unknown-document-id', 'warning', 'A document id (`&name` in a reference) that no row of the file defines: the row can\'t be imported. One defined further down isn\'t reported (ImpEx imports the row in a later pass); not checked in a file that includes data with a `#%` line.'),
+  check('impex', 'duplicate-document-id', 'warning', 'A document id given to a second item in the file (another type, or other values in the unique columns): ImpEx fails that row. Rows under different `#% if:` lines aren\'t compared.'),
+  check('impex', 'unknown-class', 'error', 'A `translator`, `cellDecorator` or `processor` class that is in no source folder, jar or class folder (checked once the jars are read, with the platform on disk).'),
+  check('impex', 'unknown-bean', 'error', 'A ServicelayerJob\'s `springId` that no bean or alias of the core context has: the job fails when it runs (checked with the platform on disk).'),
 
   check('flexibleSearch', 'unknown-type', 'error', 'A type no loaded extension declares.'),
   check('flexibleSearch', 'type-case', 'hint', 'A type written in another case than it\'s declared.'),

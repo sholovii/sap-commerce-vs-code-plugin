@@ -48,6 +48,14 @@ One minor version per phase of the plan.
   context that declares the post processors change a core bean when the web application starts;
   the hover shows that apart, and says when a directive changes nothing. What a directive adds
   to a converter's `populators` is in the converter's populators too.
+- ImpEx document ids: Go to Definition from a `&name` use to the row that defines the id (also
+  one further down), Find References, highlights, Rename (F2) of an id or a `&name` column in
+  the file, and the ids in the outline. Checks: an id no row of the file defines, and one id
+  given to two items.
+- ImpEx classes and jobs: the class of a `translator`, `cellDecorator` or `processor` goes to its
+  source (or into its jar), a `ServicelayerJob`'s `springId` to its bean in the core context;
+  both are checked with the platform on disk (a class in no source folder or jar, a bean the
+  core context doesn't have). A Trigger's `cronExpression` gets a hover that reads it in words.
 
 ## 0.17.0
 

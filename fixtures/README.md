@@ -104,9 +104,15 @@ Cases it covers:
   nothing, and the tests make their problems in the editor.
 - **ImpEx.** Macros, `$config-` macros backed by `project.properties` and
   `config/local.properties`, nested references, modifiers, quoted and multi-line values,
-  a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section. Both files
-  validate without problems; the ImpEx tests rely on that, and on the line numbers of the
-  declarations in `shopcore-items.xml` and `core-items.xml`.
+  a BeanShell line, `UPDATE` and `REMOVE` blocks, and a user rights section.
+  `essentialdata-jobs.impex` has a `ServicelayerJob` whose `springId` is a row's value and the
+  column's default (`warrantyReminderJob`, a bean of `shopcore-spring.xml`), a `Trigger` with a
+  cron expression, products with a `&productRef` column that warranties use (one defined further
+  down), a translator given by a macro (`WarrantyYearsTranslator`, a source of `shopcore`) and a
+  cell decorator in `commercefacadesserver.jar`. `core-items.xml` has stubs of the cron job types
+  (`Job`, `ServicelayerJob`, `CronJob`, `Trigger`), at its end. All three files validate without
+  problems; the ImpEx tests rely on that, and on the line numbers of the declarations in
+  `shopcore-items.xml` and `core-items.xml`.
 - **FlexibleSearch.** A `.fxs` file (a join, a localized attribute, a parameter), a `.pgq`
   Polyglot query, and a query built from `WarrantyModel` constants in
   `DefaultWarrantyService`. Both query files validate without problems; `lang.packs` in

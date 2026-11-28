@@ -4,8 +4,12 @@
 // project.properties name (imports, `classpath:` values, context files).
 import path from 'node:path';
 import {
+  definitionsOf,
+  documentIdAt,
+  documentIds,
   LineIndex,
   parseSpringXml,
+  usesOf,
   parseXml,
   processTargetAt,
   type ImpexDocument,
@@ -52,7 +56,18 @@ export function impexFolding(doc: ImpexDocument): FoldingRange[] {
 export function impexHighlights(doc: ImpexDocument, offset: number): DocumentHighlight[] {
   const covers = (s: { start: number; end: number }) => offset >= s.start && offset <= s.end;
   const name = doc.macros.find((m) => covers(m.nameSpan))?.name ?? doc.macroUsages.find((u) => covers(u.span))?.name;
-  if (!name) return [];
+  if (!name) {
+    // A document id: its `&name` columns, or the rows that define and use one id.
+    const id = documentIdAt(doc, offset);
+    if (!id) return [];
+    const ids = documentIds(doc);
+    const kind = (role: 'definition' | 'use') => (role === 'definition' ? DocumentHighlightKind.Write : DocumentHighlightKind.Read);
+    const spans =
+      id.kind === 'documentIdColumn'
+        ? ids.columns.filter((c) => c.qualifier === id.qualifier)
+        : [...definitionsOf(ids, id.qualifier, id.value), ...usesOf(ids, id.qualifier, id.value)];
+    return spans.map((s) => ({ range: doc.lines.range(s.span), kind: kind(s.role) }));
+  }
   return [
     ...doc.macros.filter((m) => m.name === name).map((m) => ({ range: doc.lines.range(m.nameSpan), kind: DocumentHighlightKind.Write })),
     ...doc.macroUsages.filter((u) => u.name === name).map((u) => ({ range: doc.lines.range(u.span), kind: DocumentHighlightKind.Read })),

@@ -1,72 +1,12 @@
 // What the parts of an ImpEx header mean in the type system, and what's wrong with them.
 import type { ProblemData } from '../checks';
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
-import type { ImpexAttribute, ImpexBlock, ImpexDocument, ImpexHeader, ImpexModifier, Span } from './parser';
+import { documentIds, type DocumentIdValue } from './documentIds';
+import type { ImpexBlock, ImpexDocument, ImpexField, ImpexHeader, ImpexModifier, ImpexRow, Span } from './parser';
+import { impexClassReferences, impexValueReferences } from './references';
+import { effectiveModifiers, headerTypeCode, resolveAttribute, type ResolvedNode } from './resolve';
 
-export interface ResolvedNode {
-  node: ImpexAttribute;
-  /** The type the attribute is looked up on. */
-  owner?: TypeInfo;
-  attribute?: InheritedAttribute;
-  /** The type a reference points to, for its sub-attributes: element type of a collection, a relation end, … */
-  valueType?: TypeInfo;
-  children: ResolvedNode[];
-  /** For a macro reference: its value, resolved. */
-  expansion?: ResolvedNode;
-}
-
-/**
- * Resolves a header column's descriptor tree (macros expanded) against the header's type. A
- * column of the header itself may name an attribute that only subtypes have: SAP's ImpEx
- * enables it for the rows of those subtypes.
- */
-export function resolveAttribute(types: TypeIndex, node: ImpexAttribute, owner: TypeInfo | undefined, headerColumn = false): ResolvedNode {
-  if (node.kind === 'macro') {
-    const scope = node.typeQualifier ? types.get(node.typeQualifier.name) : owner;
-    if (!node.expansion) return { node, ...(scope ? { owner: scope } : {}), children: [] };
-    const expansion = resolveAttribute(types, node.expansion, scope, headerColumn && !node.typeQualifier);
-    return {
-      node,
-      ...(scope ? { owner: scope } : {}),
-      ...(expansion.attribute ? { attribute: expansion.attribute } : {}),
-      ...(expansion.valueType ? { valueType: expansion.valueType } : {}),
-      expansion,
-      children: node.children.map((c) => resolveAttribute(types, c, expansion.valueType)),
-    };
-  }
-  if (node.kind !== 'attribute') return { node, children: [] };
-  const scope = node.typeQualifier ? types.get(node.typeQualifier.name) : owner;
-  let attribute = scope ? types.findAttribute(scope.code, node.name) : undefined;
-  let declaringType = scope;
-  if (!attribute && scope && headerColumn && !node.typeQualifier) {
-    const inSubtype = types.findAttributeInSubtypes(scope.code, node.name);
-    if (inSubtype) ({ attribute, type: declaringType } = inSubtype);
-  }
-  const valueType = declaringType ? valueTypeOf(types, declaringType, node.name, attribute) : undefined;
-  return {
-    node,
-    ...(scope ? { owner: scope } : {}),
-    ...(attribute ? { attribute } : {}),
-    ...(valueType ? { valueType } : {}),
-    children: node.children.map((c) => resolveAttribute(types, c, valueType)),
-  };
-}
-
-/** The type whose attributes `qualifier(…)` looks up: the item an attribute refers to, a collection's element, a relation end. */
-export function referencedType(types: TypeIndex, owner: TypeInfo, qualifier: string): TypeInfo | undefined {
-  return valueTypeOf(types, owner, qualifier, types.findAttribute(owner.code, qualifier));
-}
-
-function valueTypeOf(types: TypeIndex, owner: TypeInfo, qualifier: string, found: InheritedAttribute | undefined): TypeInfo | undefined {
-  // source and target of a relation point to its ends, not to Item.
-  const relation = owner.creator?.relation;
-  if (relation && ['source', 'target'].includes(qualifier.toLowerCase())) return types.get(qualifier.toLowerCase() === 'source' ? relation.source.type : relation.target.type);
-  if (!found) return undefined;
-  let type = types.get(found.attribute.type);
-  for (let i = 0; i < 3 && type?.kind === 'collection' && type.creator?.elementType; i++) type = types.get(type.creator.elementType);
-  // Maps (key,value) and atomic values have no attributes to look up.
-  return type && (type.kind === 'map' || type.kind === 'atomic') ? undefined : type;
-}
+export { effectiveModifiers, headerTypeCode, referencedType, resolveAttribute, type ResolvedNode } from './resolve';
 
 /** True when the type and all its supertypes are declared, so a missing attribute is really missing. */
 export function isFullyKnown(types: TypeIndex, type: TypeInfo): boolean {
@@ -103,7 +43,11 @@ export type ImpexProblemCode =
   | 'unknown-config-property'
   | 'too-many-values'
   | 'missing-unique'
-  | 'unknown-enum-value';
+  | 'unknown-enum-value'
+  | 'unknown-document-id'
+  | 'duplicate-document-id'
+  | 'unknown-class'
+  | 'unknown-bean';
 
 export interface ImpexProblem {
   severity: 'error' | 'warning' | 'info' | 'hint';
@@ -122,6 +66,12 @@ export interface ValidationContext {
   propertyKeys?: ReadonlySet<string>;
   /** Without the platform, platform types are unknown; don't report them. */
   platformInstalled: boolean;
+  /** Whether a class is in a jar, a class folder or a source folder; undefined skips the class check. */
+  classExists?: (name: string) => boolean;
+  /** Classes of a simple name, for the quick fix of an unknown class. */
+  classesNamed?: (simpleName: string) => string[];
+  /** Whether the core context has a bean or alias of the name; undefined skips the springId check. */
+  beanExists?: (name: string) => boolean;
 }
 
 const BOOLEAN_MODIFIERS = new Set(['unique', 'allownull', 'forcewrite', 'ignorenull', 'ignorekeycase', 'virtual', 'batchmode', 'cacheunique', 'impex.legacy.mode', 'sld.enabled', 'parallel']);
@@ -203,7 +153,168 @@ export function validateImpex(doc: ImpexDocument, context: ValidationContext): I
       problems.push({ severity: 'hint', code: 'unused-macro', message: `Macro $${macro.name} is never used`, span: macro.nameSpan, unnecessary: true });
     }
   }
+  checkDocumentIds(problems, doc, types);
+  if (context.classExists) {
+    for (const ref of impexClassReferences(doc)) {
+      if (context.classExists(ref.className)) continue;
+      const from = ref.viaMacro ? ' (from the macro)' : '';
+      const simple = ref.className.slice(ref.className.lastIndexOf('.') + 1);
+      const replacements = ref.viaMacro ? [] : (context.classesNamed?.(simple) ?? []).filter((c) => c !== ref.className);
+      problems.push({
+        severity: 'error',
+        code: 'unknown-class',
+        message: `${ref.modifier} class ${ref.className}${from} is in no source folder, jar or class folder of the project`,
+        span: ref.span,
+        ...(replacements.length ? { data: { replacements } } : {}),
+      });
+    }
+  }
+  if (context.beanExists) {
+    for (const ref of impexValueReferences(doc, types)) {
+      if (ref.kind !== 'bean' || ref.unusedDefault || ref.removed || context.beanExists(ref.value)) continue;
+      const from = ref.viaMacro ? ' (from the macro)' : '';
+      problems.push({ severity: 'error', code: 'unknown-bean', message: `"${ref.value}"${from}: no bean or alias with this name in the core context; the job fails when it runs`, span: ref.span, data: { context: 'core' } });
+    }
+  }
   return problems;
+}
+
+// --- Document ids ----------------------------------------------------------------------
+
+/**
+ * An id that no row of the file defines, and one defined for two items. A use defined further down
+ * isn't reported: ImpEx imports that row in a later pass. Not in a file that includes data with
+ * a `#%` line, whose rows may define it.
+ */
+function checkDocumentIds(problems: ImpexProblem[], doc: ImpexDocument, types: TypeIndex): void {
+  const ids = documentIds(doc, types);
+  if (!ids.columns.length) return;
+  const key = (v: DocumentIdValue) => `${v.qualifier}\u0000${v.value}`;
+  const defined = new Map<string, DocumentIdValue[]>();
+  for (const d of ids.definitions) defined.set(key(d), [...(defined.get(key(d)) ?? []), d]);
+  const includes = doc.directives.some((d) => /includeExternalData/.test(doc.text.slice(d.start, d.end)));
+  if (!includes) {
+    const columns = new Set(ids.columns.filter((c) => c.role === 'definition').map((c) => c.qualifier));
+    for (const use of ids.uses) {
+      if (defined.has(key(use))) continue;
+      const message = columns.has(use.qualifier)
+        ? `No row of this file gives &${use.qualifier} the id "${use.value}": this row can't be imported`
+        : `No column of this file defines &${use.qualifier} ids: this row can't be imported`;
+      problems.push({ severity: 'warning', code: 'unknown-document-id', message, span: use.span });
+    }
+  }
+  for (const { first, second } of documentIdRepeats(doc, types, defined.values())) {
+    if (second.verdict !== 'different') continue;
+    const line = doc.lines.positionAt(first.span.start).line + 1;
+    problems.push({
+      severity: 'warning',
+      code: 'duplicate-document-id',
+      message: `&${first.qualifier} "${first.value}" is already the id of another item, on line ${line}: ImpEx fails this row`,
+      span: second.value.span,
+    });
+  }
+}
+
+/**
+ * What a second row with an id already given is: surely another item (`different`), the same one
+ * written again (`same`: same type and unique values), under another `#% if:` line, so maybe
+ * not imported with the first (`alternative`), or not to be told from the files (`unknown`).
+ */
+export type DocumentIdRepeat = 'different' | 'same' | 'alternative' | 'unknown';
+
+/** Each id defined in more than one row, with what the later rows are; against the first row that is another item, else the first. */
+export function documentIdRepeats(
+  doc: ImpexDocument,
+  types: TypeIndex,
+  groups?: Iterable<DocumentIdValue[]>,
+): { first: DocumentIdValue; second: { value: DocumentIdValue; verdict: DocumentIdRepeat } }[] {
+  if (!groups) {
+    const defined = new Map<string, DocumentIdValue[]>();
+    for (const d of documentIds(doc, types).definitions) {
+      const key = `${d.qualifier}\u0000${d.value}`;
+      defined.set(key, [...(defined.get(key) ?? []), d]);
+    }
+    groups = defined.values();
+  }
+  let rowsOf: Map<ImpexRow, ImpexBlock> | undefined;
+  const result: ReturnType<typeof documentIdRepeats> = [];
+  for (const list of groups) {
+    if (list.length < 2) continue;
+    if (!rowsOf) {
+      rowsOf = new Map();
+      for (const block of doc.blocks) for (const row of block.rows) rowsOf.set(row, block);
+    }
+    for (let i = 1; i < list.length; i++) {
+      const second = list[i]!;
+      if (list.slice(0, i).some((d) => d.row === second.row)) continue;
+      const verdicts = list.slice(0, i).map((d) => ({ d, verdict: repeatOf(doc, types, rowsOf!, d, second) }));
+      const different = verdicts.find((v) => v.verdict === 'different');
+      const shown = different ?? verdicts[0]!;
+      // Against each earlier row: the strongest finding.
+      const verdict = different ? 'different' : verdicts.every((v) => v.verdict === 'same') ? 'same' : verdicts.some((v) => v.verdict === 'alternative') ? 'alternative' : verdicts.some((v) => v.verdict === 'unknown') ? 'unknown' : 'same';
+      result.push({ first: shown.d, second: { value: second, verdict } });
+    }
+  }
+  return result;
+}
+
+function repeatOf(doc: ImpexDocument, types: TypeIndex, rowsOf: Map<ImpexRow, ImpexBlock>, a: DocumentIdValue, b: DocumentIdValue): DocumentIdRepeat {
+  const between = doc.directives.some((d) => d.start > a.span.start && d.start < b.span.start && /^"?#%\s*if\s*:/.test(doc.text.slice(d.start, d.end)));
+  if (between) return 'alternative';
+  const blockA = rowsOf.get(a.row);
+  const blockB = rowsOf.get(b.row);
+  if (!blockA || !blockB) return 'unknown';
+  const typeOf = (block: ImpexBlock, row: ImpexRow) => row.fields.find((f) => f.index === 0)?.value.trim() || headerTypeCode(doc, block.header);
+  const typeA = typeOf(blockA, a.row);
+  const typeB = typeOf(blockB, b.row);
+  if (!typeA || !typeB || typeA.includes('$') || typeB.includes('$')) return 'unknown';
+  if (typeA.toLowerCase() !== typeB.toLowerCase()) {
+    const infoA = types.get(typeA);
+    const infoB = types.get(typeB);
+    if (!infoA?.creator || !infoB?.creator) return 'unknown';
+    const related = (x: TypeInfo, y: TypeInfo) => types.superTypes(x.code).some((t) => t.code === y.code);
+    return related(infoA, infoB) || related(infoB, infoA) ? 'unknown' : 'different';
+  }
+  const uniqueA = uniqueValues(doc, blockA, a.row);
+  const uniqueB = uniqueValues(doc, blockB, b.row);
+  if (!uniqueA || !uniqueB || uniqueA.size === 0 || uniqueA.size !== uniqueB.size) return 'unknown';
+  for (const column of uniqueA.keys()) if (!uniqueB.has(column)) return 'unknown';
+  for (const [column, value] of uniqueA) if (uniqueB.get(column) !== value) return 'different';
+  return 'same';
+}
+
+/** The values of a row's unique columns, by the column as written (blanks left out), macros replaced; undefined when one can't be read. */
+function uniqueValues(doc: ImpexDocument, block: ImpexBlock, row: ImpexRow): Map<string, string> | undefined {
+  const values = new Map<string, string>();
+  for (const column of block.header.columns) {
+    if (!column.attribute) continue;
+    const modifiers = effectiveModifiers(column.attribute);
+    if (!modifiers.some((m) => m.key.toLowerCase() === 'unique' && m.value.trim().toLowerCase() === 'true')) continue;
+    const field = row.fields.find((f) => f.index === column.index);
+    const written = field ? expandedValue(doc, field) : '';
+    if (written === undefined) return undefined;
+    const fallback = modifiers.find((m) => m.key.toLowerCase() === 'default')?.value.trim() ?? '';
+    // A default given by a macro: the macro's value above the header.
+    const value = written || (fallback.includes('$') ? expandedText(doc, fallback, block.header.span.start) : fallback);
+    if (value === undefined) return undefined;
+    values.set(column.text.replace(/\s+/g, ''), value);
+  }
+  return values;
+}
+
+/** A field's value with the macros of the row replaced by their values; undefined for one that isn't defined. */
+function expandedValue(doc: ImpexDocument, field: ImpexField): string | undefined {
+  return field.value.includes('$') ? expandedText(doc, field.value, field.span.start) : field.value.trim();
+}
+
+function expandedText(doc: ImpexDocument, text: string, offset: number): string | undefined {
+  let missing = false;
+  const value = text.replace(/\$(config-[\w.-]+|[A-Za-z_][\w-]*)/g, (whole, name: string) => {
+    const definition = name.startsWith('config-') ? undefined : doc.macros.filter((m) => m.name === name && m.span.start < offset).at(-1);
+    if (!definition) missing = true;
+    return definition?.value ?? whole;
+  });
+  return missing ? undefined : value.trim();
 }
 
 function checkNode(
@@ -281,19 +392,6 @@ function checkRows(problems: ImpexProblem[], block: ImpexBlock): void {
       });
     }
   }
-}
-
-/** Modifiers of a column, including those in a macro's value it refers to. */
-export function effectiveModifiers(node: ImpexAttribute): ImpexModifier[] {
-  return [...node.modifiers, ...(node.expansion ? effectiveModifiers(node.expansion) : [])];
-}
-
-/** The header's type code, read from the macro if the header names one (INSERT_UPDATE $type). */
-export function headerTypeCode(doc: ImpexDocument, header: ImpexHeader): string | undefined {
-  if (!header.typeCode.startsWith('$')) return header.typeCode;
-  const name = header.typeCode.slice(1);
-  const definition = doc.macros.filter((m) => m.name === name && m.span.start < header.span.start).at(-1);
-  return definition?.value.trim() || undefined;
 }
 
 export function headerOf(doc: ImpexDocument, offset: number): ImpexHeader | undefined {

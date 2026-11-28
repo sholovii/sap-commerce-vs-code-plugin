@@ -1,6 +1,6 @@
 // Quick fixes for the common problems: an unknown type, attribute, enum value, macro, process
-// node or bean gets the closest known names; an unknown class in Spring XML the classes of the
-// same simple name; a `$START_USERRIGHTS` without its end gets one.
+// node or bean gets the closest known names; an unknown class in Spring XML or ImpEx the classes
+// of the same simple name; a `$START_USERRIGHTS` without its end gets one.
 // A fix is found by the kind of check (the entry of the file's kind, which lists its fixes beside
 // its checks) and the problem's code; what it needs that the document doesn't tell (the type
 // whose attributes, the enum, the Spring context) is in the problem's data, set by the check.
@@ -84,6 +84,9 @@ export const typeFix: Fix = (here, diagnostic) => closestNames(here, diagnostic,
 /** An unknown attribute: those of the type it was looked up in and its supertypes. */
 export const attributeFix: Fix = (here, diagnostic, { owner }) =>
   owner ? closestNames(here, diagnostic, () => here.project.types.attributesOf(owner).map((a) => a.attribute.qualifier)) : [];
+
+/** An unknown class: the classes of the same simple name the check found (a class that moved package); one alone is the fix. */
+export const classFix: Fix = (here, diagnostic, { replacements }) => (replacements ? changeTo(here, diagnostic, replacements, (i) => i === 0 && replacements.length === 1) : []);
 
 /** An unknown Spring bean: the names of the context it was looked up in. */
 export const beanFix: Fix = (here, diagnostic, { context }) => (context ? closestNames(here, diagnostic, () => here.project.spring.namesIn(context)) : []);

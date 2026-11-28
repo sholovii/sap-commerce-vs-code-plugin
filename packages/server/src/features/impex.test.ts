@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { toUri } from '../lsp';
 import { Workspace } from '../workspace';
-import { impexCompletions, impexDefinition, impexDiagnostics, impexHover, impexReferences, impexUsagesOfAttribute, impexUsagesOfType } from './impex';
+import { cronMarkdown, impexCompletions, impexDefinition, impexDiagnostics, impexHover, impexReferences, impexUsagesOfAttribute, impexUsagesOfType } from './impex';
 
 const shop = path.resolve(import.meta.dirname, '../../../../fixtures/shop');
 const hybris = path.join(shop, 'hybris');
@@ -15,6 +15,7 @@ project!.load();
 const importDir = path.join(hybris, 'bin/custom/shop/shopcore/resources/shopcore/import');
 const warranties = path.join(importDir, 'essentialdata-warranties.impex');
 const products = path.join(importDir, 'sampledata-products.impex');
+const jobs = path.join(importDir, 'essentialdata-jobs.impex');
 const where = (l: { uri: string; range: { start: { line: number } } }) => `${path.relative(hybris, URI.parse(l.uri).fsPath)}:${l.range.start.line + 1}`;
 
 /** The fixture file parsed, with the cursor inside the `nth` occurrence of `needle`. */
@@ -28,8 +29,10 @@ function open(file: string, needle: string, nth = 0) {
 }
 
 describe('ImpEx in the server', () => {
-  it('validates the fixture files', () => {
-    for (const file of [warranties, products]) {
+  it('validates the fixture files, with their classes once the jars are read', async () => {
+    await project!.readCompiledInBackground();
+    await project!.readJarsInBackground();
+    for (const file of [warranties, products, jobs]) {
       const diagnostics = impexDiagnostics(project!, parseImpex(readFileSync(file, 'utf8')));
       expect(diagnostics.map((d) => `${d.code} ${d.message}`), file).toEqual([]);
     }
@@ -65,6 +68,8 @@ describe('ImpEx in the server', () => {
     ]);
     const code = open(products, 'code[unique=true]');
     expect(impexReferences(project!, code.doc, code.target!, code.uri, false).map(where)).toEqual([
+      'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:16',
+      'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:26',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:7',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:13',
       'bin/custom/shop/shopcore/resources/shopcore/import/sampledata-products.impex:7',
@@ -73,12 +78,59 @@ describe('ImpEx in the server', () => {
 
   it('adds ImpEx usages to find references from items.xml', () => {
     expect(impexUsagesOfType(project!, 'warranty').map(where)).toEqual([
+      'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:21',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:7',
       'bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-warranties.impex:16',
     ]);
     expect(impexUsagesOfAttribute(project!, 'ShopProduct', 'refurbished').map(where)).toEqual([
       'bin/custom/shop/shopcore/resources/shopcore/import/sampledata-products.impex:7',
     ]);
+  });
+
+  it('goes from a document id to the rows that define it, and finds its uses', () => {
+    const use = open(jobs, ';kettle;1;');
+    expect(use.target).toMatchObject({ kind: 'documentId', qualifier: 'productRef', value: 'kettle', role: 'use' });
+    expect(impexDefinition(project!, use.doc, use.target!, use.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:18']);
+    expect(impexReferences(project!, use.doc, use.target!, use.uri, false).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:23']);
+    const column = open(jobs, '(&productRef)');
+    expect(impexReferences(project!, column.doc, column.target!, column.uri, true).map(where)).toEqual([16, 21, 26].map((l) => `bin/custom/shop/shopcore/resources/shopcore/import/essentialdata-jobs.impex:${l}`));
+  });
+
+  it('goes from a class to its source, and from a springId to its bean', () => {
+    const text = 'INSERT_UPDATE Warranty;code[unique=true];years[translator=com.example.shop.core.impex.WarrantyYearsTranslator]\n';
+    const doc = parseImpex(text);
+    const target = impexTargetAt(doc, project!.types, text.indexOf('WarrantyYears'))!;
+    expect(target).toMatchObject({ kind: 'class', className: 'com.example.shop.core.impex.WarrantyYearsTranslator' });
+    expect(impexDefinition(project!, doc, target, 'untitled:x').map(where)).toEqual(['bin/custom/shop/shopcore/src/com/example/shop/core/impex/WarrantyYearsTranslator.java:4']);
+    // Given by a macro: the macro is the target.
+    expect(open(jobs, '$yearsTranslator]').target).toMatchObject({ kind: 'macro', name: 'yearsTranslator' });
+    const bean = open(jobs, ';warrantyReminderJob');
+    expect(impexDefinition(project!, bean.doc, bean.target!, bean.uri).map(where)).toEqual(['bin/custom/shop/shopcore/resources/shopcore-spring.xml:125']);
+    const fromDefault = open(jobs, '=warrantyReminderJob]');
+    expect(fromDefault.target).toMatchObject({ kind: 'bean', name: 'warrantyReminderJob' });
+  });
+
+  it('reads a cron expression in a hover', () => {
+    const at = open(jobs, '0 0 2 ? * MON-FRI');
+    const value = impexHover(project!, at.target!, at.doc)?.contents;
+    expect(typeof value === 'object' && 'value' in value ? value.value : '').toBe(
+      [
+        '**Cron expression** (Quartz, seconds first)',
+        '',
+        'At 02:00, on Monday through Friday.',
+        '',
+        '| Field | Value | Means |',
+        '|---|---|---|',
+        '| Seconds | `0` | second 0 |',
+        '| Minutes | `0` | minute 0 |',
+        '| Hours | `2` | hour 2 |',
+        '| Day of month | `?` | no value (the other day field decides) |',
+        '| Month | `*` | every month |',
+        '| Day of week | `MON-FRI` | Monday through Friday |',
+      ].join('\n'),
+    );
+    expect(cronMarkdown('0 0 2 * * *')).toMatch(/^\*\*Cron expression\*\* \(Quartz, seconds first\)\n\nQuartz doesn't accept it: Support for specifying both/);
+    expect(cronMarkdown('0 0 1 ? * MON/2')).toMatch(/\n\nNot read in words here; its fields:\n\n\| Field/);
   });
 
   it('shows a hover for macros, $config- keys and modifiers', () => {

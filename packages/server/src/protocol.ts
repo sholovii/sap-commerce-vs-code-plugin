@@ -150,7 +150,8 @@ export const IMPEX_ROW_QUERY_REQUEST = new RequestType<TextDocumentPositionParam
 
 /**
  * For a bean name at a position whose bean is a compiled class without source (a component in
- * a jar): that class's name, so the client can ask the Java extension for it.
+ * a jar), or a class name with no source in the project (an ImpEx translator): that class's
+ * name, so the client can ask the Java extension for it.
  */
 export const COMPILED_BEAN_CLASS_METHOD = 'hybris/compiledBeanClass';
 export const COMPILED_BEAN_CLASS_REQUEST = new RequestType<TextDocumentPositionParams, string | null, void>(COMPILED_BEAN_CLASS_METHOD);
