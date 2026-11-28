@@ -125,6 +125,15 @@ view shows with `hybris.checks.scope: customExtensions` and the project's `.vsco
 as text (`file:line:column`), JSON or SARIF, optionally only for the files a branch changes, and
 its exit code says whether errors were found. See the user guide.
 
+### The project for an agent
+
+`hybris-mcp` (`dist/hybris-mcp.js`) is an MCP server over stdio for Claude Code, VS Code's agent
+mode or any MCP client: read-only tools that answer from the same indexes as the hovers. The
+loaded extensions and why, a type or a DTO as the extensions merge them, the Spring bean a name
+means in a web context with its alias chain and whether load order decides it, references,
+configuration properties, the project's problems, and the problems of an ImpEx text or a query
+given as a string. It keeps up with changed files by itself. See the user guide for setting it up.
+
 ### And more
 
 Checks for `items.xml`, `beans.xml`, Backoffice config, `localextensions.xml` and
@@ -167,7 +176,11 @@ The extension reads your project's files and sends nothing anywhere. The process
 drawn from the file and loads nothing from the network. In a trusted workspace it
 runs git, read-only and locally, for the review against the base branch. The command line
 `hybris-check` reads the project the same way, writes only the report and an optional cache
-outside the project, and runs git only for `--changed`. The one exception is
+outside the project, and runs git only for `--changed`. The MCP server `hybris-mcp` reads the
+project the same way too, writes nothing but an optional cache outside the project, runs no other
+program and opens no network connection: it answers the client that started it over stdin and
+stdout, and the texts it checks stay in memory. What that client does with the answers (an agent
+sends them to its language model) is up to the client. The one exception is
 **Download Library Sources**, which you start yourself: it asks Maven Central (or the mirror you
 configure) for the sources of open-source libraries. The screenshots above are of the synthetic
 test project in `fixtures/shop`.
@@ -188,14 +201,14 @@ npm install
 
 | Command | What it does |
 |---|---|
-| `npm run build` | Bundle the extension, the language server and the command line (`hybris-check.js`) into `packages/client/dist` |
+| `npm run build` | Bundle the extension, the language server, the command line (`hybris-check.js`) and the MCP server (`hybris-mcp.js`) into `packages/client/dist` |
 | `npm run watch` | Rebuild on change |
 | `npm run typecheck` | Type-check all packages |
 | `npm run lint` | ESLint |
 | `npm test` | Unit tests (Vitest) |
 | `npm run test:extension` | Extension tests in a downloaded VS Code, on `fixtures/shop` and `fixtures/custom-only`, and once more with Red Hat XML installed (from the Marketplace, into `.vscode-test/`) |
 | `npm run test:smoke` | The same tests on a real project (see below) |
-| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config and widgets) on all its files; and `hybris-check` against what the server publishes |
+| `npm run smoke` | Reports on a real project: extensions and why they're loaded, the type system, startup and performance, and every parser and check (ImpEx, FlexibleSearch, queries in Java and Groovy, `items.xml`, `beans.xml`, Backoffice config and widgets) on all its files; `hybris-check` against what the server publishes; and the MCP server asked as an agent would (`HYBRIS_SMOKE_MCP_CONTEXT`, `HYBRIS_SMOKE_MCP_ALIAS`) |
 | `npm run check` | Typecheck, lint, unit tests and extension tests (not the smoke runs) |
 | `npm run package` | Build for production (whitespace and syntax minified, names kept so stack traces stay readable; no source maps) and package the extension as `vscode-hybris.vsix` |
 | `npm run screenshots` | Take the README's screenshots again, of `fixtures/shop` only (macOS; a VS Code window opens for about a minute). Look at each one before committing |

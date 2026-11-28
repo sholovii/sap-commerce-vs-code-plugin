@@ -244,6 +244,11 @@
             "type": "string",
             "default": "",
             "markdownDescription": "The branch **Review Type System Changes**, the `typeSystemChanges` checks and **Run Tests of Changed Classes** compare with, from where this branch left it (the merge base), for example `develop` or `origin/release/2026.1` (a name without `origin/` is tried locally, then on origin). Empty: `origin/HEAD`, else `main`, `master` or `develop`. Read with git, only in a trusted workspace."
+          },
+          "hybris.mcp.enabled": {
+            "type": "boolean",
+            "default": false,
+            "markdownDescription": "Offer the project's MCP server to VS Code's agent mode: read-only tools that answer from the project's files (extensions, types, DTOs, Spring beans, references, properties, problems) and check ImpEx and FlexibleSearch text. VS Code starts it when its tools are used, as a process of its own that reads the whole project once more (about as much memory as the language server: over 1 GB on a large project), so it's off until turned on here. Not offered in an untrusted workspace."
           }
         }
       },
@@ -3276,6 +3281,12 @@
       },
       {
         "languageId": "hybris-process-xml"
+      }
+    ],
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "hybris.mcp",
+        "label": "SAP Commerce project"
       }
     ],
     "walkthroughs": [

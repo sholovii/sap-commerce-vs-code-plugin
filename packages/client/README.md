@@ -28,6 +28,8 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 - **Business processes, Backoffice config and widgets, `localextensions.xml`:** navigation and checks.
 - **Tests and ant:** JUnit 4 and 5 tests in the Test Explorer, run and debugged through ant; the
   tests of what the branch changed; from a class to its test; ant targets as tasks.
+- **Without VS Code:** the checks on a command line (`hybris-check`), and the indexes as MCP
+  tools for an agent (`hybris-mcp`).
 
 ![A hover on a type in items.xml: where it's created and extended, its supertypes, table and attributes](images/screenshots/items-xml-hover.png)
 
@@ -698,6 +700,7 @@ published there at all.
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 | `hybris.review.baseBranch` | empty | The branch the review of type system changes and **Run Tests of Changed Classes** compare with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
+| `hybris.mcp.enabled` | `false` | Offer the project's MCP server to VS Code's agent mode (see [MCP server](#mcp-server-the-project-for-an-agent)). Off by default: it reads the whole project once more, in a process of its own. Not in an untrusted workspace. |
 
 ### Checks
 
@@ -937,6 +940,120 @@ jars' classes and the other files the checks need, as the editor does in the bac
 starts. It writes nothing into the project: `--output` and `--cache-dir` inside the installation
 are refused.
 
+## MCP server: the project for an agent
+
+`hybris-mcp` is a [Model Context Protocol](https://modelcontextprotocol.io) server over stdio. It
+gives an agent (Claude Code, VS Code's agent mode, any MCP client) the facts the extension's
+hovers and Find References show, as tools, so it can ask instead of searching through every
+extension: which extensions are loaded and why, a type as the extensions merge it, a DTO, the
+Spring bean a name means in a context, where something is used, and whether a piece of ImpEx or
+a query is right. It reads the project as the language server does and answers from the same
+indexes. It needs Node 22.13 or later, and nothing else.
+
+| Tool | What it answers |
+|---|---|
+| `extensions` | The loaded extensions in load order (your own by default, `area` for others), or with `name` one extension: whether and why it's loaded (the chain from `localextensions.xml`), its folder, what it requires and what requires it, its web module and Spring context |
+| `item_type` | A type as the extensions merge their items.xml: where it's created and extended, supertypes, deployment, the Model class, attributes (own and inherited, type, modifiers that aren't the default, extension and line), relations, indexes, the interceptors that run for it, subtypes; an enum's values. `attribute` for one attribute in full, `detail` for relation ends, index keys and each interceptor |
+| `dto` | A beans.xml bean, enum or event (full or simple class name): where it's declared and extended, superclasses, properties with type, extension and line, the generated class |
+| `spring_contexts` | The core context and each web context, with the id `spring_bean` takes |
+| `spring_bean` | The bean a name means in a context (`core`, `web:<extension>`, or a word of the web extension's name): each step of the alias chain, the definition it ends at with its class, what it replaces, whether the winner is certain or only decided by load order, a converter's populators in order, and the other contexts where the name means another bean |
+| `references` | Where a type, an attribute (`Type.qualifier`), a bean, a DTO or a property is used, as Find References finds it, counted by kind of file and grouped by file, up to `limit` |
+| `check_impex` | The problems of an ImpEx text given as a string, checked as the editor checks an `.impex` file, with lines and columns inside the text and the quick fixes the editor would offer |
+| `check_query` | The same for a FlexibleSearch or Polyglot query |
+| `project_problems` | What `hybris-check` reports, errors first, filtered by path prefix, kind of check, code and severity, with the totals |
+| `property` | A configuration property's value that wins, expanded, and every file that sets it in the order the platform reads them |
+| `reload` | Reads the settings and the whole project again |
+
+Paths in answers are relative to the project folder, with the line (`path:line`). A list of
+attributes or properties gives each one's line in its extension's items.xml or beans.xml, named
+once in `itemsFiles` or `beansFiles`. Answers are small by default: a `limit` (and in `item_type`
+a `detail` flag) gives more, and `notes` says what was left out. A name that doesn't exist is an
+error that lists the closest names.
+
+### Adding it to Claude Code
+
+The server is `dist/hybris-mcp.js` inside the extension: installed, it's
+`~/.vscode/extensions/local.vscode-hybris-<version>/dist/hybris-mcp.js`; from a `.vsix`:
+
+```bash
+unzip -p vscode-hybris.vsix extension/dist/hybris-mcp.js > ~/bin/hybris-mcp.js
+```
+
+Then, in the project's folder (the one with `hybris/` or `core-customize/`):
+
+```bash
+claude mcp add --transport stdio --scope project hybris -- node ~/bin/hybris-mcp.js .
+```
+
+which writes `.mcp.json` in the folder, or write it yourself:
+
+```json
+{
+  "mcpServers": {
+    "hybris": {
+      "command": "node",
+      "args": ["/Users/you/bin/hybris-mcp.js", "."],
+      "env": { "HYBRIS_OPT_CONFIG_DIR": "hybris/config/optional" }
+    }
+  }
+}
+```
+
+`--scope local` (the default) keeps it to you instead of the project's `.mcp.json`. The folder is
+the server's first argument; `.` is the folder Claude Code starts it in. The `env` line is only
+for an optional config folder that `.vscode/settings.json` doesn't name in
+`hybris.tests.environment`.
+
+### In VS Code
+
+With **`hybris.mcp.enabled`** on, the extension offers the server to VS Code's agent mode itself
+(as **SAP Commerce project** in VS Code's list of MCP servers), one per workspace folder that holds
+an installation, started with VS Code's own Node and the workspace's settings. It's off by
+default: the server reads the whole project once more, in a process of its own, with about the
+memory of the language server (0.4 GB on a project with 152 extensions, 1.2 GB on one with 184).
+It's not offered in an untrusted workspace. Its parsed files are kept in the workspace's storage
+folder.
+
+### How it reads the project
+
+- **Which project:** `hybris-mcp [folder]` (default: the current folder) finds the installation as
+  `hybris-check` does, and reads the same settings from `.vscode/settings.json` (and
+  `--workspace <file>`): the checks' severities and `hybris.tests.environment`'s
+  `HYBRIS_OPT_CONFIG_DIR`; that variable in the server's environment wins. With several
+  installations below the folder, the tools answer for the first, say so in `notes`, and take a
+  `project` argument (the hybris folder, relative to the folder).
+- **Loading:** it answers the client at once and reads the project in the background from the
+  start; a tool call waits for what it needs. On the two projects above, the first answer of
+  `extensions` comes 0.8 s and 1.2 s after the server starts, the first that needs the jars
+  (`spring_contexts`, `spring_bean`, `check_impex`) 2.1 s and 3.9 s after; later calls take a few
+  milliseconds. The first `project_problems` checks every file (a few seconds on a large
+  project); later ones reuse that until a file changes.
+- **Changes:** it watches the installation's files (`fs.watch`, recursive) and takes in what
+  changed before each call, as the language server takes in what VS Code's watcher reports:
+  an items.xml in about 10 ms, a Spring file in 40–110 ms, a changed `extensioninfo.xml` reads the
+  project again. A change written less than a few tens of milliseconds before a call may be
+  missed by that call. On Linux only `bin/custom` and `config` are watched (a recursive watch there
+  puts a watch on every folder); call `reload` after changing SAP's files, a settings file, an
+  optional config folder outside the installation, or the jars. When the watcher can't run,
+  every answer says so in `notes`.
+- **Options:** `--workspace <file>`, `--cache-dir <folder>` (parsed files kept between runs; not
+  inside an installation), `--no-watch`, `--help`, `--version`.
+
+### What it does and doesn't do
+
+It reads the project's files and writes nothing into the project; with `--cache-dir` it writes
+its cache there, outside the installation. It runs no other program (no git, no ant), opens no
+network connection and sends nothing anywhere: the client talks to it over stdin and stdout,
+and its log goes to stderr. The ImpEx and query texts it checks stay in memory. A
+`pathPrefix` outside the project folder is refused. It doesn't give out file contents (the
+agent has its own tools for that), and values of property keys that look like secrets
+(`password`, `secret`, `token`, `key`) are left out. What a client does with the answers, such as
+send them to a language model, is up to the client.
+
+It speaks the protocol revision 2026-07-28 (each request names its version; `server/discover`)
+and, after an `initialize`, 2025-11-25, 2025-06-18, 2025-03-26 and 2024-11-05. It has tools only:
+no resources, prompts or logging.
+
 ## Known limitations
 
 - items.xml, beans.xml and business process files have languages of their own (for their
@@ -977,5 +1094,8 @@ are refused.
   extensions change in SAP's files, or `ordered` (listed, not reported). Only `items.xml` files of
   extensions on disk are compared; a file renamed or moved counts as removed and added. In an
   untrusted workspace it's off.
+- The MCP server was tried with its own test client and a script, not yet with Claude Code or
+  VS Code's agent mode answering a person's question. VS Code asks the extension for the server;
+  starting it from VS Code's MCP list wasn't tried. It answers for one installation per call.
 - On the first start (no cache yet), the components and configuration classes in SAP's jars
   are read after the project loads; beans from them resolve a moment later.

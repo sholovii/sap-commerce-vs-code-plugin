@@ -1,5 +1,6 @@
-// Bundles the extension, the language server and the command line (hybris-check.js) into
-// packages/client/dist, and the extension tests into packages/client/out/test.
+// Bundles the extension, the language server, the command line (hybris-check.js) and the MCP
+// server (hybris-mcp.js) into packages/client/dist, and the extension tests into
+// packages/client/out/test.
 //   node scripts/build.mjs               development build
 //   node scripts/build.mjs --watch       rebuild on change
 //   node scripts/build.mjs --production  for the VSIX: whitespace and syntax minified, no tests,
@@ -38,6 +39,8 @@ const builds = [
       server: 'packages/server/src/server.ts',
       // The checks on a command line; its #! line is kept from the source.
       'hybris-check': 'packages/server/src/cli/main.ts',
+      // The MCP server over stdio; its #! line too. It runs itself again as its worker thread.
+      'hybris-mcp': 'packages/server/src/mcp/main.ts',
     },
     outdir: 'packages/client/dist',
   },
@@ -59,4 +62,5 @@ if (watch) {
   await Promise.all(builds.map((options) => esbuild.build(options)));
   // Runnable as ./hybris-check.js where the mode is kept (a .vsix doesn't keep it: `node hybris-check.js`).
   chmodSync(new URL('../packages/client/dist/hybris-check.js', import.meta.url), 0o755);
+  chmodSync(new URL('../packages/client/dist/hybris-mcp.js', import.meta.url), 0o755);
 }

@@ -20,9 +20,12 @@ looked at as PNGs; the webview itself not looked at in the Extension Development
 19.11 done: Backoffice widgets files (navigation into SAP's files and jars, the schema, two
 checks; socket names not checked, as SAP's own files would show false reports; not tried by hand
 in the Extension Development Host nor on a started Backoffice).
-19.6 in progress: part 1, the command line `hybris-check`, done (the same problems as the
-server on the fixture and both reference projects; the SARIF upload to GitHub not tried); part
-2, the MCP server, to come.
+19.6 done: the command line `hybris-check` (the same problems as the server on the fixture and
+both reference projects; the SARIF upload to GitHub not tried) and the MCP server `hybris-mcp`
+(both protocol eras, eleven read-only tools, the chunk's two questions answered on the fixture and
+both reference projects through its own test client; no real MCP client has talked to it yet;
+VS Code's registration built behind `hybris.mcp.enabled`, VS Code asks for it, its own start of it
+not shown). Phase 19 is done.
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -194,13 +197,13 @@ docs/        spike results and decisions
 | 18.7 | Requests with types; the Java classpath off the extension host | 1.5–2 | 18.2 | done |
 | 18.8 | Quick fixes from codes, not messages | 1 | 18.2 | done |
 | 18.9 | Housekeeping: folders in core, test names, packaging | 1 | 18.1–18.8 | done |
-| **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | |
+| **19** | **What the project's files don't answer yet** (from the analysis of 2026-11-27) | **34.5–51.5** | | done (with the qualifiers of its chunks) |
 | 19.1 | Configuration properties | 3–5 | 2.4, 6.4 | done |
 | 19.2 | What Spring assembles: interceptors, populators, merge directives | 4–6 | 15.1 | done (not compared with a started server) |
 | 19.3 | Review of type system changes against the base branch | 4–6 | 6.1 | done (rules from SAP's classes, not tried on a started server; `ordered` left out) |
 | 19.4 | ImpEx: document ids, classes and bean names, script lines, columns | 4–6 | 4.6, 15.2 | done |
 | 19.5 | Type localization files | 2–3 | 1.1 | done (rules from SAP's classes, not tried on a started server; `missingName` off by default) |
-| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | in progress (part 1 of 2 done: the command line; the MCP server to come) |
+| 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | done (the MCP server tried with its own test client, not with a real MCP client; VS Code's own start of it not shown; the SARIF upload not tried) |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
@@ -2800,6 +2803,107 @@ out of scope for now; and everything that needs hAC or the Cloud Portal, as befo
   file wasn't uploaded to GitHub code scanning (no repository there), and no schema validation of
   it (structure checked by the test only). "A few seconds" holds for the Gradle project; the ant
   project takes about 9.5 s, most of it the same work the server does after it starts.
+- Outcome, part 2: the MCP server, in `server/src/mcp/`, the fourth bundle (`dist/hybris-mcp.js`,
+  1,018,874 bytes production; the `.vsix` 3,838,706 bytes before, 4,093,959 after). No new
+  dependency, no SDK. The protocol, read on modelcontextprotocol.io (versioning, the base protocol
+  and `_meta`, the stdio transport, `server/discover`, tools, the schema and the changelog of
+  2026-07-28; the lifecycle of 2025-11-25): the current revision 2026-07-28 has no handshake (every
+  request names its version and the client's capabilities in `_meta`; `server/discover`;
+  `resultType`, `ttlMs` and `cacheScope` in results; no `ping`), and a server may serve the
+  `initialize` revisions too. `protocol.ts` does both ("dual-era"): a request with the modern
+  `_meta` is served as 2026-07-28 says (an unknown version gets -32022 with the versions it takes,
+  missing capabilities -32602, `ping` -32601), `initialize` agrees on 2025-11-25, 2025-06-18,
+  2025-03-26 or 2024-11-05 (the client's if it's one of them, else 2025-11-25) and later requests
+  without `_meta` are served in it, including those before `notifications/initialized`; before
+  either, a request is refused with -32602 that says what to send (`ping` is answered). Titles,
+  output schemas and structured content from 2025-06-18, annotations (`readOnlyHint`,
+  `openWorldHint: false`) from 2025-03-26. JSON-RPC errors for what isn't JSON (-32700), isn't a
+  request or is a batch (-32600), an unknown method (-32601) or tool and bad `params` (-32602);
+  arguments are checked against each tool's input schema by `schema.ts` (types, required, no
+  others, enums, lengths, bounds) and a bad call is an error result that lists what is wrong.
+  `notifications/cancelled` drops the answer (the work isn't stopped; a call takes milliseconds
+  once the project is read); with a `progressToken`, a call that has to wait for the reading sends
+  `notifications/progress`. One message per line on stdout, nothing else (the console goes to
+  stderr, a worker's stdout too); lines up to 16 MB; exit when stdin closes. Not implemented:
+  resources, prompts, logging, completion, `subscriptions/listen` and `listChanged` (the tool list
+  never changes), tasks, pagination (one page). Decisions:
+  - Tools (`tools.ts`, `answers.ts`, each a reading of the indexes the hovers read): `extensions`
+    (the list, by default the own extensions; one extension with the chain from
+    `localextensions.xml`, requires, required by, web module and its context), `item_type` (as the
+    hover, plus deployment with the type it comes from, the Model class, own and inherited
+    attributes with the modifiers that aren't items.xsd's defaults, relations, indexes,
+    interceptors, subtypes; `attribute` for one in full, `detail` for relation ends, index keys and
+    each interceptor), `dto`, `spring_contexts`, `spring_bean` (the alias chain, the bean with its
+    class, what it replaces, `certain` from 19.2's `uncertain`, a converter's populators, and the
+    other contexts where the name means another bean), `references` (type, attribute, bean, DTO,
+    property: what Find References lists, counted by kind and grouped by file), `check_impex` and
+    `check_query` (the editor's checks of a text, with the titles of the editor's quick fixes),
+    `project_problems` (`collectProblems` of part 1, errors first, by path prefix, kind, code and
+    severity, with totals; worked out once per state of the files). Added: `property` (19.1's
+    index; values of keys that look like secrets left out) and `reload`. Left out: a business
+    process's nodes (the flow preview has them; not asked for often enough). Answers are JSON;
+    paths relative to the project folder with the line; lists of attributes and properties give
+    the line in their extension's file, named once (`itemsFiles`, `beansFiles`); `notes` says
+    what was left out or may be off. Product on the two reference projects: 8 and 10 KB with the
+    default limits (39 KB before the answers were made smaller).
+  - Which project: `hybris-mcp [folder]`, found and with the settings read as `hybris-check` does;
+    several installations: the first, `notes` names the others, a `project` argument picks one.
+  - Loading: the main thread speaks the protocol and answers `initialize` and `tools/list` at once;
+    a worker thread of the same file reads the project from the start, in the stages the tools
+    wait for (the files; the jars and the Spring index with their XML; where properties are read;
+    the localization files; the ImpEx usages). A worker that dies is started again and the calls
+    waiting get an error result.
+  - Freshness: `fs.watch` recursive on each installation (FSEvents on macOS: set up in under 1 ms
+    on both projects, events about 13 ms after a write), the files the editor's watchers take;
+    before each call the changes go through `ProjectState.takeChanges` as the server's do (macOS
+    reports every change as a rename: what the indexes know decides between created and changed).
+    Checking when nothing changed costs under 0.1 ms; taking in one changed file costs 4–9 ms for
+    an items.xml and 42–109 ms for a Spring file on the two projects, and after an items.xml change
+    the next ImpEx references read the ImpEx files again (up to 0.8 s on the ant project). Worst
+    case: a change written within a few tens of milliseconds before a call is missed by that call.
+    On Linux only `bin/custom` and `config` are watched (a recursive watch there is a watch per
+    folder); `reload` for the rest, and every answer says so when the watcher fails. Walking and
+    checking the times of the own files before each call was measured first: 0.27 s on the ant
+    project, too much per call.
+  - Boundaries: nothing written into the project (a cache only with `--cache-dir`, refused inside
+    an installation), no other program, no socket; `pathPrefix` refused outside the folder; no file
+    contents in answers; text from the project only as data.
+  - VS Code: `vscode.lm.registerMcpServerDefinitionProvider` and the `mcpServerDefinitionProviders`
+    contribution are in the 1.101 typings. `mcpProvider.ts` gives one `McpStdioServerDefinition`
+    per workspace folder with an installation: `process.execPath` (the extension host's Electron)
+    with `ELECTRON_RUN_AS_NODE=1`, the folder, the `.code-workspace` file and a cache in the
+    workspace storage. Behind `hybris.mcp.enabled`, off by default: VS Code may start it when chat
+    opens, and it reads the whole project once more (440 MB and 1.2 GB resident on the two projects).
+    Not in an untrusted workspace (it reads `hybris.tests.environment` from the settings file).
+    The extension test shows the provider registered, VS Code asking it by itself, no definition
+    without the setting, and the definition started as VS Code would, answering over stdio. Not
+    shown: VS Code starting it from its own list (`workbench.mcp.startServer` started nothing in the
+    test instance, which has no chat set up, and `vscode.lm.tools` listed no MCP tools).
+  Done-when, through the tools. On the fixture (`bundle.test.ts`): `spring_contexts` lists `global`,
+  `core`, `web:shopocc`; `spring_bean` `warrantyFacade` in `shopocc` goes through the web
+  context's alias to its own bean and names the core context's other one; `commercePriceService`
+  ends at shopcore's bean, replacing commerceservices' alias, certain; `productReviewPopulator`
+  is not certain; `check_impex` gives the unknown attribute at line 1, column 41, with "Change to"
+  quick fixes, and nothing for the correct text. On both reference projects the same two questions
+  were asked of the storefront's web context (an alias with three definitions there, through the
+  core context) and checked against the files: right, and on both the winner is decided by load
+  order only, which the answer says. On the ant project "storefront" matches two web contexts; the
+  answer says so and lists them. The ImpEx snippet with an unknown attribute gives one error with
+  the right "Change to" fix on both, the correct one none. `project_problems` gives the totals part 1's
+  command line reports (43 / 1,160 at information and above). Timings (`smoke/mcp.smoke.ts`,
+  production bundle, three runs): the first answer after the process starts 0.78–0.81 s / 1.20–1.22 s
+  for `extensions`, 2.07–2.15 s / 3.88–3.94 s for one that needs the jars; the first
+  `project_problems` 1.30–1.40 s / 5.49–5.53 s; afterwards every tool answers in 0–6 ms (a property
+  no file sets 21 ms on the ant project, for the close names). Tests: `mcp/protocol.test.ts` (18:
+  both eras in-process, the errors, every tool's argument errors, progress, cancellation),
+  `mcp/bundle.test.ts` (18: the bundle as a process with the test client `mcp/testClient.ts`:
+  each era, an older and an unknown version, before `initialize`, bad JSON, a message split across
+  writes, each tool's answers and errors validated against its output schema, two installations
+  in one folder, a folder without an installation, a cache inside one, stdout only protocol, nothing written into the fixture, exit
+  on stdin closing; a copy of the fixture with an items.xml, a Spring file, a new ImpEx file and an
+  `extensioninfo.xml` changed between calls), `client/src/mcpServer.test.ts` (3) and the extension
+  test `mcpServer.test.ts` (2). Not done: no real MCP client (Claude Code, VS Code's agent mode) has
+  talked to it, only the test client; Linux and Windows not tried.
 
 **19.7 OCC field-level mappings** (2–3 days). Needs: 2.3, 15.1.
 - Why: `FieldSetLevelMapping` beans name a DTO's fields in strings, per level; a field with a

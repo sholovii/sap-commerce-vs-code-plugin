@@ -158,6 +158,17 @@ One minor version per phase of the plan.
   keeps the problems of the files the branch changes and adds the review against its base;
   `--check` and `--scope` override the settings; the exit code is 1 when a problem at
   `--fail-on` (default `error`) is found, 2 when the run can't be made.
+- The project for an agent: `hybris-mcp` (`dist/hybris-mcp.js`, run with `node`) is an MCP server
+  over stdio with read-only tools that answer from the extension's indexes: `extensions` (and why
+  one is loaded), `item_type`, `dto`, `spring_contexts`, `spring_bean` (the bean a name means in a
+  context, its alias chain, what it replaces and whether load order decides it), `references`,
+  `check_impex` and `check_query` (a text given as a string, with positions in it and the quick
+  fixes), `project_problems` (what `hybris-check` reports), `property` and `reload`. It reads the
+  project in the background from the start, takes in changed files before each call, writes
+  nothing into the project, runs no other program and opens no network connection. Protocol
+  revisions 2026-07-28 and, after `initialize`, 2025-11-25 back to 2024-11-05. Setting it up for
+  Claude Code is in the user guide. With `hybris.mcp.enabled` (off by default), VS Code's agent
+  mode gets it from the extension without setup.
 
 ## 0.17.0
 

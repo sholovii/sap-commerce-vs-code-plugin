@@ -33,6 +33,7 @@ import { goToTestOrClass, runChangedTests } from './tests/testCommands';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
+import { registerMcpServer, type McpOffer } from './mcpProvider';
 import { showItemTypeHierarchy } from './typeHierarchy';
 import { registerTypeSystemReview } from './typeSystemReview';
 import { registerProcessFlows, type ProcessFlows } from './processFlow';
@@ -65,6 +66,8 @@ export interface HybrisExtensionApi {
   reviewTypeSystemChanges(): Promise<vscode.TextDocument | undefined>;
   /** The views of Show Process Flow; for tests. */
   processFlows: ProcessFlows;
+  /** The MCP server offered to VS Code's agent mode; for tests. */
+  readonly mcp: McpOffer;
 }
 
 let client: LanguageClient | undefined;
@@ -77,6 +80,8 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   if (layouts.length > 0) registerXmlLanguages(context);
   registerJarDocuments(context);
   if (layouts.length > 0) registerWelcome(context);
+  // Before the language server starts: VS Code may ask for the MCP servers at once.
+  const mcp = registerMcpServer(context, layouts);
   const languageClient = createClient(context, layouts);
   client = languageClient;
   // Its checks ask the language server, which starts below; they wait for it.
@@ -186,6 +191,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     schemaAssociations,
     widgetsSchema,
     tests,
+    mcp,
   };
 }
 

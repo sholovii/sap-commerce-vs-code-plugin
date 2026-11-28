@@ -52,7 +52,8 @@ export function closest(word: string, candidates: Iterable<string>, count = 3): 
   const limit = Math.max(1, Math.floor(word.length / 3));
   const scored: { name: string; score: number }[] = [];
   for (const name of new Set(candidates)) {
-    if (name === word) continue;
+    // The distance is at least the difference in length: most names are skipped without it.
+    if (name === word || Math.abs(name.length - word.length) > limit) continue;
     const score = distance(word, name);
     if (score <= limit) scored.push({ name, score });
   }
