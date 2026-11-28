@@ -237,6 +237,10 @@ function queryFile(language: QueryLanguage, languageId: string, extensions: stri
       const completion = fxsCompletionAt(doc, here.project.types, here.offset);
       return completion ? fxsCompletions(here.project, doc, completion) : null;
     },
+    typeAt(here) {
+      const target = fxsTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+      return target?.kind === 'type' ? target.ref.code : undefined;
+    },
     // Always the whole query, whatever the range.
     formatting: (here) => fxsFormatting(here.parsed(parseDocument)),
     problems: {

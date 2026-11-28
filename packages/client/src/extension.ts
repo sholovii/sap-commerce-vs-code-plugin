@@ -33,6 +33,7 @@ import { goToTestOrClass, runChangedTests } from './tests/testCommands';
 import { SapCommerceTests } from './tests/testController';
 import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
+import { showItemTypeHierarchy } from './typeHierarchy';
 import { registerTypeSystemReview } from './typeSystemReview';
 import { definitionFromWorkingCopy, hoverFromWorkingCopy, workingFileOf } from './workingCopy';
 import { registerXmlLanguages } from './xmlLanguages';
@@ -117,6 +118,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     }),
     vscode.commands.registerCommand('hybris.java.downloadSources', (options?: LibrarySourcesOptions) => downloadLibrarySources(layouts, context, languageClient, options)),
     vscode.commands.registerCommand('hybris.java.goToDeclaration', () => goToDeclaration(languageClient)),
+    vscode.commands.registerCommand('hybris.java.showItemTypeHierarchy', () => showItemTypeHierarchy(languageClient)),
     vscode.tasks.registerTaskProvider(ANT_TASK_TYPE, new AntTaskProvider(layouts)),
     vscode.commands.registerCommand('hybris.checks.set', setCheck),
     vscode.commands.registerCommand('hybris.checks.configure', configureCheck),

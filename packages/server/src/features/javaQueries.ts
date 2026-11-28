@@ -102,6 +102,12 @@ export function javaQueryDefinition(at: JavaQueryHere): Location[] | undefined {
   return here && fxsDefinition(at.project, here.target, here.place);
 }
 
+/** The type a query names at the cursor, for the Type Hierarchy view. */
+export function javaQueryType(at: JavaQueryHere): string | undefined {
+  const here = targetHere(at);
+  return here?.target.kind === 'type' ? here.target.ref.code : undefined;
+}
+
 export function javaQueryReferences(at: JavaQueryHere, includeDeclaration: boolean): Location[] | undefined {
   const here = targetHere(at);
   return here && fxsReferences(at.project, here.query.doc, here.target, here.place, includeDeclaration);

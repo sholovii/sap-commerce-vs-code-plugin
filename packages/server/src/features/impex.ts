@@ -441,6 +441,10 @@ export const impexFile: FileKind = {
   },
   symbols: (here) => impexOutline(here.parsed(parseDocument)),
   folding: (here) => impexFolding(here.parsed(parseDocument)),
+  typeAt(here) {
+    const target = impexTargetAt(here.parsed(parseDocument), here.project.types, here.offset);
+    return target?.kind === 'type' ? target.code : undefined;
+  },
   rowQuery: (here) => rowToFlexibleSearch(here.parsed(parseDocument), here.project.types, here.offset, here.project.propertyMap()) ?? null,
   column(here, command, settings) {
     const result = editImpexColumn(here.parsed(parseDocument), here.offset, command, settings.impex);

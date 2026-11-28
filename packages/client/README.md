@@ -169,6 +169,15 @@ are. After an update, a note names what's new, with the changelog a click away.
   answers and its hover carries the links). **SAP Commerce: Go to items.xml or beans.xml** in
   the editor's context menu opens the declaration of the class under the cursor. A Model class
   Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
+- Type hierarchy: **Show Type Hierarchy** (or **Peek Type Hierarchy**) on a type's name in
+  `items.xml`, an ImpEx header, a query file or Backoffice config opens VS Code's Type Hierarchy
+  view with its supertypes and subtypes. A type is one item however many `items.xml` files
+  declare it: its detail names the extension that creates it and the ones that extend it, and it
+  goes to the declaration that creates it. Item types, relations (their link type, below `Link`)
+  and enums (below `EnumerationValue`) have a hierarchy; collection, map and atomic types don't.
+  In Java, Red Hat Java's Type Hierarchy stays the class's own: **SAP Commerce: Show Item Type
+  Hierarchy** in the editor's context menu opens the view on the item type of the Model class
+  under the cursor (or of the generated class you're in), or of a type in a query string.
 - Interceptors: the hover of a type in `items.xml` and of its Model class lists the interceptors
   that run for it, by kind (init defaults, load, prepare, validate, remove), in the order they
   run; see Spring, What the platform makes out of beans. **Find References** on a type lists
@@ -693,6 +702,7 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Set Up Java Navigation | Give Red Hat Java the project's classpath, so SAP's classes in jars resolve |
 | SAP Commerce: Download Library Sources | Sources for the libraries Red Hat Java opens decompiled, from Maven Central or a mirror |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
+| SAP Commerce: Show Item Type Hierarchy | In Java: the Type Hierarchy view of the item type of the Model class, or the query's type, under the cursor |
 | SAP Commerce: Review Type System Changes | What the branch changes in items.xml against its base, and whether `ant updatesystem` is enough |
 | SAP Commerce: Configure Checks | Open the settings of the checks |
 | SAP Commerce: Get Started | Open the walkthrough |

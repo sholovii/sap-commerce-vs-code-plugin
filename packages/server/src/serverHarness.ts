@@ -23,6 +23,7 @@ import {
   type Diagnostic,
   type FileChangeType,
   type InitializeResult,
+  type Registration,
   type Position,
   type WatchDog,
 } from 'vscode-languageserver';
@@ -62,6 +63,8 @@ export interface TestServer {
   initializeResult: InitializeResult;
   /** Messages of the server's log (window/logMessage). */
   logs: string[];
+  /** What the server registered dynamically (client/registerCapability), in order. */
+  registrations: Registration[];
   /** Messages the server showed the user (window/showMessageRequest). */
   shown: string[];
   /** The first line of the server's log, so far or to come, that contains `text`. */
@@ -104,7 +107,8 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   const published = new Map<string, Diagnostic[]>();
   const sent: { uri: string; diagnostics: Diagnostic[] }[] = [];
   const waiters = new Set<{ uri: string; until: (d: Diagnostic[]) => boolean; resolve: (d: Diagnostic[]) => void }>();
-  client.onRequest(RegistrationRequest.type, () => {});
+  const registrations: Registration[] = [];
+  client.onRequest(RegistrationRequest.type, (params) => void registrations.push(...params.registrations));
   client.onRequest(UnregistrationRequest.type, () => {});
   client.onNotification(LogMessageNotification.type, ({ message }) => {
     logs.push(message);
@@ -170,6 +174,7 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
     client,
     initializeResult,
     logs,
+    registrations,
     shown,
     sent,
     log(text) {

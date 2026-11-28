@@ -90,6 +90,8 @@ export interface FileKind {
   rowQuery?(here: Here): ImpexRowQuery | null;
   /** A command on the ImpEx column at the cursor; formatted blocks stay formatted with these settings. */
   column?(here: Here, command: ImpexColumnCommand, settings: FormattingSettings): ImpexColumnAnswer | null;
+  /** The code of the type named at the cursor, for the Type Hierarchy view (whether the index knows it or not). */
+  typeAt?(here: Here): string | undefined;
   /** Links for the Java extension's hover. */
   hoverLinks?(here: Here): JavaHoverLink[];
 

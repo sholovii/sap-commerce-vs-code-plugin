@@ -15,6 +15,7 @@ import {
   ResponseError,
   TextDocuments,
   TextDocumentSyncKind,
+  TypeHierarchyPrepareRequest,
   type Connection,
   type Diagnostic,
   type FileEvent,
@@ -29,6 +30,7 @@ import type { Answer, DocumentHere, FileKind, Here } from './features/fileKind';
 import { isValidated, kindInProject, kindWithoutProject, linksOf, savedProblemsOf, scriptKindOf } from './features/fileKinds';
 import { quickFixes } from './features/quickFixes';
 import { beanList, beanSymbols, typeList, typeSymbols } from './features/symbols';
+import { hierarchyDataOf, hierarchyItem, hierarchyLocation, hierarchyType, subtypeItems, supertypeItems } from './features/typeHierarchy';
 import { jarFileOf, jdtClassName, toUri } from './lsp';
 import {
   CHANGED_TESTS_REQUEST,
@@ -37,6 +39,7 @@ import {
   GIT_CHANGED,
   IMPEX_COLUMN_REQUEST,
   IMPEX_ROW_QUERY_REQUEST,
+  ITEM_TYPE_AT_REQUEST,
   JAVA_CLASSPATH_CURRENT_REQUEST,
   JAVA_CLASSPATH_REQUEST,
   JAVA_HOVER_LINKS_REQUEST,
@@ -215,6 +218,9 @@ export function createServer(connection: Connection, { version }: ServerOptions)
         connection.client.register(DocumentLinkRequest.type, { documentSelector: [...xml, { language: 'properties' }, { language: 'java-properties' }] }),
         // Rename of ImpEx macros and process nodes (not Java: Red Hat Java renames there).
         connection.client.register(RenameRequest.type, { documentSelector: [{ language: 'impex' }, ...xml], prepareProvider: true }),
+        // The Type Hierarchy view of item types. Not Java: VS Code asks only the first provider of a
+        // document, and Red Hat Java has its own; there Show Item Type Hierarchy opens the view.
+        connection.client.register(TypeHierarchyPrepareRequest.type, { documentSelector: [...xml, ...selector.documentSelector] }),
       ]),
     );
     // Ready whatever happens here: every request waits for it.
@@ -367,6 +373,44 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     await ready;
     return workspace?.projects.flatMap((p) => [...typeList(p.types), ...beanList(p.beans)]) ?? [];
   });
+
+  // The Type Hierarchy view: the type the file names at the cursor; its items carry the
+  // installation and the code, so expanding one needs no document.
+  connection.languages.typeHierarchy.onPrepare(async ({ textDocument, position }) => {
+    const here = await locate(textDocument.uri, position);
+    const info = here && typeHere(here);
+    return here && info ? [hierarchyItem(info, here.project.layout.hybrisDir)] : null;
+  });
+
+  connection.languages.typeHierarchy.onSupertypes(async ({ item }) => {
+    const found = await hierarchyProject(item.data);
+    return found ? supertypeItems(found.project.types, found.code, found.project.layout.hybrisDir) : [];
+  });
+
+  connection.languages.typeHierarchy.onSubtypes(async ({ item }) => {
+    const found = await hierarchyProject(item.data);
+    return found ? subtypeItems(found.project.types, found.code, found.project.layout.hybrisDir) : [];
+  });
+
+  /** The project and type code an item of the view came from; none once the installation is gone. */
+  async function hierarchyProject(data: unknown): Promise<{ project: ProjectState; code: string } | undefined> {
+    await ready;
+    const found = hierarchyDataOf(data);
+    const project = found && workspace?.projects.find((p) => p.layout.hybrisDir === found.hybrisDir);
+    return project && found ? { project, code: found.code } : undefined;
+  }
+
+  connection.onRequest(ITEM_TYPE_AT_REQUEST, async ({ textDocument, position }) => {
+    const here = await locate(textDocument.uri, position);
+    const info = here && typeHere(here);
+    return info ? { code: info.code, location: hierarchyLocation(info) } : null;
+  });
+
+  /** The type at the cursor if the index has it and it has a hierarchy: none for an unknown name. */
+  function typeHere(here: Here) {
+    const code = here.kind.typeAt?.(here);
+    return code ? hierarchyType(here.project.types, code) : undefined;
+  }
 
   connection.onRequest(JAVA_HOVER_LINKS_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);

@@ -2916,6 +2916,11 @@
         "category": "SAP Commerce"
       },
       {
+        "command": "hybris.java.showItemTypeHierarchy",
+        "title": "Show Item Type Hierarchy",
+        "category": "SAP Commerce"
+      },
+      {
         "command": "hybris.review.typeSystemChanges",
         "title": "Review Type System Changes",
         "category": "SAP Commerce"
@@ -3028,6 +3033,10 @@
           "when": "hybris.active && editorLangId == java"
         },
         {
+          "command": "hybris.java.showItemTypeHierarchy",
+          "when": "hybris.active && editorLangId == java"
+        },
+        {
           "command": "hybris.review.typeSystemChanges",
           "when": "hybris.active"
         },
@@ -3081,6 +3090,11 @@
           "command": "hybris.java.goToDeclaration",
           "when": "hybris.active && editorLangId == java",
           "group": "navigation@90"
+        },
+        {
+          "command": "hybris.java.showItemTypeHierarchy",
+          "when": "hybris.active && editorLangId == java",
+          "group": "navigation@92"
         },
         {
           "command": "hybris.tests.goToTestOrClass",

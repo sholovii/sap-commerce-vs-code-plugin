@@ -10,7 +10,9 @@ not tried on a started server or by hand in the Extension Development Host), 19.
 field-level mappings; rules read in SAP's classes, not tried on a started server or by hand in
 the Extension Development Host), 19.8 done (JUnit 5, debug profiles, tests of changed classes,
 class and test; ant and the debugger run in a copy of the Gradle project, not in the ant project;
-not tried by hand in the Extension Development Host).
+not tried by hand in the Extension Development Host). 19.9 in progress: the type hierarchy done
+(1 of 5 pieces; not tried by hand in the Extension Development Host, nor with Red Hat Java
+installed).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -191,7 +193,7 @@ docs/        spike results and decisions
 | 19.6 | Without VS Code: the checks on a command line, the indexes as MCP tools | 5–7 | 18.4 | todo |
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
-| 19.9 | Small additions | 5–6.5 | – | todo |
+| 19.9 | Small additions | 5–6.5 | – | in progress (1 of 5 pieces done: type hierarchy) |
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
@@ -2907,6 +2909,53 @@ Each piece stands alone; take them in any order, one commit each.
   or `class` that only an extension the file's own doesn't require (directly or through others)
   provides, a warning like `itemsXml.missingDependency`. Count on the 12 projects first, and
   skip it if what it finds isn't real (as 16.3 was skipped).
+- Outcome, type hierarchy: in the server, `features/typeHierarchy.ts` (one item per type, however
+  many items.xml files declare it: its code, as detail the extension that creates it and
+  `extended in …` the ones that add to it, and the `code` value of the creating declaration, else
+  of the first one, to go to; the direct supertype, and the direct subtypes by name), a member
+  `typeAt` in the file kinds (items.xml: any value that names a type; ImpEx: a header's type and a
+  type in a column; FlexibleSearch and Polyglot files: a type in braces; Backoffice config: a
+  type; Java: a type in a query string, a Model class or generated enum by name, else the
+  generated class the file is), and the requests `textDocument/prepareTypeHierarchy`,
+  `typeHierarchy/supertypes` and `typeHierarchy/subtypes` (LSP 3.17; `vscode-languageserver` and
+  `vscode-languageclient` 11.0.1 have them). An item carries the installation and the code, so
+  expanding it needs no document. The subtypes come from the type index's subtype map, built
+  once with the index. Item types, relations (below `Link`) and enums (below
+  `EnumerationValue`) have a hierarchy, as they are composed types in the platform; collection,
+  map and atomic types don't, and nor does a type no items.xml declares (an attribute's owner
+  only) or a supertype that isn't declared (no platform). An unknown name, or a type only the
+  edited document has (before the index takes the edit in, 300 ms later), gets none, without an
+  error; an item whose type is gone since expands to nothing.
+  Java: VS Code asks only one Type Hierarchy provider per document, the first by selector score,
+  then the most recently registered (`TypeHierarchyModel.create` takes `[provider] =
+  registry.ordered(model)`, read in the workbench of VS Code 1.148 under `.vscode-test`; the
+  provider that prepared an item also expands it). Red Hat Java registers its own through its
+  language client, so a provider of ours on `java` would take Java's Type Hierarchy away, or
+  never be asked. The provider is registered dynamically for the XML languages, ImpEx and the
+  two query languages only, and in Java **SAP Commerce: Show Item Type Hierarchy** (editor
+  context menu) asks the server for the type (`hybris/itemTypeAt`) and opens the built-in
+  References view's Type Hierarchy (`references-view.showSubtypes` with the location of the
+  type's declaration in items.xml, where our provider is the only one); the Java editor stays.
+  Without that built-in extension, it opens the declaration and runs **Peek Type Hierarchy**.
+  Timings over the protocol (`server/smoke/typeHierarchy.smoke.ts`, an ImpEx document held in
+  memory, five requests of each in a run; six runs for `GenericItem`, three for the others): the
+  subtypes of `GenericItem` 1.7–2.7 ms on the Gradle project (349 direct subtypes) and 1.9–4.0 ms
+  on the ant project (414); of `Link` 1.6–2.8 / 2.4–3.9 ms (400 / 562), of `EnumerationValue`
+  1.0–1.2 / 1.3–1.6 ms (228 / 300), of `CronJob` 0.3–0.4 ms (42 / 43); prepare and supertypes
+  0.1–0.9 ms. The first requests of a run are slower (up to 2.7 ms for a prepare and 6.7 ms for
+  the subtypes of `Item`), the server's code not warmed up yet.
+  Tests: over the protocol (`serverTypeHierarchy.test.ts`; the harness now keeps the server's
+  dynamic registrations) from items.xml, ImpEx, a query file, Backoffice config and Java (Model
+  class, query string, generated class), the registration without Java, the kinds without a
+  hierarchy, an unknown and an unindexed type, a stale item; extension tests
+  (`client/test/typeHierarchy.test.ts`) through `vscode.prepareTypeHierarchy`,
+  `vscode.provideSupertypes` and `vscode.provideSubtypes`, no item of ours on a Java file, and the
+  command on a Model class. Left out: types in Spring XML (an interceptor mapping's `typeCode`),
+  process XML and localization files, which can be added through `typeAt`. **Not tried by hand
+  in the Extension Development Host**; what the References view then shows wasn't looked at (only
+  that the command runs and our provider answers at the location it's given); and not tried with
+  Red Hat Java installed, so that its Type Hierarchy stays on Java files is from VS Code's code,
+  not from a run.
 
 **19.10 Business process flow preview** (1.5–2 days). Needs: 8.1.
 - Why: a process reads badly as XML, and the ant project has 69 of them. Diagrams were out of

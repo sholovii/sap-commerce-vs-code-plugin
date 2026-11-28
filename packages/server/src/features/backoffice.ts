@@ -114,6 +114,10 @@ export const backofficeFile: FileKind = {
   definition: (here) => backofficeDefinition(here.project, here.parsed(parseOpenFile), here.text, here.offset),
   hover: (here) => backofficeHover(here.project, here.parsed(parseOpenFile), here.text, here.offset),
   completion: (here) => backofficeCompletions(here.project, here.parsed(parseOpenFile), here.text, here.offset),
+  typeAt(here) {
+    const target = targetAt(here.project, here.parsed(parseOpenFile), here.text, here.offset);
+    return target?.kind === 'type' ? target.type.code : undefined;
+  },
   symbols: (here) => backofficeOutline(here.text),
   quickFixes: backofficeFixes,
 };

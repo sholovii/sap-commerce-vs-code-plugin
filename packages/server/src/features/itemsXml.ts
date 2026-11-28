@@ -193,6 +193,10 @@ export const itemsFile: FileKind = {
     return { contents: { kind: MarkupKind.Markdown, value }, range: here.range(target) };
   },
   codeLenses: (here) => itemsCodeLenses(here.project, here.file),
+  typeAt(here) {
+    const target = itemsTargetAt(here.text, here.offset);
+    return target?.kind === 'type' ? target.code.trim() : undefined;
+  },
   symbols: (here) => itemsOutline(here.text),
   // Its problems are published with the project's (itemsDiagnosticsByFile).
   quickFixes: itemsFixes,

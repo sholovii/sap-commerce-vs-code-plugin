@@ -135,6 +135,18 @@ export interface TestOrClassAnswer {
   reason?: string;
 }
 
+/**
+ * Custom request: the item type named at a position, for Show Item Type Hierarchy in Java, where
+ * the Type Hierarchy view's provider isn't registered. `location` is where its item in the view
+ * goes to (its declaration in items.xml): the view is opened there.
+ */
+export const ITEM_TYPE_AT_REQUEST = new RequestType<TextDocumentPositionParams, ItemTypeAtAnswer | null, void>('hybris/itemTypeAt');
+
+export interface ItemTypeAtAnswer {
+  code: string;
+  location: { uri: string; range: Range };
+}
+
 /** Notification from the server: extensions or types changed; views should refresh. */
 export const PROJECTS_CHANGED_NOTIFICATION = 'hybris/projectsChanged';
 export const PROJECTS_CHANGED = new NotificationType0(PROJECTS_CHANGED_NOTIFICATION);

@@ -16,7 +16,9 @@ system, the DTO beans, the Spring contexts. No running server, no hAC, nothing s
 Hover over any type, attribute, enum value, DTO, Spring bean or extension to see where it's
 declared, which extensions extend it, and what it replaces. **Go to Definition** and **Find
 References** work across extensions and into SAP's own files, and the **SAP Commerce
-Extensions** view shows which extensions load and why.
+Extensions** view shows which extensions load and why. **Show Type Hierarchy** on a type's name
+in items.xml, ImpEx, a query or Backoffice config shows its supertypes and subtypes as the
+extensions merge them.
 
 ![The SAP Commerce Extensions view and the file icons in the Explorer](packages/client/images/screenshots/extensions-view.png)
 
@@ -79,7 +81,8 @@ nothing, keys set twice and files the platform doesn't read are reported.
 ### Java
 
 A Model class, enum or DTO used in your code goes to its `items.xml` or `beans.xml`; classes
-show the Spring beans they are. With Language Support for Java by Red Hat, **Set Up Java
+show the Spring beans they are. **Show Item Type Hierarchy** opens the Type Hierarchy view on the
+item type of a Model class, next to Red Hat Java's own hierarchy of the class. With Language Support for Java by Red Hat, **Set Up Java
 Navigation** gives it the project's classpath, so Go to Definition reaches SAP's classes in jars
 (and, if you agree, downloads the sources of libraries that open decompiled).
 

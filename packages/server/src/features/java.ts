@@ -33,7 +33,7 @@ import type { FileKind, Here } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
 import type { InterceptorSource } from './interceptors';
 import { withInterceptors } from './itemsXml';
-import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, type JavaQueryHere } from './javaQueries';
+import { javaQueriesIn, javaQueryCompletions, javaQueryDefinition, javaQueryDiagnostics, javaQueryHover, javaQueryReferences, javaQueryType, type JavaQueryHere } from './javaQueries';
 import { modelClassLocation } from './modelClasses';
 import { propertyFeatures } from './properties';
 import { resolutionMarkdown } from './springBeans';
@@ -224,6 +224,18 @@ function interceptorSourceOf(project: JavaProject): InterceptorSource | undefine
 }
 
 /**
+ * The type for the Type Hierarchy view: a Model class (or generated enum) named at the cursor,
+ * else the one this generated class is.
+ */
+export function javaModelType(project: JavaProject, file: string, text: string, position: Position): string | undefined {
+  const outline = parseJavaOutline(text);
+  const generated = generatedAt(project, text, position, outline);
+  if (generated?.kind === 'type') return generated.type.code;
+  const role = javaRole(project, file, outline);
+  return role.kind === 'model' || role.kind === 'enum' ? role.type.code : undefined;
+}
+
+/**
  * Links for the class name under the cursor in any Java file, for the Java extension's hover:
  * a Model class to items.xml, a DTO to beans.xml, a class to its Spring beans.
  */
@@ -316,6 +328,8 @@ export const javaFile: FileKind = {
   codeLenses: (here) => javaCodeLenses(here.project, here.file, here.text),
   compiledBean: (here) => javaBeanAt(here.project, here.file, here.text, here.position),
   hoverLinks: (here) => javaHoverLinks(here.project, here.file, here.text, here.position),
+  // Asked by Show Item Type Hierarchy only: the view's provider isn't registered for Java, where Red Hat Java has its own.
+  typeAt: (here) => javaQueryType(queriesHere(here)) ?? javaModelType(here.project, here.file, here.text, here.position),
   problems: {
     checks: 'flexibleSearch',
     whileOpen: (document) => document.languageId === 'java' || document.uri.endsWith('.java'),

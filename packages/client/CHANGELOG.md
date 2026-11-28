@@ -102,6 +102,12 @@ One minor version per phase of the plan.
   included: a changed test, and `FooTest`, `FooUnitTest` or `FooIntegrationTest` for a changed
   `Foo` in its extension.
 - **SAP Commerce: Go to Test or Class**: from a class to its test by those names, and back.
+- Type hierarchy: VS Code's Type Hierarchy view for item types, relations and enums, from a
+  type's name in `items.xml`, ImpEx, a query file or Backoffice config: supertypes and subtypes
+  as the extensions merge them, one item per type with the extension that creates it and the
+  ones that extend it. In Java, where Red Hat Java keeps its own Type Hierarchy, **SAP
+  Commerce: Show Item Type Hierarchy** opens the view on the item type of a Model class or of a
+  type in a query string.
 
 ## 0.17.0
 
