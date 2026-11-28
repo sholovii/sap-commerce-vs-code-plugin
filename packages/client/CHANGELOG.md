@@ -131,6 +131,14 @@ One minor version per phase of the plan.
   yours both define, where neither requires the other. Yours wins only because your extension
   happens to load later, or the other one wins and yours isn't used; requiring the other
   extension makes yours win.
+- **SAP Commerce: Show Process Flow**, also a button in the editor's title bar of a business
+  process file: a picture of the process beside the editor, top to bottom from the start node.
+  Boxes name their kind and have shapes of their own; actions show their bean, waits their
+  event, ends their state; transitions carry their name, `onError` is dashed, and nodes nothing
+  leads to are greyed in rows of their own. A click on a box selects the node in the file. The
+  picture follows edits (it keeps the last one while the XML doesn't parse), zooms with the
+  wheel and moves by dragging. Laid out by the extension itself; nothing is loaded from the
+  network.
 
 ## 0.17.0
 

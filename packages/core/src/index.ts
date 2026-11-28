@@ -49,6 +49,8 @@ export * from './java/javaClasspath';
 export * from './java/jarWriter';
 export * from './readText';
 export * from './processes/processXml';
+export * from './processes/processFlow';
+export * from './processes/processFlowSvg';
 export * from './spring/componentScan';
 export * from './spring/javaSpring';
 export * from './java/classFile';

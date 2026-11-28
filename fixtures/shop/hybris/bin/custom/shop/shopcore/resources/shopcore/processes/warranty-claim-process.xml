@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Loaded by warrantyClaimProcessDefinitionResource in shopcore-spring.xml. Every node kind, for the
+     flow preview: a loop back, a wait with cases and a timeout, a split and its join, and a node
+     nothing leads to. -->
+<process xmlns="http://www.hybris.de/xsd/processdefinition" start="checkClaim" name="warranty-claim-process"
+		processClass="com.example.shop.core.model.WarrantyModel" onError="failed">
+
+	<action id="checkClaim" bean="checkWarrantyAction">
+		<transition name="OK" to="splitChecks"/>
+		<transition name="NOK" to="rejected"/>
+		<transition name="WAIT" to="waitForDocuments"/>
+	</action>
+
+	<wait id="waitForDocuments" prependProcessCode="false">
+		<case event="claimDocuments">
+			<choice id="received" then="checkClaim"/>
+			<choice id="withdrawn" then="rejected"/>
+		</case>
+		<timeout delay="P14D" then="rejected"/>
+	</wait>
+
+	<split id="splitChecks">
+		<targetNode name="checkStock"/>
+		<targetNode name="notifyService"/>
+	</split>
+
+	<action id="checkStock" bean="sendWarrantyReminderAction">
+		<transition name="OK" to="joinChecks"/>
+	</action>
+
+	<notify id="notifyService" then="joinChecks">
+		<userGroup name="customerservicegroup" message="A warranty claim needs a look"/>
+	</notify>
+
+	<join id="joinChecks" then="approveClaim"/>
+
+	<scriptAction id="approveClaim">
+		<script type="javascript">'OK'</script>
+		<transition name="OK" to="approved"/>
+	</scriptAction>
+
+	<action id="archiveClaim" bean="sendWarrantyReminderAction">
+		<transition name="OK" to="approved"/>
+	</action>
+
+	<end id="approved" state="SUCCEEDED">Claim approved.</end>
+	<end id="rejected" state="FAILED">Claim rejected.</end>
+	<end id="failed" state="ERROR">The claim couldn't be handled.</end>
+</process>

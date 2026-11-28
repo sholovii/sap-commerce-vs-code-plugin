@@ -123,4 +123,9 @@
 
 	<!-- The job essentialdata-jobs.impex names by its springId. -->
 	<bean id="warrantyReminderJob" class="com.example.shop.core.warranty.impl.WarrantyReminderJob"/>
+
+	<!-- A second process, with every node kind, for the flow preview. -->
+	<bean id="warrantyClaimProcessDefinitionResource" class="de.hybris.platform.processengine.definition.ProcessDefinitionResource">
+		<property name="resource" value="classpath:/shopcore/processes/warranty-claim-process.xml"/>
+	</bean>
 </beans>

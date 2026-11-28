@@ -93,7 +93,9 @@ Navigation** gives it the project's classpath, so Go to Definition reaches SAP's
 ### Business processes
 
 Node names, transitions and action beans navigate and complete; unknown nodes and beans,
-nodes nothing leads to, and process files no Spring bean loads are reported.
+nodes nothing leads to, and process files no Spring bean loads are reported. **Show Process
+Flow** draws the process beside its editor (nodes, transitions, the start, `onError`, what
+nothing leads to); a click on a box goes to the node, and the picture follows your edits.
 
 ![A hover on an action's bean in a business process: the component class and its context](packages/client/images/screenshots/business-process-hover.png)
 
@@ -151,7 +153,8 @@ extension's page in VS Code. It hasn't been tried on Windows yet.
 
 ## Privacy
 
-The extension reads your project's files and sends nothing anywhere. In a trusted workspace it
+The extension reads your project's files and sends nothing anywhere. The process flow view is
+drawn from the file and loads nothing from the network. In a trusted workspace it
 runs git, read-only and locally, for the review against the base branch. The one exception is
 **Download Library Sources**, which you start yourself: it asks Maven Central (or the mirror you
 configure) for the sources of open-source libraries. The screenshots above are of the synthetic

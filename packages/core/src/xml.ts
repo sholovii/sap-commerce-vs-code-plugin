@@ -125,3 +125,42 @@ function findValueRange(text: string, range: XmlRange): XmlRange {
   while (end > i && /[\s/>]/.test(raw[end - 1] ?? '')) end--;
   return { start: range.start + i, end: range.start + end };
 }
+
+/** Where a text first stops being well-formed XML, or undefined. Tags, quotes and nesting only: no entities, no DTD. */
+export function xmlSyntaxError(text: string): { message: string; offset: number } | undefined {
+  const stack: { name: string; offset: number }[] = [];
+  let roots = 0;
+  const startTag = /<([A-Za-z_][\w:.-]*)(?:\s+[A-Za-z_][\w:.-]*\s*=\s*(?:"[^"<]*"|'[^'<]*'))*\s*(\/?)>/y;
+  const endTag = /<\/([A-Za-z_][\w:.-]*)\s*>/y;
+  for (let i = text.indexOf('<'); i >= 0; i = text.indexOf('<', i)) {
+    const skip = (open: string, close: string, what: string) => {
+      if (!text.startsWith(open, i)) return undefined;
+      const end = text.indexOf(close, i + open.length);
+      return end < 0 ? { message: `${what} isn't closed`, offset: i } : end + close.length;
+    };
+    const skipped = skip('<!--', '-->', 'A comment') ?? skip('<![CDATA[', ']]>', 'A CDATA section') ?? skip('<?', '?>', 'A processing instruction') ?? skip('<!', '>', 'A declaration');
+    if (typeof skipped === 'object') return skipped;
+    if (typeof skipped === 'number') {
+      i = skipped;
+      continue;
+    }
+    endTag.lastIndex = i;
+    const end = endTag.exec(text);
+    if (end) {
+      const open = stack.pop();
+      if (!open) return { message: `</${end[1]}> closes no element`, offset: i };
+      if (open.name !== end[1]) return { message: `</${end[1]}> closes <${open.name}>`, offset: i };
+      i = endTag.lastIndex;
+      continue;
+    }
+    startTag.lastIndex = i;
+    const start = startTag.exec(text);
+    if (!start) return { message: text.startsWith('</', i) ? 'An end tag is cut short' : 'A start tag is cut short, or an attribute has no quotes', offset: i };
+    if (!stack.length && ++roots > 1) return { message: 'A second root element', offset: i };
+    if (!start[2]) stack.push({ name: start[1]!, offset: i });
+    i = startTag.lastIndex;
+  }
+  const open = stack.at(-1);
+  if (open) return { message: `<${open.name}> isn't closed`, offset: open.offset };
+  return roots ? undefined : { message: 'No root element', offset: 0 };
+}

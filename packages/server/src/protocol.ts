@@ -310,3 +310,23 @@ export interface TypeSystemReviewAnswer {
 
 /** Custom request: the summary of the type system changes against the base branch. Answers at once, from what was read last. */
 export const TYPE_SYSTEM_REVIEW_REQUEST = new RequestType0<TypeSystemReviewAnswer, void>('hybris/typeSystemReview');
+
+/** A box of the process flow picture: the node's id (or what a click goes to), where it's written in the file. */
+export interface ProcessFlowNode {
+  id: string;
+  range: Range;
+}
+
+export type ProcessFlowAnswer =
+  /** The picture, and for each box (its `data-node` index) where a click goes. */
+  | { state: 'flow'; svg: string; width: number; height: number; nodes: ProcessFlowNode[]; name?: string }
+  /** The XML doesn't parse: the view keeps its last picture. */
+  | { state: 'broken'; message: string; line: number }
+  /** No process: not a process definition, or the file can't be read. */
+  | { state: 'none'; message: string };
+
+/**
+ * Custom request: the flow of a business process file as an SVG picture, laid out from the text
+ * as edited (or as saved, when it isn't open).
+ */
+export const PROCESS_FLOW_REQUEST = new RequestType<{ textDocument: { uri: string } }, ProcessFlowAnswer, void>('hybris/processFlow');

@@ -47,7 +47,7 @@ describe('links', () => {
   it('on Spring imports and classpath values', () => {
     const file = custom('shopcore/resources/shopcore-spring.xml');
     const links = springLinks(project.springResources, project.model.extensions.find((e) => e.name === 'shopcore'), file, readFileSync(file, 'utf8'));
-    expect(links.map((l) => name(l.target))).toEqual(['warranty-process.xml']);
+    expect(links.map((l) => name(l.target))).toEqual(['warranty-process.xml', 'warranty-claim-process.xml']);
     const web = custom('shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml');
     // A relative import is; a classpath*: pattern isn't.
     expect(springLinks(project.springResources, undefined, web, readFileSync(web, 'utf8')).map((l) => name(l.target))).toEqual(['dto-level-mappings-v2-spring.xml']);

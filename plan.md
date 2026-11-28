@@ -15,6 +15,8 @@ by hand in the Extension Development Host, nor with Red Hat Java installed), que
 scripts, the rename of FlexibleSearch aliases, the hints on values where a parameter belongs and
 Spring definitions the load order decides (of the last piece's references, only those were
 built, after counting; none of the four tried by hand in the Extension Development Host).
+19.10 done: the process flow preview, laid out by our own code (pictures of the real processes
+looked at as PNGs; the webview itself not looked at in the Extension Development Host).
 Last updated 2026-11-28.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
@@ -196,7 +198,7 @@ docs/        spike results and decisions
 | 19.7 | OCC field-level mappings | 2–3 | 2.3, 15.1 | done (rules from SAP's classes, not tried on a started server) |
 | 19.8 | Tests: JUnit 5 and debugging through ant, tests of what changed | 2–4 | 3.A2 | done (shown in a copy of the Gradle project; the ant project itself not tried) |
 | 19.9 | Small additions | 5–6.5 | – | done (Spring references to extensions that aren't required: only definitions the load order decides were built) |
-| 19.10 | Business process flow preview | 1.5–2 | 8.1 | todo |
+| 19.10 | Business process flow preview | 1.5–2 | 8.1 | done (an own layered layout, not Mermaid; the view not looked at in the Extension Development Host) |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | todo |
 | | **Total** | **about 197–265** | | |
 
@@ -3267,6 +3269,63 @@ Each piece stands alone; take them in any order, one commit each.
   real process reads. The view loads nothing from the network.
 - Done when the largest process of the ant project can be read and followed, and a click lands
   on the right node.
+- Outcome. Decided first, from the numbers: an own layout. Mermaid 12.4.0 (registry metadata
+  and jsDelivr's file listing; nothing installed) is 130.8 MB unpacked with 22 dependencies, and
+  its browser bundle `mermaid.min.js` alone is 5.76 MB: three times both our bundles together
+  (0.87 MB extension, 1.02 MB server), so it would make the installed extension about four times
+  as large and add an estimated 1.5 MB or more to the 3.4 MB package. It would also bring its own
+  theming and click handling. The own layout is about 650 lines of core code with no dependency.
+  Built: `core/src/processes/processFlow.ts` (from the parsed process to boxes and edge paths),
+  `processFlowSvg.ts` (the SVG, every text of the file escaped, and the stylesheet on VS Code's
+  theme variables), `xmlSyntaxError` in `xml.ts` (a process whose XML doesn't parse isn't drawn),
+  the parser reads a wait's event or case event, a timeout's delay, a script's type, a notify's
+  user groups and an end's text; `server/src/processFlow.ts` and the request `hybris/processFlow`
+  (the text as edited, or from disk when closed; needs no project); `client/src/processFlow.ts`
+  (the webview); `core/smoke/processFlow.smoke.ts`. The layout: top to bottom (processes are long
+  chains); cycles broken by a depth-first walk in document order; layers by the longest path from
+  the start node; waypoints for edges that span layers, so they bend only in the gaps between
+  rows and don't cross boxes; twelve barycenter sweeps keeping the order with the fewest
+  crossings; x by weighted least squares under the order (pool adjacent violators), where ends
+  that only close a branch weigh little, so the main path stays one column with its failure ends
+  beside it; edges back up leave and enter at the right of the boxes; labels near where an edge
+  leaves, moved along it or beside it until they cover no box or label. The process's `onError`
+  is a dashed box above its node with a dashed edge (the attribute is the process's, not a
+  node's); a name no node has is a dashed box of its own; what the start node doesn't lead to,
+  ends included, is greyed in rows of its own under a caption (the check greys only non-ends).
+  Same file, same picture. The layout runs in the language server: the server bundle grew by 25.6
+  KB (1,022,499 → 1,048,149 bytes), the extension's by 14.1 KB (870,514 → 884,594: the page, its
+  script and the stylesheet; no layout code), the `.vsix` by 13 KB (3,570,371 → 3,583,334 bytes).
+  The view: one panel per file beside the editor, reused; a click (or Enter) selects the node's
+  id, opening the file where its editor was, or beside the view if the view took that place; a
+  click after an edit asks again and goes where the node is now. Edits are followed after 300
+  ms; a broken XML keeps the last picture with a note naming the line. Wheel zooms, dragging
+  pans, Fit and 100 % buttons. No serializer: the view doesn't come back after a restart.
+  Security: `default-src 'none'`, the style sheet and the one script by nonce, no
+  `localResourceRoots`, no command URIs or forms; the page inserts the server's SVG and sends only
+  `ready` and `reveal` with an index, which the extension checks. Looked at as PNGs of the SVG:
+  the ant project's largest process (24 boxes, 33 edges, 15 layers, 1130 × 1844 px) reads top to
+  bottom along one column, each `NOK` end beside its action, the payment wait's loop back to its
+  action clear; the first try drifted down to the left in a staircase (an action sat between its
+  next action and its failure end) and a loop's two edges ran side by side with their labels mixed,
+  both fixed as above. Also looked at: a small email process with `onError`, the Gradle project's
+  own process, SAP's test process with a split, an approval process with eleven edges into one
+  error end (readable; long edges run down the right), and the fixture. Smoke (three runs each):
+  ant project 70 own files (628 boxes, 750 edges), all laid out and drawn in 17–18 ms, the largest
+  in 0.80–1.88 ms; 51 SAP files in 8–9 ms; Gradle project 1 own file and 62 SAP files in 10 ms,
+  the largest SAP one (18 boxes) in 0.86–1.11 ms. No picture with overlapping boxes, an edge
+  through a box, a label on a box or label, or an edge with the flow going up. Of the ant
+  project's own pictures 23 of 70 are wider than tall: short email processes of three or four
+  nodes. Tests: `processFlow.test.ts` (each kind, a loop, a split and join, unreachable nodes, no
+  start, unknown names, a self loop, a ring, determinism, 200 nodes, escaping with an allowlist of
+  the SVG's elements and attributes, syntax errors), `serverProcessFlow.test.ts`, the page's
+  policy and message check (`client/src/processFlow.test.ts`), and the extension test
+  (`test/processFlow.test.ts`: the command opens one panel beside the file and reuses it, a click
+  message selects the node, also with the file closed, edits and a broken XML are followed).
+  Fixture: `warranty-claim-process.xml`. Left out: the page script runs only in a webview, so
+  zoom, pan and the click itself were tested by nobody; **the view was not looked at in the
+  Extension Development Host**, nor in a dark or high-contrast theme (the colours are theme
+  variables, and only the light fallbacks were seen, in the PNGs). Not drawn: a notify's
+  messages, an action's parameters, `nodeGroup`.
 
 **19.11 Backoffice widgets.xml** (2–3 days). Needs: 6.6, 16.1.
 - Why: `*-backoffice-widgets.xml` has no support at all, not even its schema. The numbers are

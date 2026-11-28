@@ -40,6 +40,16 @@ export interface ProcessNode {
   bean?: ProcessValue;
   /** SUCCEEDED, FAILED or ERROR, for end nodes. */
   state?: string;
+  /** The text of an end node: what the process ended with. */
+  message?: string;
+  /** What a wait node waits for: its `event`, or the `event` of its `case`. */
+  event?: { name: string; cases: boolean };
+  /** The `delay` of a wait node's `timeout`. */
+  timeout?: string;
+  /** The `type` of a script action's script. */
+  scriptType?: string;
+  /** The `name`s of a notify node's user groups. */
+  userGroups?: string[];
 }
 
 export interface ProcessDefinition {
@@ -92,6 +102,8 @@ export function parseProcessXml(text: string): ProcessDefinition | undefined {
     if (bean) node.bean = bean;
     const state = kind === 'end' ? attribute(element, 'state') : undefined;
     if (state) node.state = state;
+    const message = kind === 'end' ? element.text.trim() : '';
+    if (message) node.message = message;
     definition.nodes.push(node);
 
     refer(element, 'then', 'then', id.value, 'then');
@@ -99,9 +111,21 @@ export function parseProcessXml(text: string): ProcessDefinition | undefined {
       const childKind = localName(child);
       if (childKind === 'transition') refer(child, 'to', 'transition', id.value, attribute(child, 'name'));
       else if (childKind === 'targetNode') refer(child, 'name', 'targetNode', id.value);
-      else if (childKind === 'timeout') refer(child, 'then', 'timeout', id.value, 'timeout');
+      else if (childKind === 'timeout') {
+        refer(child, 'then', 'timeout', id.value, 'timeout');
+        const delay = attribute(child, 'delay')?.trim();
+        if (delay) node.timeout = delay;
+      } else if (childKind === 'event' && child.text.trim()) node.event = { name: child.text.trim(), cases: false };
       else if (childKind === 'case') {
+        const event = attribute(child, 'event')?.trim();
+        if (event) node.event = { name: event, cases: true };
         for (const choice of child.children) if (localName(choice) === 'choice') refer(choice, 'then', 'choice', id.value, attribute(choice, 'id'));
+      } else if (childKind === 'script') {
+        const type = attribute(child, 'type')?.trim();
+        if (type) node.scriptType = type;
+      } else if (childKind === 'userGroup') {
+        const group = attribute(child, 'name')?.trim();
+        if (group) node.userGroups = [...(node.userGroups ?? []), group];
       }
     }
   }

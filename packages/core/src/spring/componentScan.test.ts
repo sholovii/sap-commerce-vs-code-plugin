@@ -186,6 +186,6 @@ describe('component scanning on the shop fixture', () => {
   });
 
   it('knows which process files the core context loads', () => {
-    expect([...spring.processDefinitions('core').keys()]).toEqual(['shopcore/processes/warranty-process.xml']);
+    expect([...spring.processDefinitions('core').keys()]).toEqual(['shopcore/processes/warranty-process.xml', 'shopcore/processes/warranty-claim-process.xml']);
   });
 });

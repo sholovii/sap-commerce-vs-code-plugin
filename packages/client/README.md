@@ -395,6 +395,22 @@ nothing, alters no existing column and moves no data.
   the process is restarted at it. When no `ProcessDefinitionResource` bean of the core
   context loads the file, a note says so and its beans aren't checked (a test context may
   load it, or the file is left over).
+- **SAP Commerce: Show Process Flow** (also the preview button in the editor's title bar on a
+  process file) opens a picture of the process beside the editor, one per file. It reads top to
+  bottom from the start node, which has a dot and an arrow above it and a `START` label. Each
+  box names its kind (`ACTION`, `SCRIPT ACTION`, `WAIT`, `SPLIT`, `JOIN`, `NOTIFY`, `END`) and
+  has a shape of its own: waits have cut corners, splits a bar below and joins a bar above, ends
+  are round. Under the id: an action's bean, a wait's event (or the event of its cases), an
+  end's state, a notify's user groups. Transitions carry their name (`OK`, `NOK`), choices their
+  id, timeouts their delay. Edges back up (a retry, a wait that returns) leave and enter at the
+  right of the boxes. The process's `onError` is a dashed box with a dashed edge to its node. A
+  name no node has is a dashed box of its own. Nodes the start node doesn't lead to (ends too)
+  are greyed, in rows of their own at the bottom. The colours are the theme's.
+- A click on a box (or Enter on it) selects the node's id in the file, opening the file if it was
+  closed. The picture follows your edits, saved or not; while the XML doesn't parse it keeps the
+  last picture with a note. The wheel zooms, dragging moves the picture, **Fit** fits it in the
+  view, **100%** shows it at its size. The view loads nothing from the network, and doesn't come
+  back after VS Code restarts.
 
 ### ImpEx
 
@@ -749,6 +765,7 @@ A CCv2 project with a local configuration folder, for example:
 | SAP Commerce: Download Library Sources | Sources for the libraries Red Hat Java opens decompiled, from Maven Central or a mirror |
 | SAP Commerce: Go to items.xml or beans.xml | In Java: the declaration of the Model class, enum or DTO under the cursor |
 | SAP Commerce: Show Item Type Hierarchy | In Java: the Type Hierarchy view of the item type of the Model class, or the query's type, under the cursor |
+| SAP Commerce: Show Process Flow | In a business process file: a picture of its nodes and transitions beside the editor |
 | SAP Commerce: Review Type System Changes | What the branch changes in items.xml against its base, and whether `ant updatesystem` is enough |
 | SAP Commerce: Configure Checks | Open the settings of the checks |
 | SAP Commerce: Get Started | Open the walkthrough |

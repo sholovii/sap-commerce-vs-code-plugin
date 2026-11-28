@@ -2992,6 +2992,12 @@
         "category": "SAP Commerce"
       },
       {
+        "command": "hybris.process.showFlow",
+        "title": "Show Process Flow",
+        "category": "SAP Commerce",
+        "icon": "$(open-preview)"
+      },
+      {
         "command": "hybris.checks.open",
         "title": "Configure Checks",
         "category": "SAP Commerce"
@@ -3107,6 +3113,10 @@
           "when": "hybris.active"
         },
         {
+          "command": "hybris.process.showFlow",
+          "when": "hybris.active && editorLangId == hybris-process-xml"
+        },
+        {
           "command": "hybris.checks.open",
           "when": "hybris.active"
         },
@@ -3166,6 +3176,13 @@
           "command": "hybris.tests.goToTestOrClass",
           "when": "hybris.active && editorLangId == java",
           "group": "navigation@91"
+        }
+      ],
+      "editor/title": [
+        {
+          "command": "hybris.process.showFlow",
+          "when": "hybris.active && resourceLangId == hybris-process-xml",
+          "group": "navigation"
         }
       ]
     },

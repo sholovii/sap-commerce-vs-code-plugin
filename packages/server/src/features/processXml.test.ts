@@ -46,9 +46,10 @@ describe('business process files', () => {
   it('are listed by find references on a bean, with the Spring references', () => {
     expect(processUsagesOfBean(project, 'checkWarrantyAction').map((l) => `${path.basename(l.uri)}:${l.range.start.line}`)).toEqual([
       `warranty-process.xml:${original.split('\n').findIndex((l) => l.includes('bean="checkWarrantyAction"'))}`,
+      'warranty-claim-process.xml:7',
     ]);
     // From the action's bean itself: the action is listed once, though the file is loaded and open here.
-    expect(processReferences(here('bean="checkWarrantyAction"', 7), false)!.map((l) => path.basename(l.uri))).toEqual(['warranty-process.xml']);
+    expect(processReferences(here('bean="checkWarrantyAction"', 7), false)!.map((l) => path.basename(l.uri))).toEqual(['warranty-process.xml', 'warranty-claim-process.xml']);
   });
 
   it('are found from their name in a Java string, with a hover', () => {

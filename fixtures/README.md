@@ -103,7 +103,10 @@ Cases it covers:
   `bin/platform/ext/core/src`.
 - **Business process.** `shopcore/resources/shopcore/processes/warranty-process.xml`, loaded by
   a `ProcessDefinitionResource` in `shopcore-spring.xml`, with actions from component scans.
-  It has no problems; the tests rely on that.
+  It has no problems; the tests rely on that. `warranty-claim-process.xml`, loaded by a second
+  `ProcessDefinitionResource` at the end of `shopcore-spring.xml`, has every node kind for the
+  flow preview: a loop back from a wait with cases and a timeout, a split and its join, a notify,
+  a script action, `onError`, and an action nothing leads to (its one hint).
 - **Generated code.** Model classes, an enum and DTOs in
   `bin/platform/bootstrap/gensrc`, and generated constants in `shopcore/gensrc`.
 - **Configuration properties.** `shop.warranty.default.years` is set in `shopcore`'s

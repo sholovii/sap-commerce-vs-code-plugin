@@ -63,6 +63,16 @@ describe('process definitions', () => {
     ]);
   });
 
+  it('read what a wait waits for, its timeout, the script type, user groups and an end text', () => {
+    const nodes = new Map(parseProcessXml(PROCESS)!.nodes.map((n) => [n.id.value, n]));
+    expect(nodes.get('waitForPayment')).toMatchObject({ event: { name: 'paymentResult', cases: true }, timeout: 'PT12H' });
+    expect(nodes.get('leftOver')?.scriptType).toBe('javascript');
+    expect(nodes.get('notifyCustomer')?.userGroups).toEqual(['customers']);
+    expect(nodes.get('success')?.message).toBe('Order placed.');
+    const plain = parseProcessXml(PROCESS.replace(/<case[\s\S]*?<\/case>/, '<event>paid</event>'))!;
+    expect(plain.nodes.find((n) => n.kind === 'wait')?.event).toEqual({ name: 'paid', cases: false });
+  });
+
   it('find what the cursor is on', () => {
     const definition = parseProcessXml(PROCESS)!;
     const at = (needle: string, inside = 1) => processTargetAt(definition, PROCESS.indexOf(needle) + inside);

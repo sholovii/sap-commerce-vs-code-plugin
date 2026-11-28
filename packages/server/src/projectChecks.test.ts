@@ -16,6 +16,7 @@ describe('the files the project-wide checks look at', () => {
       'sampledata-scripts.impex',
       'warranties-by-type.fxs',
       'warranty-by-code.pgq',
+      'warranty-claim-process.xml',
       'warranty-process.xml',
       'warrantyCleanup.groovy',
     ]);

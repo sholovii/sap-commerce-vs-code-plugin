@@ -44,6 +44,7 @@ import {
   JAVA_CLASSPATH_REQUEST,
   JAVA_HOVER_LINKS_REQUEST,
   JAVA_PACK_REQUEST,
+  PROCESS_FLOW_REQUEST,
   PROJECTS_CHANGED,
   REVIEW_CHANGED,
   SERVER_INFO_REQUEST,
@@ -60,6 +61,7 @@ import {
 import { CheckSettings, impexFormatOptions } from './checkSettings';
 import { ProblemHub } from './problemHub';
 import { classpathCurrent, classpathOf, javaSteps, packClasspath, type JavaSteps } from './javaSetup';
+import { processFlowOf } from './processFlow';
 import { projectCheckFiles } from './projectChecks';
 import { projectProblemsByFile } from './projectProblems';
 import { createServerInfo, readInitializationOptions, summarizeProject } from './serverInfo';
@@ -419,6 +421,14 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const code = here.kind.typeAt?.(here);
     return code ? hierarchyType(here.project.types, code) : undefined;
   }
+
+  // Needs no project: the picture comes from the text alone.
+  connection.onRequest(PROCESS_FLOW_REQUEST, async ({ textDocument }) => {
+    const open = documents.get(textDocument.uri)?.getText();
+    if (open !== undefined) return processFlowOf(open);
+    const file = fileOf(textDocument.uri);
+    return processFlowOf(file && existsSync(file) ? readText(file) : undefined);
+  });
 
   connection.onRequest(JAVA_HOVER_LINKS_REQUEST, async ({ textDocument, position }) => {
     const here = await locate(textDocument.uri, position);

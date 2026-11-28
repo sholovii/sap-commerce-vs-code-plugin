@@ -35,6 +35,7 @@ import { registerWelcome } from './welcome';
 import { registerJarDocuments } from './jarDocuments';
 import { showItemTypeHierarchy } from './typeHierarchy';
 import { registerTypeSystemReview } from './typeSystemReview';
+import { registerProcessFlows, type ProcessFlows } from './processFlow';
 import { definitionFromWorkingCopy, hoverFromWorkingCopy, workingFileOf } from './workingCopy';
 import { registerXmlLanguages } from './xmlLanguages';
 import { connectSchemas } from './xmlSchemas';
@@ -60,6 +61,8 @@ export interface HybrisExtensionApi {
   javaNavigationState(): Promise<JavaNavigationState | 'no-platform'>;
   /** Runs Review Type System Changes and returns the page it shows; for tests. */
   reviewTypeSystemChanges(): Promise<vscode.TextDocument | undefined>;
+  /** The views of Show Process Flow; for tests. */
+  processFlows: ProcessFlows;
 }
 
 let client: LanguageClient | undefined;
@@ -90,6 +93,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
   const tests = new SapCommerceTests(() => languageClient.sendRequest(TESTS_REQUEST));
   context.subscriptions.push(tests);
   const review = registerTypeSystemReview(context, languageClient);
+  const processFlows = registerProcessFlows(context, languageClient);
 
   context.subscriptions.push(
     vscode.window.createTreeView('hybris.extensions', { treeDataProvider: tree, showCollapseAll: true }),
@@ -169,6 +173,7 @@ export async function activate(context: vscode.ExtensionContext): Promise<Hybris
     extensionTreeLabels: () => tree.rootLabels(),
     javaNavigationState: async () => (await java?.update()) ?? 'no-platform',
     reviewTypeSystemChanges: () => review.show(),
+    processFlows,
     extensions: () => languageClient.sendRequest(EXTENSIONS_REQUEST),
     schemaAssociations,
     tests,
