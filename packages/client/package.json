@@ -763,7 +763,7 @@
               "Not reported"
             ],
             "default": "default",
-            "markdownDescription": "A typecode below 10000, which SAP keeps for itself. Usually a warning.",
+            "markdownDescription": "A typecode up to 10000, which SAP keeps for itself. Usually a warning.",
             "order": 7
           },
           "hybris.checks.itemsXml.duplicateTypecode": {
@@ -1702,7 +1702,7 @@
               "Not reported"
             ],
             "default": "default",
-            "markdownDescription": "UPDATE or REMOVE without a unique column. Usually an error.",
+            "markdownDescription": "UPDATE or REMOVE without a unique column (INSERT_UPDATE: information). Usually a warning.",
             "order": 11
           },
           "hybris.checks.impex.unknownEnumValue": {
