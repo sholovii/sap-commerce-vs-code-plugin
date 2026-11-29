@@ -244,7 +244,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     title: 'Configuration property',
     description:
       'A configuration property as the platform reads the properties files (platform, each loaded extension in load order, local.properties, the optional config folder): ' +
-      'the value that wins, the value with ${…} expanded, and every file that sets it, in order. Values of keys that look like secrets (password, secret, token) are left out.',
+      'the value that wins, the value with ${…} expanded, and every file that sets it, in order. Values of keys whose names look like secrets (password, pwd, secret, token, credential, an API, access or private key) are left out, also where the value of another key refers to one.',
     inputSchema: { type: 'object', properties: { key: { ...NAME, description: 'The property key, for example "website.electronics.http".' }, project }, required: ['key'], additionalProperties: false },
     outputSchema: answer({ key: string, defined: boolean, value: string, expanded: string, hidden: boolean, definedIn: objects, similar: strings }, ['key', 'defined']),
   },

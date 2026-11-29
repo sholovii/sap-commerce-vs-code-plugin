@@ -114,17 +114,21 @@ export class PropertyIndex {
     return this.sources.map((s) => s.file);
   }
 
-  /** The value with `${key}` replaced by the values of other keys, as the platform expands them; unknown ones stay. */
-  expanded(key: string): string | undefined {
+  /**
+   * The value with `${key}` replaced by the values of other keys, as the platform expands them;
+   * unknown ones stay. So does a key `keep` names (one whose value isn't to be given out), also
+   * where a key in between refers to it.
+   */
+  expanded(key: string, keep?: (name: string) => boolean): string | undefined {
     const value = this.value(key);
-    return value === undefined ? undefined : this.expand(value, new Set([key]));
+    return value === undefined ? undefined : this.expand(value, new Set([key]), keep);
   }
 
-  private expand(value: string, seen: Set<string>): string {
+  private expand(value: string, seen: Set<string>, keep?: (name: string) => boolean): string {
     return value.replace(/\$\{([^}]+)\}/g, (whole, name: string) => {
       const inner = this.value(name);
-      if (inner === undefined || seen.has(name)) return whole;
-      return this.expand(inner, new Set([...seen, name]));
+      if (inner === undefined || seen.has(name) || keep?.(name)) return whole;
+      return this.expand(inner, new Set([...seen, name]), keep);
     });
   }
 }

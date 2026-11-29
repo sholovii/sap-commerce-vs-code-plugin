@@ -299,6 +299,28 @@ describe('the bundled MCP server', { timeout: 30_000 }, () => {
     });
   });
 
+  describe('secrets', () => {
+    it("leaves out the value of a key that looks like a secret, also in another key's expanded value", async () => {
+      const copy = mkdtempSync(path.join(dir, 'secrets-'));
+      cpSync(shop, copy, { recursive: true });
+      const local = path.join(copy, 'hybris/config/local.properties');
+      writeFileSync(local, `${readFileSync(local, 'utf8')}\nshop.mail.password=s3cr3t\nshop.mail.apiKey=k3y\nshop.mail.user=shop\nshop.mail.url=smtp://\${shop.mail.user}:\${shop.mail.password}@localhost\n`);
+      const client = start([copy]);
+      await client.initialize();
+      const secret = await client.call('property', { key: 'shop.mail.password' });
+      expect(facts(secret)).toMatchObject({ defined: true, hidden: true });
+      expect(facts(secret)).not.toHaveProperty('value');
+      expect(facts(await client.call('property', { key: 'shop.mail.apiKey' }))).toMatchObject({ hidden: true });
+      const url = await client.call('property', { key: 'shop.mail.url' });
+      expect(facts(url)).toMatchObject({ value: 'smtp://${shop.mail.user}:${shop.mail.password}@localhost', expanded: 'smtp://shop:${shop.mail.password}@localhost' });
+      expect((facts(url) as { notes: string[] }).notes.join(' ')).toContain('looks like a secret');
+      for (const answer of [secret, url]) expect(JSON.stringify(answer)).not.toMatch(/s3cr3t|k3y/);
+      // A key that only ends in "key" is no secret by its name.
+      expect(facts(await client.call('property', { key: 'shop.mail.user' }))).toMatchObject({ value: 'shop' });
+      expect(await client.close()).toBe(0);
+    });
+  });
+
   describe('freshness', () => {
     it('takes in a changed items.xml, Spring file and a new ImpEx file before the next call', async () => {
       const copy = mkdtempSync(path.join(dir, 'shop-'));

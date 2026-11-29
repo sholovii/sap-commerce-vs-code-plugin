@@ -797,7 +797,9 @@ function property(ask: Ask, args: Args): Answer {
     return { structured: { key, defined: false, explanation: `No properties file the platform reads sets ${key}. ${why}`, ...(similar.length ? { similar } : {}) } };
   }
   const winner = definitions.at(-1)!;
-  const expanded = index.expanded(key);
+  // A secret isn't given out through a key that refers to it either: its `${…}` stays as written.
+  const expanded = index.expanded(key, (name) => SECRET_KEY.test(name));
+  const keptSecret = !hidden && expanded !== index.expanded(key);
   const source = (d: (typeof definitions)[number]) => (d.extension ? `${d.kind} (${d.extension})` : d.kind);
   return {
     structured: {
@@ -806,6 +808,7 @@ function property(ask: Ask, args: Args): Answer {
       ...(hidden ? { hidden: true } : { value: winner.value, ...(expanded !== undefined && expanded !== winner.value ? { expanded } : {}) }),
       definedIn: definitions.map((d, i) => ({ at: at(ask, { file: d.file, range: d.keyRange }), source: source(d), ...(hidden ? {} : { value: d.value }), ...(i === definitions.length - 1 ? { wins: true } : {}) })),
       ...(hidden ? { notes: ['The key looks like a secret: its values are left out. The files are listed in "definedIn".'] } : {}),
+      ...(keptSecret ? { notes: ['A ${…} of a key that looks like a secret is left as written: its value is left out.'] } : {}),
     },
   };
 }

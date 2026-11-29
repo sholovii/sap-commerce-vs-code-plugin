@@ -93,6 +93,19 @@ describe('the property index', () => {
     expect(buildPropertyIndex({ layout, optionalConfigDir: path.join(temp!, 'none') }).value('a')).toBe('local');
   });
 
+  it('leaves the keys it is told to keep as written when it expands, also behind a key in between', () => {
+    const layout = tempProject({
+      'hybris/bin/platform/project.properties': 'db.user=shop\ndb.password=s3cr3t\ndb.login=${db.user}:${db.password}\ndb.url=jdbc:x://${db.login}@localhost\n',
+      'hybris/config/local.properties': '',
+    });
+    const index = buildPropertyIndex({ layout });
+    expect(index.expanded('db.url')).toBe('jdbc:x://shop:s3cr3t@localhost');
+    const keep = (name: string) => name.includes('password');
+    expect(index.expanded('db.url', keep)).toBe('jdbc:x://shop:${db.password}@localhost');
+    expect(index.expanded('db.login', keep)).toBe('shop:${db.password}');
+    expect(index.expanded('db.user', keep)).toBe('shop');
+  });
+
   it('reads production.properties when development.mode is false, and expands values', () => {
     const layout = tempProject({
       'hybris/bin/platform/project.properties': 'development.mode=true\nhost=localhost\nurl=http://${host}:${port}\n',
