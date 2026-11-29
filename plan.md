@@ -28,8 +28,17 @@ VS Code's registration built behind `hybris.mcp.enabled`, VS Code asks for it, i
 not shown). 19.12 done: `hybris-check` takes about half the time (5.1 s instead of 9.5 s on the
 ant project, 2.0 s instead of 3.5 s on the Gradle project), with the same reports. Phase 19 is
 done.
-Last updated 2026-11-29 (the README files, the user guide, the walkthrough and the changelog
-brought up to date with phase 19).
+Last updated 2026-11-29: the README files, the user guide, the walkthrough and the changelog
+brought up to date with phase 19; then the user guide read against the code sentence by sentence
+(seven sections, each by its own reader, every finding checked before it was taken), and four
+pictures taken of the new features. That found about fifty statements to correct in the guide and
+three defects in the code, fixed with tests: the review page's links (19.3) were `file:` URIs,
+which VS Code's Markdown preview shows as text and never opens (now paths from the first
+workspace folder, which it opens at the line: `client/src/reviewLinks.ts`); `hybris-mcp`'s
+`property` (19.6) gave a secret out through another key's expanded value (a `${…}` of such a key
+now stays as written); and `impex.missing-unique` was registered as an error though it reports a
+warning (INSERT_UPDATE: information). Seen and left: asked within two seconds of the server's
+start, the review page says the workspace isn't trusted until git has been read the first time.
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan

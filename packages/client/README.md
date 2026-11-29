@@ -6,8 +6,9 @@ FlexibleSearch, business processes, Backoffice config and the Java around them. 
 finding your way around a project and for reviewing changes to it.
 
 It reads the project from its files: which extensions load and in what order, the merged
-type system, DTO beans, Spring contexts. It works offline, sends nothing anywhere, and needs
-no running server. hAC and CCv2 features are out of scope on purpose.
+type system, DTO beans, Spring contexts. It works offline and needs no running server. It
+sends nothing anywhere, with one exception that asks first: **Download Library Sources**. hAC
+and CCv2 features are out of scope on purpose.
 
 ## At a glance
 
@@ -75,7 +76,8 @@ The screenshots are of the synthetic test project the extension's tests use.
   that need SAP's types turn themselves down.
 - Optional, and used when installed:
   - **XML** by Red Hat: schema validation and completion for `items.xml`, `beans.xml`,
-    `extensioninfo.xml`, `localextensions.xml` and Backoffice widgets files.
+    `extensioninfo.xml`, `localextensions.xml` and Backoffice widgets files, from the schemas
+    of your own platform (so not while the platform isn't on disk).
   - **Language Support for Java** by Red Hat: Java navigation into SAP's classes in jars
     (after **SAP Commerce: Set Up Java Navigation**), and links in its Java hovers.
   - **Test Runner for Java**: runs unit tests on that classpath, from the editor.
@@ -85,8 +87,9 @@ The screenshots are of the synthetic test project the extension's tests use.
 ## Features
 
 **SAP Commerce: Get Started** opens a walkthrough on the Welcome page (it opens by itself the
-first time): what was found, the extensions it works with, Java navigation, and where things
-are. After an update, a note names what's new, with the changelog a click away.
+first time): what was found, the extensions it works with, Java navigation, where things are,
+checks and formatting, tests and ant. After an update, a note names what's new, with the
+changelog a click away.
 
 ### Project
 
@@ -101,8 +104,9 @@ are. After an update, a note names what's new, with the changelog a click away.
   the extensions elsewhere).
 - `localextensions.xml` and `extensioninfo.xml`: go to an extension, hover, completion of
   extension names, and configuration problems in the Problems panel.
-- **Read-only SAP code**: `bin/platform`, `bin/modules` and generated `gensrc` folders can't
-  be edited by accident. **File: Set Active Editor Writeable in Session** unlocks a file.
+- **Read-only SAP code**: `bin/platform`, `bin/modules`, the older `bin/ext-*` folders and the
+  generated `gensrc` folders of your custom extensions can't be edited by accident. **File: Set
+  Active Editor Writeable in Session** unlocks a file.
 - Diff and PR views: navigation works there too.
 - **Outlines** (and so breadcrumbs, sticky scroll and Go to Symbol in Editor) name what matters:
   types and attributes in items.xml, beans in beans.xml and Spring XML, nodes and their
@@ -110,7 +114,8 @@ are. After an update, a note names what's new, with the changelog a click away.
   localextensions.xml and extensioninfo.xml, macros, blocks with their columns and the document
   ids their rows define, and user rights in ImpEx.
 - **Highlights** of a name's other places in the file (ImpEx macros and document ids, process
-  nodes and action beans, Spring bean names), **links** on the files Spring XML names (`import`, `classpath:`
+  nodes and action beans, Spring bean names), **links** on the files Spring XML names (`import`,
+  `classpath:`
   values) and on the Spring files `project.properties` lists, and folding of ImpEx blocks,
   comments and user rights.
 - **Quick fixes**: an unknown type, attribute, enum value, macro, process node or bean offers
@@ -123,7 +128,8 @@ are. After an update, a note names what's new, with the changelog a click away.
 - The properties files are read as the platform reads them, the last one winning: the build's
   `data/build.number`, the platform's `resources/advanced.properties` and `project.properties`,
   each loaded extension's `project.properties` in load order (and its `production.properties`
-  when `development.mode` isn't `true`), `config/local.properties`, then the
+  when `development.mode` is set to something other than `true`), `config/local.properties`,
+  then the
   `NN-local.properties` files of the optional config folder, by their number. That folder is
   `HYBRIS_OPT_CONFIG_DIR` in `hybris.tests.environment`, or else `hybris.optional.config.dir` in
   the files read before it; other files in it aren't read, as the platform doesn't read them.
@@ -151,8 +157,9 @@ are. After an update, a note names what's new, with the changelog a click away.
 - Each loaded extension's `resources/localization/<extension>-locales_<language>.properties`
   gives types, attributes and enum values their names in the platform's languages, as the
   platform reads them: extensions in load order, a later file's key winning, in UTF-8. Only files
-  whose name starts with the extension's name are read, in any case; files in folders below
-  aren't. Keys are read in lower case, so their case doesn't matter.
+  named exactly so are read, the extension's name in any case (`shopcore-extra-locales_en` isn't
+  one of shopcore's); files in folders below aren't. Keys are read in lower case, so their case
+  doesn't matter.
 - The keys: `type.<Type>.name` and `.description` for any type, `type.<Type>.<attribute>.name`
   and `.description` for an attribute, inherited ones too, and `type.<Enum>.<value>.name` for an
   enum value (enum values have no description). An attribute without a key of its own takes its
@@ -160,7 +167,8 @@ are. After an update, a note names what's new, with the changelog a click away.
   can be in these files (messages other code reads); they're left alone.
 - In a key: **Go to Definition** goes to the type, attribute or enum value in `items.xml` (on the
   type's part, to the type); the **hover** shows what the key names and its value in every
-  language found; **Find References** lists the same key in the other files; completion offers
+  language found; **Find References** lists the keys that name the same thing in every file (for
+  an attribute, its supertypes' and subtypes' keys too); completion offers
   types after `type.`, then the type's attributes, enum values and `name` or `description`.
 - In `items.xml`: **Find References** on a type, attribute or enum value lists its keys too, and
   the hover shows its names and descriptions in the languages found, or that it has none.
@@ -170,13 +178,14 @@ are. After an update, a note names what's new, with the changelog a click away.
     quick fixes. Not for variant types and dynamic enums, which get more at runtime, nor while
     the platform isn't on disk;
   - a key twice in one file, also in another case: a warning on each one a later one replaces;
-  - a file whose name doesn't start with its extension's name: a warning, as the platform never
-    reads it;
+  - a file with `type.` keys whose name doesn't start with `<extension>-locales_`: a warning, as
+    the platform never reads it (and nothing else in it is checked);
   - a `.description` key of an enum value: information, as the platform reads only names for
     enum values;
   - an item type, enum or attribute of your own `items.xml` with no name in any language
     (`missingName`): off by default, as most projects leave many without one. Turn it on with
-    `"hybris.checks.localization.missingName": "information"`. Relations aren't checked.
+    `"hybris.checks.localization.missingName": "information"`. Relation types and redeclared
+    attributes aren't checked; relation ends are, as attributes.
 
 ### Type system
 
@@ -188,9 +197,10 @@ are. After an update, a note names what's new, with the changelog a click away.
   types created twice or never, deployments (missing, reserved or shared typecodes and
   tables), attributes declared twice or changed without `redeclare`, mandatory attributes
   added to existing types without a default, naming case, deprecated persistence and
-  dynamic attributes left to the Jalo class (no attribute handler), ordered or list
-  relation ends. Typecodes below 10000 are fine in SAP's own extensions that ship as source
-  for `bin/custom`, such as the Cloud Hot Folder ones.
+  dynamic attributes left to the Jalo class (no attribute handler), a `redeclare` on an
+  attribute that isn't inherited, enum values declared twice, ordered or list relation ends.
+  Typecodes up to 10000 are SAP's: they're fine in SAP's own extensions that ship as source for
+  `bin/custom`, such as the Cloud Hot Folder ones.
 - Model classes: links between types in `items.xml` and their generated classes, both ways.
   In any Java file, a Model class, generated enum or DTO used by name goes to its generated
   class, and its hover shows the item type or bean (with Red Hat Java set up, Red Hat Java
@@ -218,11 +228,15 @@ are. After an update, a note names what's new, with the changelog a click away.
 - **SAP Commerce: Find Type** finds item types and DTO beans. **Ctrl+T** (workspace symbols)
   finds them too, and the beans of the core context's Spring files.
 
+![The Type Hierarchy view with the subtypes of GenericItem, each with the extension that creates it](images/screenshots/type-hierarchy.png)
+
 ### Type system changes against the base branch
 
 A review asks what a branch changes in the type system, and whether `ant updatesystem` will
 apply it: the update adds tables, columns and type system rows, and changes indexes, but drops
 nothing, alters no existing column and moves no data.
+
+![The review page beside items.xml: types added in core, an attribute removed and one whose type changed in shopcore, with what an update doesn't apply](images/screenshots/type-system-review.png)
 
 - **SAP Commerce: Review Type System Changes** opens a page (Markdown, read-only) that compares
   the `items.xml` files the branch changes with how they were where the branch left its base (the
@@ -234,16 +248,20 @@ nothing, alters no existing column and moves no data.
 - The same review in the Problems view, on the changed line (for something removed, on the type
   or the file's `<items>`), for your own extensions, under the `typeSystemChanges` checks:
   - warnings, where the database ends up other than the file says, or the update can fail: an
-    attribute's type, `columntype` (by database) or persistence changed (only a change to
-    `dynamic` is taken), `localized:` added or removed, a type stored in another table or
+    attribute's type, `columntype` (by database) or persistence changed (a change from
+    `property` or `jalo` to `dynamic` is taken, and one on a redeclared attribute isn't
+    reported), `localized:` added or removed, a type stored in another table or
     typecode (its deployment, or through `extends`), a relation's cardinality or an end's
     qualifier changed, an existing attribute made `unique` (the update doesn't take it), a unique
-    index added to an existing type, and an attribute removed and one of the same type added to
+    index added to an existing type (or an index made unique, or given keys that don't include
+    its old ones), and an attribute removed and one of the same type added to
     the same type (probably a rename: the data stays in the old column);
   - information, where the update applies the change and leaves data behind: a type, relation,
     attribute or enum value removed (its table, column or value stays), an existing attribute
     made mandatory (existing items keep no value).
-  An attribute moved up to a supertype is listed, not reported. Each rule, and where it was
+  An attribute moved up to a supertype is listed, not reported. So is a type removed together
+  with its whole `items.xml` file: it has no line left to report on, nor a link. Each rule, and
+  where it was
   confirmed in SAP's classes, is in `docs/decisions/0005-type-system-update-rules.md` of the
   repository.
 - The base: the branch `hybris.review.baseBranch` names (tried locally, then on origin), else
@@ -263,13 +281,15 @@ nothing, alters no existing column and moves no data.
   alias chain, what a bean replaces, and when the winner isn't certain. A `-spring.xml` that
   none of these contexts reads (a test context, a Backoffice widget context) resolves in the
   core context and in the file itself.
-- Component scanning: `<context:component-scan base-package="…">` registers the classes of
-  its packages that have a Spring stereotype (`@Component`, `@Service`, `@Repository`,
-  `@Controller`, `@RestController`, `@Configuration`, `@ControllerAdvice`), under the name
-  in the annotation or the class name with a small first letter, as Spring does. Classes come
-  from the source folders the context can see (a web context also its own `web/src` and the
-  addon sources of its storefront), not from test sources. Annotation, regex and assignable
-  filters are followed. The hover says when a bean is such a class.
+- Component scanning: `<context:component-scan base-package="…">` registers the concrete
+  classes of its packages that have a Spring stereotype (`@Component`, `@Service`,
+  `@Repository`, `@Controller`, `@RestController`, `@Configuration`, `@ControllerAdvice`,
+  `@RestControllerAdvice`), under the name in the annotation or the class name with a small
+  first letter, as Spring does. Classes come from the source folders the context can see (a web
+  context also its own `web/src` and the addon sources of its storefront), not from test
+  sources. Annotation filters (for the stereotypes), regex filters and assignable filters (the
+  class itself or a direct supertype) are followed; aspectj and custom filters aren't. The
+  hover says when a bean is such a class.
 - Java configuration: a configuration class that web.xml names instead of a file (SAP's OCC
   template sets up its v2 servlet so), one a scan finds, one an XML bean declares (a class
   whose name ends in `Config` or `Configuration`) and one another imports. Its `@Bean`
@@ -283,7 +303,8 @@ nothing, alters no existing column and moves no data.
   Java when it runs, after **Set Up Java Navigation**.
 - Spring XML inside jars: a `classpath:` file that no extension's `resources` folder has is
   read from the project's jars (the Backoffice imports its cockpit beans so), once they're read
-  in the background. Its beans open read-only from the jar, and the hover names the jar.
+  in the background. Its beans open read-only from the jar, and the hover links to the file
+  there.
 - Backoffice modules: an extension with `<meta key="backoffice-module" value="true"/>` has its
   `<ext>-backoffice-spring.xml` read in the Backoffice's web context (and a copy of it), as the
   Backoffice loads it, so its references resolve to the Backoffice's and other modules' beans,
@@ -333,8 +354,10 @@ What each hover shows:
   `ref` to it, or a `@Resource` name in Java) lists its populators in the order they run, each
   linked to its bean: its own `populators` list, with the parent's in front where the list has
   `merge="true"` (one the list names twice runs once), then what list merge directives add to
-  its `populators` (when the converter is made, so first), then what the `modifyPopulatorList`
-  beans add and take out, in the order the context makes them. A change made to a converter
+  its `populators` (when the converter is made, so first; a directive that names the converter
+  by an alias comes where its own bean is, among the next ones), then what the
+  `modifyPopulatorList` beans add and take out, in the order the context makes them. A change
+  made to a converter
   reaches the converters whose `parent` it is too, as the platform's post processor does it,
   and `add` doesn't check whether the populator is there already: the hover says when one runs
   twice. A configurable populator (`productConfiguredPopulator`) lists its populator per option,
@@ -342,8 +365,13 @@ What each hover shows:
   and in what order, the code that calls it decides. A populator's hover names the converters,
   populator lists and configurable populators it's in, and where. A web context's own
   converter of a name gets none of the core context's changes. A `modifyPopulatorList` bean in
-  a web context's Spring file isn't applied, and the hover says so: put it in your extension's
-  core `*-spring.xml`. Merge directives are different: a web context's directive is applied
+  a web context's Spring file changes only that context's own converters, and only where the
+  context declares `ModifyPopulatorListBeanPostProcessor`. It never changes a converter of the
+  core context, and the hover says so: to change one, put the bean in your extension's core
+  `*-spring.xml`. With the post processor declared in a web context, a converter there whose
+  parent is a bean of the core context stops the web application from starting, which the hover
+  says too (both seen on a started server). Merge directives are different: a web context's
+  directive is applied
   where that context declares their post processor, as storefront and OCC contexts usually do,
   and one whose `depends-on` names a bean of the core context changes that bean.
 - **Merge directives** (beans whose parent is `listMergeDirective` or `mapMergeDirective`): the
@@ -355,15 +383,20 @@ What each hover shows:
   `<util:list>` or `<util:map>`), or its property in `listPropertyDescriptor` or
   `mapPropertyDescriptor`, or its field in `fieldName`. A list directive appends `add`, then
   moves it behind the last of its `afterBeanNames` (or `afterValues`, `afterClasses`) and in
-  front of the first of its `beforeBeanNames`; when none of the before ones is in the list,
-  the platform puts it first. A map directive puts `key` and `value`, or adds `value` to the
-  key's value when that is a list, or else puts its `sourceMap`. Directives that name the bean
+  front of the first of its `beforeBeanNames` (or `beforeValues`, `beforeClasses`); when none of
+  the before ones is in the list, the platform puts it first, and when the after and the before
+  part both move it, the platform fails, which the hover says. A map directive whose `key` the
+  map has adds `value` to that key's value when it's a collection, and replaces the value
+  otherwise; when the map doesn't have the key, it puts the entries of its `sourceMap` if it
+  has one, or else `key` and `value`. Directives that name the bean
   by its own name are applied when the bean is made; those that name it by an alias come
   after them, when the directive bean itself is made. OCC and storefront web contexts often
   declare the post processors: a directive there that names a core bean changes that bean
   when the web application starts, which the core bean's hover shows apart. Where what a list
   held before isn't in the XML (a property the class fills itself), the hover lists only what
   the directives add; for a `HashMap` it says the order shown isn't the map's.
+
+![A hover on a converter in Spring XML: its populators in the order they run, with the extension that added or took out each](images/screenshots/spring-populators-hover.png)
 
 #### OCC field-level mappings
 
@@ -418,10 +451,12 @@ project), and not while the platform isn't on disk.
   error settings). Checked only when the DTO and every class above it can be read
   (`beans.xml` or class files); the quick fixes offer the DTO's closest fields. The setting is
   `hybris.checks.springXml.unknownField`;
-- a bean or alias of the core context that your file and an extension that isn't yours both
-  define, where neither extension requires the other, a warning. The core context is one
-  context of every loaded extension's files, in load order, and the later definition replaces
-  the earlier; the load order follows `requires-extension` only. So either yours replaces the
+- a bean or alias of the core (or global) context that your file and an extension that isn't
+  yours both define, where neither extension requires the other, a warning. The core context
+  is one context of every loaded extension's files, in load order, and the later definition
+  replaces the earlier; the load order follows `requires-extension` only (the platform's own
+  extensions always load first, so replacing a bean of theirs isn't reported). So either yours
+  replaces the
   other one only because your extension happens to load later, or the other one replaces
   yours and yours isn't used. Adding the other extension to your `extensioninfo.xml` makes
   yours load later and win. Two of your own extensions defining one name, and web contexts
@@ -438,48 +473,59 @@ project), and not while the platform isn't on disk.
   from; completion of node ids and bean names.
 - Find references on a bean (in Spring XML, or an action's `bean`) also lists the actions of
   the process files the core context loads that run it. A process name in a Java string
-  (`createProcess(code, "order-process")`, or a constant) goes to its process file, and the
-  hover names its start node.
-- Checks while the file is open: a node name that doesn't exist (the process fails with
+  (`createProcess(code, "order-process")`, or a constant) goes to its process file, one the core
+  context loads, and the hover names its start node.
+- Checks, while the file is open (and for your own extensions' loaded process files with
+  `hybris.checks.scope`): a node name that doesn't exist (the process fails with
   `NoSuchNodeException` when it gets there) and two nodes with one id are errors; an unknown
-  bean is a warning. A node nothing leads to from the start is greyed out: it runs only if
-  the process is restarted at it. When no `ProcessDefinitionResource` bean of the core
-  context loads the file, a note says so and its beans aren't checked (a test context may
-  load it, or the file is left over).
+  bean is a warning. A node that neither the start node nor the process's `onError` leads to is
+  greyed out, unless it's an end: it runs only if the process is restarted at it. When no
+  `ProcessDefinitionResource` bean of the core context loads the file, a note on the process's
+  `name` says so and its beans aren't checked (a test context may load it, or the file is left
+  over). Beans and loading are checked only with the platform on disk.
 - **SAP Commerce: Show Process Flow** (also the preview button in the editor's title bar on a
   process file) opens a picture of the process beside the editor, one per file. It reads top to
   bottom from the start node, which has a dot and an arrow above it and a `START` label. Each
   box names its kind (`ACTION`, `SCRIPT ACTION`, `WAIT`, `SPLIT`, `JOIN`, `NOTIFY`, `END`) and
   has a shape of its own: waits have cut corners, splits a bar below and joins a bar above, ends
-  are round. Under the id: an action's bean, a wait's event (or the event of its cases), an
-  end's state, a notify's user groups. Transitions carry their name (`OK`, `NOK`), choices their
+  are round. Under the id: an action's bean, a script action's language, a wait's event (or the
+  event of its cases), an end's state, a notify's user groups. Transitions carry their name
+  (`OK`, `NOK`), choices their
   id, timeouts their delay. Edges back up (a retry, a wait that returns) leave and enter at the
   right of the boxes. The process's `onError` is a dashed box with a dashed edge to its node. A
-  name no node has is a dashed box of its own. Nodes the start node doesn't lead to (ends too)
-  are greyed, in rows of their own at the bottom. The colours are the theme's.
+  name no node has is a dashed box of its own. Nodes that neither the start node nor `onError`
+  leads to (ends too) are greyed, in rows of their own at the bottom. The colours are the
+  theme's, with a green outline for an end that succeeded and a red one for one that failed.
 - A click on a box (or Enter on it) selects the node's id in the file, opening the file if it was
   closed. The picture follows your edits, saved or not; while the XML doesn't parse it keeps the
   last picture with a note. The wheel zooms, dragging moves the picture, **Fit** fits it in the
   view, **100%** shows it at its size. The view loads nothing from the network, and doesn't come
   back after VS Code restarts.
 
+![The flow of a business process beside its XML: actions, a wait, a split and its join, a script action, the ends and onError](images/screenshots/process-flow.png)
+
 ### ImpEx
 
 - **Highlighting** of headers, values, macros and user rights, and snippets. Script lines (`#%`)
   are highlighted in their language with VS Code's own grammars, as ImpEx picks it: BeanShell
-  without a prefix, Groovy after `#%groovy%`, JavaScript after `#%javascript%` or `#%js%`, with
+  without a prefix (or after `#%beanshell%` or `#%bsh%`), Groovy after `#%groovy%`, JavaScript
+  after `#%javascript%` or `#%js%`, with
   the markers `beforeEach:`, `afterEach:`, `if:` and their ends (`beforeEach:end`,
   `afterEach:end`, `endif:`). A quoted script (`"#% …"`) may span lines and hold `;`, with `""`
-  for a quote; ImpEx splits an unquoted one at its `;` like any line. Comments and brackets
+  for a quote; an unquoted one ends at its first `;`, as any line's first cell does (the legacy
+  reader below joins the line's cells again). Comments and brackets
   inside follow the script's language. Groovy, JavaScript and `afterEach:` run only with
   `impex.legacy.scripting=false`: with the default `true`, ImpEx runs every `#%` line as
   BeanShell and knows only `beforeEach:`, `if:` and their ends.
 - **Format Document** lines up the columns of each block, with the options of the IntelliJ
-  plugin's ImpEx code style (see Settings). Values are never changed.
+  plugin's ImpEx code style (see Settings). Values are never changed, and a block whose header
+  or a value spans lines is left as it is.
 - **Checks**: unknown types, attributes, macros and modifiers, invalid modifier values, `lang` on
   an attribute that isn't localized, unknown `$config-` keys, rows with more values than
-  columns, values that the enum of their column doesn't have, UPDATE or REMOVE without a
-  unique column, and a `$START_USERRIGHTS` that is never ended (SAP then imports none of
+  columns, values that the enum of their column doesn't have (not for a dynamic enum or a column
+  with a translator), UPDATE or REMOVE without a unique column (INSERT_UPDATE too, as
+  information; not with a `processor`), a type or attribute written in another case and a macro
+  never used (hints), and a `$START_USERRIGHTS` that is never ended (SAP then imports none of
   its rights and reads the rows below as rights too). As in SAP's ImpEx, a header column may
   name an attribute that only subtypes have, and a file of rows only (the data of another
   file's `impex.includeExternalData`) needs no header. The checks of document ids, classes and
@@ -489,19 +535,22 @@ project), and not while the platform isn't on disk.
   lists ImpEx usages too.
 - **The column of a value**: hovering a value names its column, which a wide table hides: the
   header cell, its number, and the attribute with its type (`Warranty.type`: `WarrantyType`),
-  with `unique`, `lang` and `default`. On a document id, a job bean or a cron expression, the
+  with `unique`, `lang`, `default`, `mode` and `translator`. On a document id, a job bean or a
+  cron expression, the
   column comes first, then what the value is.
 - **Document ids**: a `&name` column gives each row's item an id, and `&name` inside a reference
   (`product(&productRef)`) names an item by it. Go to Definition goes from a use to the row that
   defines the id, also one further down; Find References lists the uses, highlights show both,
-  Rename (F2) renames an id (or a `&name` column) in the whole file, and the outline lists the
-  ids under their block. Ids are read as ImpEx reads them: by the name after `&` and the value,
+  Rename (F2) renames an id (or a `&name` column) in the whole file (not an id that some row
+  has in a quoted or continued value), and the outline lists the ids under their block. Ids are
+  read as ImpEx reads them: by the name after `&` and the value,
   case-sensitive; a collection's value is split at its `collection-delimiter`, and a reference
   of several attributes at its `path-delimiter`. Checks: an id no row of the file defines (the
   row can't be imported; one defined further down is fine, ImpEx imports that row in a later
   pass; not checked in a file that includes data with a `#%` line), and one id given to two
-  items (another type, or other values in the unique columns; rows under different `#% if:`
-  lines aren't compared). Ids live for one import: another file imported on its own doesn't see
+  items (a type that is neither a subtype nor a supertype of the other, or other values in the
+  unique columns; rows under different `#% if:` lines aren't compared). Ids live for one import:
+  another file imported on its own doesn't see
   them.
 - **Classes and job beans**: the class of a `translator`, `cellDecorator` or `processor` goes to
   its source, or, with Language Support for Java running, into its jar; a `ServicelayerJob`'s
@@ -547,7 +596,8 @@ project), and not while the platform isn't on disk.
   is in Java; `${ProductModel._TYPECODE}` stands for the type, as the constant does when joined
   with `+`. Comments and a `#!` first line are skipped. Groovy files are checked while open, and
   with `hybris.checks.scope` set to `customExtensions` every `.groovy` file of your own extensions
-  (`resources`, `testsrc`, `web/testsrc` and the rest of the extension's folder). The checks
+  (`resources`, `testsrc`, `web/testsrc` and the rest of the extension's folder, except build
+  output, `gensrc` and `web/webroot`). The checks
   are the FlexibleSearch ones, with the same settings. Nothing else in a Groovy file is ours.
 - **Rename** (F2) of a table alias (`p` in `{Product AS p}`): the declaration and every use that
   means it (`{p.code}`, `{p:name[en]}`), in its query and in the subqueries that see it. An inner
@@ -570,7 +620,8 @@ project), and not while the platform isn't on disk.
   translates to SQL again and keeps in its cache of translations (`cache.flexiblesearchquery`,
   10,000 texts in the platform's `advanced.properties`), pushing others out; and a value that
   comes from outside can change the query. A `?parameter` keeps one text and can't. A joined
-  part elsewhere (a type, a whole condition, an ORDER BY), a Model constant, a constant of the same file and a name that
+  part elsewhere (a type, a whole condition, an ORDER BY), a Model constant, a constant of the
+  same file and a name that
   looks like another class's constant (`ShopConstants.DEFAULT_CODE`) aren't reported; for a
   PK (`product.getPk()`) the hint leaves out the part about changing the query. A string literal
   compared with an attribute (`{code} = 'abc'`, `IN ('A', 'B')`) is a hint too (`literalValue`),
@@ -590,17 +641,23 @@ project), and not while the platform isn't on disk.
   The ids of a `widget-connection` (`sourceWidgetId`, `targetWidgetId`), a `widget-extension`
   (`widgetId`) and its `remove` and `move` go to the widget in any widgets file the Backoffice
   reads, SAP's too; a `STUB_<id>` goes to that action or editor definition. `widgetDefinitionId`
-  goes to the widget's `definition.xml`, on disk (`backoffice/resources/**`, `resources/cockpitng/**`)
+  goes to the widget's `definition.xml`, on disk (`backoffice/resources/**`,
+  `resources/cockpitng/**`)
   or in a jar (the Backoffice's cockpit jars, a module's `_bof.jar`), with the definitions that
   change it. `outputId` and `inputId` go to where the connection's widget declares that socket:
   its definition, one the definition extends, or its `virtual-sockets`. An `import` goes to its
-  file. Find References, hover (where a widget is declared, its definition and sockets) and
-  completion on all of them; an outline of the widgets as nested, the extensions with what they
+  file. Hover on all of them (where a widget is declared, its definition and sockets); Find
+  References on widget ids and `widgetDefinitionId`; completion on widget ids,
+  `widgetDefinitionId`, `outputId` and `inputId`; an outline of the widgets as nested, the
+  extensions with what they
   add and remove, the connections and the imports.
-- Checks of your own widgets files: a connection or an extension naming a widget id that no
-  widgets file declares (the Backoffice drops such a connection without a message, and logs an
-  error for the extension), with the closest ids as quick fixes; and a widget id declared twice in
-  one file (connections and extensions reach only the first). The first check stays silent until
+- Checks of your own widgets files that the Backoffice reads (a module's file and what it
+  imports): a connection or an extension naming a widget id that no widgets file declares (the
+  Backoffice drops such a connection without a message, and logs an error for the extension),
+  with the closest ids as quick fixes. A widget that a module's file declares outside a
+  `widget-extension` counts as undeclared, as the Backoffice doesn't take it; an id with `${…}`
+  isn't checked. The other check: a widget id declared twice in one file (connections and
+  extensions reach only the first). The first check stays silent until
   the Backoffice's own `backoffice-widgets.xml` can be read (no platform, or the `backoffice`
   extension not on disk), and about `STUB_` ids until the jars are read. Socket names aren't
   checked.
@@ -608,8 +665,9 @@ project), and not while the platform isn't on disk.
   Backoffice's cockpit jar (`cockpitcore-*.jar`, `schemas/widgets.xsd`), read from your platform.
   Files that name the schema by its URL (`http://www.hybris.com/schema/cockpitng/widgets.xsd`, as
   SAP's and generated ones do) get it through an XML catalog the extension writes into its storage
-  folder, so Red Hat XML doesn't download it; files that name none get it by their name. No
-  setting is needed.
+  folder, so Red Hat XML doesn't download it; files that name none get it by their name
+  (`*-backoffice-widgets.xml`, `backoffice-widgets.xml`, and the XML files in folders of those
+  names). No setting is needed.
 
 ### Java navigation into SAP's classes
 
@@ -637,14 +695,16 @@ It asks first, then writes these workspace settings: `java.project.sourcePaths`,
 Eclipse projects in `hybris/bin` and `hybris/config` aren't imported), Gradle and Maven import
 turned off, SAP's media store (`sys_<tenant>` folders) and `.log` files added to
 `java.project.resourceFilters` (it matches names only, so `data` and `log` themselves can't be
-listed: Java packages have those names), `java.server.launchMode` set to `Standard`, and at least 4 GB in
+listed: Java packages have those names), `java.server.launchMode` set to `Standard`, and at
+least 4 GB in
 `java.jdt.ls.vmargs` (2 GB runs out on a large project). If it finds a JDK of the Java version
 the platform is built for (from `bin/platform/build.number`: 11 for 2011 and 2105, 17 for 2205
 and 2211, 21 for `2211-jdk21`), it makes it
 the default in `java.configuration.runtimes`: it looks at `hybris.tests.javaHome`, the runtimes
-Red Hat Java already has, and `JAVA_HOME`. Otherwise Red Hat Java compiles with the Java it runs
-on, which is newer than SAP's libraries support (Mockito can't mock classes there). Then it
-offers to restart Red Hat Java.
+that setting already lists, and `JAVA_HOME`. Otherwise Red Hat Java compiles with the Java it
+runs on, which is newer than SAP's libraries support (Mockito can't mock classes there). Then it
+offers to restart Red Hat Java with a clean workspace (its **Java: Clean Java Language Server
+Workspace**), so that it imports the classpath afresh.
 
 The status bar item **SAP Java** shows whether Java navigation is set up, out of date or not
 set up, and runs the setup or the update; the coffee button in the SAP Commerce Extensions
@@ -689,8 +749,10 @@ and adds them to `java.project.referencedLibraries`, where the setup keeps them.
 found from its file name and packages, and taken only when the repository's checksum is the
 jar's own, so a patched build doesn't get another build's sources. Names go to the repository
 only for the libraries SAP ships; those of your own extensions are looked up by checksum alone,
-on Maven Central's search, a few per run (it allows about 100 lookups an hour). SAP's own jars
-have no public sources and aren't looked up. Each jar is asked about once, and Red Hat Java
+on Maven Central's search, a few per run (it allows about 100 lookups an hour), and not at all
+when the repository is a mirror. SAP's own jars have no public sources and aren't looked up.
+Each jar is asked about once (one that nothing was found for, again after 30 days), and Red Hat
+Java
 attaches the sources without a restart; a class it showed decompiled before may need
 **Developer: Reload Window**. On a 2211 project with 586 jars, 204 needed a lookup: 124 got
 sources the first time (about 90 MB, in a minute), 12 have none on Maven Central, and the rest
@@ -700,9 +762,10 @@ published there at all.
 ### Tests and debugging
 
 - **Test Explorer**: the test classes of your own extensions (`@UnitTest`,
-  `@IntegrationTest`, …), grouped by extension, with run buttons in the editor. Runs go
-  through ant (`ant unittests`, `ant integrationtests`, …), filtered to what you picked;
-  results, failure messages and failing lines come from ant's JUnit report. Running tests
+  `@IntegrationTest`, …) in `testsrc` and `web/testsrc`, grouped by extension, with run
+  buttons in the editor. Runs go through ant (`ant unittests`, `ant integrationtests`, …),
+  filtered to the classes you picked: running one method runs its class and shows that method's
+  result. Results, failure messages and failing lines come from ant's JUnit report. Running tests
   is turned off until the workspace is trusted.
 - **JUnit 5**: a class that imports `org.junit.jupiter` (`@Test`, `@ParameterizedTest`,
   `@RepeatedTest`) is listed and run like a JUnit 4 class, as long as it has one of SAP's
@@ -718,8 +781,9 @@ published there at all.
   added to `standalone.javaoptions`, the property the platform starts the test JVM with
   (the `jvmargs` of its `yunit` macro): the value that wins in your properties is passed again
   whole, with the agent at the end, so the heap and other options stay. A debug agent already
-  in it is taken out. Needs Debugger for Java (and Red Hat Java, which it runs in). Stopping
-  the run stops ant.
+  in it is taken out. Needs Debugger for Java (and Red Hat Java, which it runs in), and
+  `standalone.javaoptions` set in your properties, as the platform sets it. Stopping the run
+  stops ant.
 - **SAP Commerce: Run Tests of Changed Classes**: runs the tests of the Java files your branch
   changed against its base, uncommitted and untracked files included: a changed test class
   itself, and for a changed class `Foo` the tests `FooTest`, `FooUnitTest` and
@@ -744,7 +808,7 @@ published there at all.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `hybris.tests.javaHome` | empty | JDK that runs ant (for example a JDK 21 for 2211-jdk21), also given to Red Hat Java by **Set Up Java Navigation**. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced. |
+| `hybris.tests.javaHome` | empty | JDK that runs ant (for example a JDK 21 for 2211-jdk21), also given to Red Hat Java by **Set Up Java Navigation** when it is of the platform's Java version. Empty uses `JAVA_HOME` from VS Code's environment. `${workspaceFolder}` is replaced. |
 | `hybris.tests.environment` | `{}` | Extra environment variables for ant, for example `{"HYBRIS_OPT_CONFIG_DIR": "${workspaceFolder}/core-customize/hybris/config/_local"}`. `HYBRIS_OPT_CONFIG_DIR` is also the optional config folder the configuration properties read last. |
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
@@ -774,9 +838,10 @@ default severity and its setting.
 `hybris.checks.scope`: `openFiles` (default) checks ImpEx, query, business process and Groovy
 files while they're open; `customExtensions` also checks every ImpEx, query, loaded process and
 Groovy file of your own extensions in the background, so the Problems view lists them, and again
-as they change. Java files are checked while open only. items.xml, beans.xml, Spring XML,
-Backoffice config and widgets files, the configuration files and the properties and localization
-checks are always checked whole.
+as they change. The queries in Java strings are checked while the file is open only. items.xml,
+beans.xml, Spring XML, Backoffice config and widgets files, the configuration files, the
+properties and localization checks (the keys your own Java reads among them) and the type system
+changes against the base branch are always checked whole.
 
 Every check has a setting, `hybris.checks.<kind>.<check>` (for example
 `hybris.checks.impex.unknownType`), with these values: `default` (the check's own severity),
@@ -813,7 +878,8 @@ Problems view at once. Syntax errors of ImpEx and queries stay errors.
 The defaults give what the formatter always did. The IntelliJ plugin's defaults are
 `spaceBeforeSemicolonInValues: true`, `afterCommaInParameters`, `afterCommaInModifiers`,
 `aroundEquals` and `aroundPipe`: `space`, `insideParentheses` and `insideSquareBrackets`:
-`none`, `maxBlankLines: 2`. Its option for spaces after `,` inside values has no equivalent
+`none`, `maxBlankLines: 2`, `formatterMarkers: false`. Its option for spaces after `,` inside
+values has no equivalent
 here: this formatter doesn't change values. The mode and the type always get one space between
 them.
 
@@ -827,7 +893,8 @@ them; set a pattern to `false` to turn it off.
   which hold the media store, databases, Solr indexes, logs and build output, never sources.
   On a used system the media store alone can hold millions of files.
 - `xml.symbols.excluded`: `items.xml`, `beans.xml`, `-spring.xml`, `-backoffice-config.xml`,
-  `localextensions.xml`, `extensioninfo.xml` and the XML files in `process` and `processes`
+  `-backoffice-widgets.xml`, `localextensions.xml`, `extensioninfo.xml` and the XML files in
+  `process` and `processes`
   folders, so that Red Hat XML's element outline gives way to this extension's for those
   files. This one is a list: your own value replaces it, so copy these patterns into it. (A
   Spring or process file with another name gets both outlines.)
@@ -920,6 +987,8 @@ What it reads from the settings: `hybris.checks.*` (each check's severity and th
 `hybris.tests.environment` (its `HYBRIS_OPT_CONFIG_DIR`, with `${workspaceFolder}` as the folder)
 and `hybris.review.baseBranch`. `HYBRIS_OPT_CONFIG_DIR` in the process's environment wins over the
 setting, as it does for the platform: in a pipeline, set it to the environment's config folder.
+Your user settings aren't read: only the folder's `.vscode/settings.json` and a `--workspace`
+file.
 
 What it reports, and how that differs from the Problems view:
 
@@ -972,7 +1041,9 @@ goes:
 }
 ```
 
-Paths are relative to the folder, with `/`; a file inside a jar is `<jar>!/<entry>`. Lines and
+Paths are relative to the folder, with `/` (a file outside the folder, such as one of an optional
+config folder elsewhere, keeps its absolute path); a file inside a jar is `<jar>!/<entry>`.
+Lines and
 columns count from 1 (columns in UTF-16 code units, as the editor counts them); the end is just
 after the last character. `changed` is `null` without `--changed`. Problems are sorted by path
 and position.
@@ -1005,7 +1076,8 @@ Speed, measured on two real 2211 projects (the whole process, three runs each): 
 with 152 extensions, 5.1 s on one with 184 extensions and 5,500 own Java files (4.9 s with
 `--no-java`). A `--cache-dir` saves 0.6–0.9 s on the next runs (11 and 16 MB). It waits for the
 jars' classes and the other files the checks need, as the editor does in the background after it
-starts, and reads nothing the checks don't need. Meanwhile a second thread checks the queries in
+starts, and reads nothing the checks don't need. Meanwhile (not with `--changed`) a second
+thread checks the queries in
 the Java files. It writes nothing into the project: `--output` and `--cache-dir` inside the
 installation are refused.
 
@@ -1024,12 +1096,12 @@ indexes. It needs Node 22.13 or later, and nothing else.
 | `extensions` | The loaded extensions in load order (your own by default, `area` for others), or with `name` one extension: whether and why it's loaded (the chain from `localextensions.xml`), its folder, what it requires and what requires it, its web module and Spring context |
 | `item_type` | A type as the extensions merge their items.xml: where it's created and extended, supertypes, deployment, the Model class, attributes (own and inherited, type, modifiers that aren't the default, extension and line), relations, indexes, the interceptors that run for it, subtypes; an enum's values. `attribute` for one attribute in full, `detail` for relation ends, index keys and each interceptor |
 | `dto` | A beans.xml bean, enum or event (full or simple class name): where it's declared and extended, superclasses, properties with type, extension and line, the generated class |
-| `spring_contexts` | The core context and each web context, with the id `spring_bean` takes |
+| `spring_contexts` | The global context, the core context and each web context, with the id `spring_bean` takes |
 | `spring_bean` | The bean a name means in a context (`core`, `web:<extension>`, or a word of the web extension's name): each step of the alias chain, the definition it ends at with its class, what it replaces, whether the winner is certain or only decided by load order, a converter's populators in order, and the other contexts where the name means another bean |
 | `references` | Where a type, an attribute (`Type.qualifier`), a bean, a DTO or a property is used, as Find References finds it, counted by kind of file and grouped by file, up to `limit` |
 | `check_impex` | The problems of an ImpEx text given as a string, checked as the editor checks an `.impex` file, with lines and columns inside the text and the quick fixes the editor would offer |
 | `check_query` | The same for a FlexibleSearch or Polyglot query |
-| `project_problems` | What `hybris-check` reports, errors first, filtered by path prefix, kind of check, code and severity, with the totals |
+| `project_problems` | What `hybris-check` reports with the scope `customExtensions` (whatever `hybris.checks.scope` says), errors first, filtered by path prefix, kind of check, code and severity, with the totals |
 | `property` | A configuration property's value that wins, expanded, and every file that sets it in the order the platform reads them |
 | `reload` | Reads the settings and the whole project again |
 
@@ -1037,7 +1109,8 @@ Paths in answers are relative to the project folder, with the line (`path:line`)
 attributes or properties gives each one's line in its extension's items.xml or beans.xml, named
 once in `itemsFiles` or `beansFiles`. Answers are small by default: a `limit` (and in `item_type`
 a `detail` flag) gives more, and `notes` says what was left out. A name that doesn't exist is an
-error that lists the closest names.
+error that lists the closest names (`property` answers `defined: false` with `similar` keys
+instead).
 
 ### Adding it to Claude Code
 
@@ -1076,7 +1149,8 @@ for an optional config folder that `.vscode/settings.json` doesn't name in
 ### In VS Code
 
 With **`hybris.mcp.enabled`** on, the extension offers the server to VS Code's agent mode itself
-(as **SAP Commerce project** in VS Code's list of MCP servers), one per workspace folder that holds
+(as **SAP Commerce project** in VS Code's list of MCP servers, or **SAP Commerce: <folder>** with
+several), one per workspace folder that holds
 an installation, started with VS Code's own Node and the workspace's settings. It's off by
 default: the server reads the whole project once more, in a process of its own, with about the
 memory of the language server (0.4 GB on a project with 152 extensions, 1.2 GB on one with 184).
@@ -1090,7 +1164,8 @@ folder.
   `--workspace <file>`): the checks' severities and `hybris.tests.environment`'s
   `HYBRIS_OPT_CONFIG_DIR`; that variable in the server's environment wins. With several
   installations below the folder, the tools answer for the first, say so in `notes`, and take a
-  `project` argument (the hybris folder, relative to the folder).
+  `project` argument (the hybris folder, relative to the folder). With no installation in the
+  folder the server keeps running, and each tool says so.
 - **Loading:** it answers the client at once and reads the project in the background from the
   start; a tool call waits for what it needs. On the two projects above, the first answer of
   `extensions` comes 0.8 s and 1.2 s after the server starts, the first that needs the jars
@@ -1099,11 +1174,11 @@ folder.
   project); later ones reuse that until a file changes.
 - **Changes:** it watches the installation's files (`fs.watch`, recursive) and takes in what
   changed before each call, as the language server takes in what VS Code's watcher reports:
-  an items.xml in about 10 ms, a Spring file in 40–110 ms, a changed `extensioninfo.xml` reads the
+  an items.xml in under 10 ms, a Spring file in 40–110 ms, a changed `extensioninfo.xml` reads the
   project again. A change written less than a few tens of milliseconds before a call may be
   missed by that call. On Linux only `bin/custom` and `config` are watched (a recursive watch there
-  puts a watch on every folder); call `reload` after changing SAP's files, a settings file, an
-  optional config folder outside the installation, or the jars. When the watcher can't run,
+  puts a watch on every folder), with an optional config folder elsewhere; call `reload` after
+  changing a settings file or the jars, and on Linux SAP's files. When the watcher can't run,
   every answer says so in `notes`.
 - **Options:** `--workspace <file>`, `--cache-dir <folder>` (parsed files kept between runs; not
   inside an installation), `--no-watch`, `--help`, `--version`.
@@ -1115,8 +1190,11 @@ its cache there, outside the installation. It runs no other program (no git, no 
 network connection and sends nothing anywhere: the client talks to it over stdin and stdout,
 and its log goes to stderr. The ImpEx and query texts it checks stay in memory. A
 `pathPrefix` outside the project folder is refused. It doesn't give out file contents (the
-agent has its own tools for that), and values of property keys that look like secrets
-(`password`, `secret`, `token`, `key`) are left out. What a client does with the answers, such as
+agent has its own tools for that). Values of property keys whose names look like secrets are left
+out: names with `passw`, `pwd`, `secret`, `token` or `credential`, and an API, access or private
+key (`api.key`, `accessKey`, `private_key`). They're left out of another key's expanded value
+too, where a `${…}` refers to one. A secret written into the value of a key with another name
+isn't recognised. What a client does with the answers, such as
 send them to a language model, is up to the client.
 
 It speaks the protocol revision 2026-07-28 (each request names its version; `server/discover`)
@@ -1132,8 +1210,9 @@ no resources, prompts or logging.
 - Tried on macOS only. On Windows, paths, drive letters and the ant command (`setantenv.bat`,
   `ant.bat`) are handled, but haven't been run there; Linux hasn't been tried either.
 - Ant's test targets don't compile; build first, or turn on `hybris.tests.buildFirst`.
-- Tests in a Backoffice extension's `backoffice/testsrc` aren't listed in the Test Explorer, so
-  Run Tests of Changed Classes doesn't pick them. `@TestFactory` and `@TestTemplate` methods
+- Tests in `backoffice/testsrc` and `acceleratoraddon/web/testsrc` aren't listed in the Test
+  Explorer (it reads `testsrc` and `web/testsrc`), so Run Tests of Changed Classes doesn't pick
+  them. Abstract test classes aren't listed either. `@TestFactory` and `@TestTemplate` methods
   aren't listed (the class still runs whole).
 - A debug run was tried on a copy of a 2211 project, not on every layout. Debugger for Java
   stops at breakpoints by class and line; without **Set Up Java Navigation** the stack shows no
@@ -1157,6 +1236,11 @@ no resources, prompts or logging.
 - Java navigation covers one SAP Commerce installation per workspace, and source folders
   inside the workspace folder only. The settings hold absolute paths (the packed jars are in
   this extension's storage), so they belong to your machine: don't commit them.
+- What the hovers say the platform makes out of beans (interceptors, the order of populators,
+  merge directives), the rules of type localization files, of OCC field-level mappings and of
+  Backoffice widgets were read in SAP's classes and compared with the files of real projects,
+  not with a started server. Only the web-context rule of populator modifications was tried on
+  one.
 - The review against the base branch compares items.xml files, not a database: what an update
   does was read from SAP's classes, not tried on a started server. It doesn't see a database
   that differs from the base branch (an update never run, a column altered by hand), types other

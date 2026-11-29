@@ -29,6 +29,8 @@ extensions merge them.
 
 ![The SAP Commerce Extensions view and the file icons in the Explorer](packages/client/images/screenshots/extensions-view.png)
 
+![The Type Hierarchy view with the subtypes of GenericItem, each with the extension that creates it](packages/client/images/screenshots/type-hierarchy.png)
+
 ### ImpEx that knows your type system
 
 - Completion for types, attributes, modifiers, enum values and macros.
@@ -69,6 +71,8 @@ SAP's compiled classes. The hovers also show what the platform makes out of the 
 - **OCC field-level mappings:** a field goes to its property in `beans.xml` (a nested one to its
   type's DTO), has a hover and completes. Find References on a property lists the mappings that
   name it.
+
+![A hover on a converter in Spring XML: its populators in the order they run, with the extension that added or took out each](packages/client/images/screenshots/spring-populators-hover.png)
 
 Your own Spring files are checked: beans that don't exist, classes that aren't there, properties
 without a setter, names defined twice, interceptors mapped to a type no extension declares,
@@ -116,6 +120,8 @@ leads to); a click on a box goes to the node, and the picture follows your edits
 
 ![A hover on an action's bean in a business process: the component class and its context](packages/client/images/screenshots/business-process-hover.png)
 
+![The flow of a business process beside its XML: actions, a wait, a split and its join, a script action, the ends and onError](packages/client/images/screenshots/process-flow.png)
+
 ### Backoffice
 
 In `*-backoffice-config.xml`, type codes and attribute paths navigate, complete and are checked.
@@ -141,6 +147,8 @@ types, attributes, relations, enum values and indexes added, changed and removed
 and says whether `ant updatesystem` is enough. What the update doesn't apply (a column it
 doesn't alter, a renamed attribute's data left in the old column, a unique index on existing
 rows) is in the Problems view on the changed line. It reads git, in a trusted workspace only.
+
+![The review page beside items.xml: types added in core, an attribute removed and one whose type changed in shopcore, with what an update doesn't apply](packages/client/images/screenshots/type-system-review.png)
 
 ### The checks on a command line
 

@@ -112,8 +112,16 @@ async function reset(sideBar: boolean): Promise<void> {
   suiteSetup(async () => {
     mkdirSync(out!, { recursive: true });
     await vscode.extensions.getExtension<HybrisExtensionApi>('local.vscode-hybris')!.activate();
-    // The jars are read in the background after the project loads.
-    await pause(4000);
+    // The jars are read in the background after the project loads; and the window settles: an
+    // editor it opens late, or another app in front, takes the first scenes' hover and suggestions.
+    await pause(6000);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
+    await toFront();
+    await pause(1000);
+    // A window's first hover comes later than a scene waits for one: one before the scenes.
+    await hoverAt(await open(custom('shopcore/resources/shopcore-items.xml'), 'type="Product" qualifier', 7));
+    await pause(1500);
+    await vscode.commands.executeCommand('workbench.action.closeAllEditors');
   });
   teardown(() => reset(false));
 
@@ -173,6 +181,65 @@ async function reset(sideBar: boolean): Promise<void> {
     const editor = await open(custom('shopcore/resources/shopcore/processes/warranty-process.xml'), 'bean="checkWarrantyAction"', 'bean="'.length + 3);
     await hoverAt(editor);
     await capture('business-process-hover');
+  });
+
+  test('Business process: the flow beside the file', async () => {
+    await reset(false);
+    await open(custom('shopcore/resources/shopcore/processes/warranty-claim-process.xml'), '<action id="checkClaim"');
+    await vscode.commands.executeCommand('hybris.process.showFlow');
+    await pause(3000);
+    await capture('process-flow');
+  });
+
+  test('Spring: the populators a converter runs', async () => {
+    await reset(false);
+    const editor = await open(custom('shopfacades/resources/shopfacades-spring.xml'), 'ref="productSearchConverter"', 'ref="'.length + 3);
+    await hoverAt(editor);
+    await capture('spring-populators-hover');
+  });
+
+  test('Type Hierarchy: an item type and its subtypes', async () => {
+    await reset(false);
+    const editor = await open(custom('shopcore/resources/shopcore-items.xml'), 'extends="GenericItem"', 'extends="'.length + 3);
+    await eventually(async () => {
+      const items = await vscode.commands.executeCommand<vscode.TypeHierarchyItem[]>('vscode.prepareTypeHierarchy', editor.document.uri, editor.selection.active);
+      return items?.length ? true : undefined;
+    }, 'a type hierarchy item');
+    await vscode.commands.executeCommand('references-view.showTypeHierarchy');
+    await pause(1500);
+    await vscode.commands.executeCommand('references-view.tree.focus');
+    await vscode.commands.executeCommand('list.focusFirst');
+    for (let i = 0; i < 8; i++) {
+      await vscode.commands.executeCommand('list.expand');
+      await pause(300);
+      await vscode.commands.executeCommand('list.focusDown');
+    }
+    await vscode.commands.executeCommand('list.focusFirst');
+    await pause(800);
+    await capture('type-hierarchy');
+  });
+
+  test('Review Type System Changes: the branch against its base', async () => {
+    await reset(false);
+    const editor = await open(custom('shopcore/resources/shopcore-items.xml'), 'qualifier="years" type="java.lang.Integer"');
+    const document = editor.document;
+    const text = document.getText();
+    // Unsaved, as every scene's changes: an attribute of another type, and one removed.
+    const type = text.indexOf('type="java.lang.Integer"', text.indexOf('qualifier="years"'));
+    const removed = document.positionAt(text.indexOf('<attribute qualifier="aliases"')).line;
+    const removedEnd = document.positionAt(text.indexOf('</attribute>', text.indexOf('<attribute qualifier="aliases"'))).line;
+    await editor.edit((e) => {
+      e.replace(new vscode.Range(document.positionAt(type), document.positionAt(type + 'type="java.lang.Integer"'.length)), 'type="java.lang.String"');
+      e.delete(new vscode.Range(removed, 0, removedEnd + 1, 0));
+    });
+    await problemAt(editor, 'attribute-type-changed');
+    await vscode.commands.executeCommand('hybris.review.typeSystemChanges');
+    await pause(1500);
+    await vscode.commands.executeCommand('workbench.action.moveEditorToNextGroup');
+    await pause(2500);
+    await capture('type-system-review');
+    // The teardown reverts the active editor: the file's, not the page's.
+    await vscode.commands.executeCommand('workbench.action.focusFirstEditorGroup');
   });
 
   test('The extensions, and file icons', async () => {
