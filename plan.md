@@ -28,7 +28,8 @@ VS Code's registration built behind `hybris.mcp.enabled`, VS Code asks for it, i
 not shown). 19.12 done: `hybris-check` takes about half the time (5.1 s instead of 9.5 s on the
 ant project, 2.0 s instead of 3.5 s on the Gradle project), with the same reports. Phase 19 is
 done.
-Last updated 2026-11-28.
+Last updated 2026-11-29 (the README files, the user guide, the walkthrough and the changelog
+brought up to date with phase 19).
 What we build and why is in [scope.md](scope.md). This file is how we build it.
 
 ## How to use this plan
@@ -52,7 +53,8 @@ What we build and why is in [scope.md](scope.md). This file is how we build it.
 - Red Hat XML, Red Hat Java and Test Runner for Java are optional: features use them
   when they're installed and ready, and fall back otherwise. (Red Hat XML was planned as
   required; a hard dependency would stop the extension from activating without it.)
-- Repository is local only. No remote, no publishing.
+- No publishing: releases are local VSIX files. (The repository was local only through phase
+  18; it has a remote on GitHub since phase 19, and still no CI.)
 - A workspace may have no platform: CCv2 repositories often contain only
   `hybris/config` and `hybris/bin/custom`, and many projects gitignore `bin/platform`
   and `bin/modules`. Everything must work with custom extensions alone, and checks must
@@ -70,11 +72,14 @@ packages/
              src/ in folders by area (project, typeSystem, spring, java, backoffice,
              processes, testRunning, impex, flexibleSearch), shared pieces at the top,
              all behind the one barrel src/index.ts
-  server/    language server: definition, hover, completion, diagnostics, symbols
+  server/    language server: definition, hover, completion, diagnostics, symbols;
+             src/cli is the command line (hybris-check), src/mcp the MCP server
+             (hybris-mcp), both on the server's own loading and checks (19.6)
   client/    the VS Code extension: activation, tree view, commands, Test Explorer,
              links to Red Hat Java and Red Hat XML
-fixtures/    synthetic SAP Commerce project used by tests
-docs/        spike results and decisions
+fixtures/    synthetic SAP Commerce projects used by tests
+docs/        spike results, decisions, and scripts that print a started server's side
+             of a comparison (19.2)
 ```
 
 ## Definition of done for every chunk

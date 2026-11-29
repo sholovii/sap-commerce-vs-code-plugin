@@ -12,20 +12,25 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 ## At a glance
 
 - **Hovers that answer "where does this come from?"** for types, attributes, enum values, DTOs,
-  Spring beans and extensions, with Go to Definition and Find References across extensions.
+  Spring beans and extensions, with Go to Definition, Find References and the Type Hierarchy
+  across extensions.
 - **ImpEx and FlexibleSearch that know your type system:** completion, checks as you type with
-  quick fixes, formatting, navigation.
+  quick fixes, formatting and navigation, also for the queries in Java and Groovy strings.
 - **Spring as SAP Commerce assembles it:** the right context for every name, the interceptors
   that run for a type, the populators a converter runs, in order, what merge directives add to a
   list or map, the fields of OCC's field-level mappings, and checks of your own Spring files
-  (unknown beans, classes, properties, types, mapping fields, names defined twice).
+  (unknown beans, classes, properties, types, mapping fields, names defined twice, definitions
+  only the load order decides).
 - **Java:** Model classes to `items.xml`, the Spring beans a class is, and navigation into
   SAP's jars with Language Support for Java.
 - **Configuration properties:** from `Config.getParameter("…")`, `@Value("${…}")`, `${…}` in
   Spring XML and `$config-` in ImpEx to the value that wins, with every file that sets the key.
 - **Type localization files:** keys go to the type or attribute they name, complete and are
   checked; the hover in `items.xml` shows a type's names in each language.
-- **Business processes, Backoffice config and widgets, `localextensions.xml`:** navigation and checks.
+- **Business processes:** navigation, checks, and a picture of the flow beside the file.
+- **Backoffice config and widgets, `localextensions.xml`:** navigation and checks.
+- **Reviews:** what a branch changes in the type system against its base, and whether
+  `ant updatesystem` is enough.
 - **Tests and ant:** JUnit 4 and 5 tests in the Test Explorer, run and debugged through ant; the
   tests of what the branch changed; from a class to its test; ant targets as tasks.
 - **Without VS Code:** the checks on a command line (`hybris-check`), and the indexes as MCP
@@ -41,16 +46,36 @@ no running server. hAC and CCv2 features are out of scope on purpose.
 
 The screenshots are of the synthetic test project the extension's tests use.
 
+## Contents
+
+- [Requirements](#requirements)
+- [Features](#features)
+  - [Project](#project), [Configuration properties](#configuration-properties),
+    [Type localization files](#type-localization-files)
+  - [Type system](#type-system),
+    [Type system changes against the base branch](#type-system-changes-against-the-base-branch)
+  - [Spring](#spring), [Business processes](#business-processes)
+  - [ImpEx](#impex), [FlexibleSearch and Polyglot Query](#flexiblesearch-and-polyglot-query)
+  - [Backoffice](#backoffice)
+  - [Java navigation into SAP's classes](#java-navigation-into-saps-classes),
+    [Tests and debugging](#tests-and-debugging)
+- [Settings](#settings), with the [checks](#checks) and [ImpEx formatting](#impex-formatting)
+- [Commands](#commands)
+- [Command line: hybris-check](#command-line-hybris-check)
+- [MCP server: the project for an agent](#mcp-server-the-project-for-an-agent)
+- [Known limitations](#known-limitations)
+
 ## Requirements
 
-- VS Code 1.101 or later.
+- VS Code 1.101 or later. Developed and tried on macOS; Linux and Windows haven't been tried
+  yet.
 - A workspace with an SAP Commerce installation: `hybris/bin/platform` with
   `hybris/config/localextensions.xml`, a CCv2 repository (`core-customize/hybris/...`), or
   only the custom extensions and the configuration. Without the platform on disk, checks
   that need SAP's types turn themselves down.
 - Optional, and used when installed:
   - **XML** by Red Hat: schema validation and completion for `items.xml`, `beans.xml`,
-    `extensioninfo.xml` and `localextensions.xml`.
+    `extensioninfo.xml`, `localextensions.xml` and Backoffice widgets files.
   - **Language Support for Java** by Red Hat: Java navigation into SAP's classes in jars
     (after **SAP Commerce: Set Up Java Navigation**), and links in its Java hovers.
   - **Test Runner for Java**: runs unit tests on that classpath, from the editor.
@@ -174,10 +199,11 @@ are. After an update, a note names what's new, with the changelog a click away.
   Red Hat Java opens from `models.jar` works like its generated source: lens, links and all.
 - Type hierarchy: **Show Type Hierarchy** (or **Peek Type Hierarchy**) on a type's name in
   `items.xml`, an ImpEx header, a query file, a query in a Groovy string or Backoffice config
-  opens VS Code's Type Hierarchy view with its supertypes and subtypes. A type is one item however many `items.xml` files
-  declare it: its detail names the extension that creates it and the ones that extend it, and it
-  goes to the declaration that creates it. Item types, relations (their link type, below `Link`)
-  and enums (below `EnumerationValue`) have a hierarchy; collection, map and atomic types don't.
+  opens VS Code's Type Hierarchy view with its supertypes and subtypes. A type is one item
+  however many `items.xml` files declare it: its detail names the extension that creates it and
+  the ones that extend it, and it goes to the declaration that creates it. Item types,
+  relations (their link type, below `Link`) and enums (below `EnumerationValue`) have a
+  hierarchy; collection, map and atomic types don't.
   In Java, Red Hat Java's Type Hierarchy stays the class's own: **SAP Commerce: Show Item Type
   Hierarchy** in the editor's context menu opens the view on the item type of the Model class
   under the cursor (or of the generated class you're in), or of a type in a query string.
@@ -189,7 +215,8 @@ are. After an update, a note names what's new, with the changelog a click away.
 - `beans.xml`: definition, references, hover and outline; links to the generated DTO; checks
   for duplicates, Java keywords, unescaped `<` and `>`, the `java.lang.` prefix and classes
   that exist nowhere.
-- **Ctrl+T** (workspace symbols) and **SAP Commerce: Find Type** find item types and DTO beans.
+- **SAP Commerce: Find Type** finds item types and DTO beans. **Ctrl+T** (workspace symbols)
+  finds them too, and the beans of the core context's Spring files.
 
 ### Type system changes against the base branch
 
@@ -228,6 +255,8 @@ nothing, alters no existing column and moves no data.
   setting. git runs only in a trusted workspace: its configuration can name commands to run.
 
 ### Spring
+
+#### Beans and contexts
 
 - `class` goes to the Java source; `ref`, `parent`, aliases and `depends-on` go to the bean
   that wins in that file's context (global, core or a web context). The hover shows the
@@ -270,119 +299,134 @@ nothing, alters no existing column and moves no data.
   controller that only a web context scans or declares (an OCC extension's controllers). An
   abstract base class that's no bean resolves where the scanned classes extending it do.
 
-- What the platform makes out of beans: the interceptors that run for a type, the populators a
-  converter runs, and what merge directives add to a list or a map. Each is worked out as the
-  platform's own code does it (its post processors and registries, read in its class files), in
-  the context of the file you're in. Their post processors are beans of the core context: a bean
-  in a web context's file that changes a converter or a list does nothing there unless that
-  context declares the post processor too (and a populator change never reaches a converter of
-  the core context), and the hover says so. Beans of different extensions
-  are applied in load order; where two extensions that don't require each other both change the
-  same thing and their order matters, the hover says the order isn't certain.
-  - Interceptors: the beans of `InterceptorMapping` the core context has (the platform's
-    interceptor registry gets those of the core and global contexts, not of the web contexts).
-    The `typeCode` of a mapping (`<property name="typeCode" value="…">` or `p:typeCode`) goes to
-    the type in `items.xml`, completes type codes, and its hover shows the type with its
-    interceptors; **Find References** there lists the type's other mappings. A type's
-    interceptors are the mappings of the type and of each supertype, `Item` first, those whose
-    interceptor's class implements the kind's interface (one class can be several kinds),
-    sorted by `order` (equal ones keep that order; without an `order` a mapping comes last), less
-    every interceptor a mapping lists in `replacedInterceptors`, which the hover names as not
-    run. A mapping bean that a later file replaces by name isn't a mapping any more;
-    `T(….ProductModel)._TYPECODE` counts as `Product`, and `Ordered.HIGHEST_PRECEDENCE` or
-    `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
-    interceptor classes' sources and, once the project's jars are read in the background, their
-    class files.
-  - Converters and populators: the hover of a converter or a populator list (on its `id`, a
-    `ref` to it, or a `@Resource` name in Java) lists its populators in the order they run, each
-    linked to its bean: its own `populators` list, with the parent's in front where the list has
-    `merge="true"` (one the list names twice runs once), then what list merge directives add to
-    its `populators` (when the converter is made, so first), then what the `modifyPopulatorList`
-    beans add and take out, in the order the context makes them. A change made to a converter
-    reaches the converters whose `parent` it is too, as the platform's post processor does it,
-    and `add` doesn't check whether the populator is there already: the hover says when one runs
-    twice. A configurable populator (`productConfiguredPopulator`) lists its populator per option,
-    with what the `configurablePopulatorModification` beans set or take out; which options run,
-    and in what order, the code that calls it decides. A populator's hover names the converters,
-    populator lists and configurable populators it's in, and where. A web context's own
-    converter of a name gets none of the core context's changes. A `modifyPopulatorList` bean in
-    a web context's Spring file isn't applied, and the hover says so: put it in your extension's
-    core `*-spring.xml`. Merge directives are different: a web context's directive is applied
-    where that context declares their post processor, as storefront and OCC contexts usually do,
-    and one whose `depends-on` names a bean of the core context changes that bean.
-  - Merge directives (beans whose parent is `listMergeDirective` or `mapMergeDirective`): the
-    hover of a list or map they change (on its `id`, a `ref` to it, or a name in Java) shows what
-    it holds, in order, each item or entry with the extension it comes from or the directive that
-    added it (and what a directive put in place of what). A directive's hover, on its `id` or, for
-    one without, on the name in its `depends-on`, says what it adds to which bean and where that
-    ends up. The bean is the one `depends-on` names; the list or map is that bean (a
-    `<util:list>` or `<util:map>`), or its property in `listPropertyDescriptor` or
-    `mapPropertyDescriptor`, or its field in `fieldName`. A list directive appends `add`, then
-    moves it behind the last of its `afterBeanNames` (or `afterValues`, `afterClasses`) and in
-    front of the first of its `beforeBeanNames`; when none of the before ones is in the list,
-    the platform puts it first. A map directive puts `key` and `value`, or adds `value` to the
-    key's value when that is a list, or else puts its `sourceMap`. Directives that name the bean
-    by its own name are applied when the bean is made; those that name it by an alias come
-    after them, when the directive bean itself is made. OCC and storefront web contexts often
-    declare the post processors: a directive there that names a core bean changes that bean
-    when the web application starts, which the core bean's hover shows apart. Where what a list
-    held before isn't in the XML (a property the class fills itself), the hover lists only what
-    the directives add; for a `HashMap` it says the order shown isn't the map's.
+#### What the platform makes out of beans
 
-- OCC field-level mappings (beans of `FieldSetLevelMapping`, usually with
-  `parent="fieldSetLevelMapping"`): in a `levelMapping` value, a field goes to its property in
-  `beans.xml` (also one a superclass declares through `extends`, or another extension adds), and
-  its hover shows its type, where it's declared and how often mappings name it. In parentheses
+The interceptors that run for a type, the populators a converter runs, and what merge
+directives add to a list or a map. Each is worked out as the platform's own code does it (its
+post processors and registries, read in its class files), in the context of the file you're in.
+
+- **Web contexts.** The post processors are beans of the core context: a bean in a web
+  context's file that changes a converter or a list does nothing there unless that context
+  declares the post processor too (and a populator change never reaches a converter of the core
+  context). The hover says so.
+- **Load order.** Beans of different extensions are applied in load order. Where two extensions
+  that don't require each other both change the same thing and their order matters, the hover
+  says the order isn't certain.
+
+What each hover shows:
+
+- **Interceptors:** the beans of `InterceptorMapping` the core context has (the platform's
+  interceptor registry gets those of the core and global contexts, not of the web contexts).
+  The `typeCode` of a mapping (`<property name="typeCode" value="…">` or `p:typeCode`) goes to
+  the type in `items.xml`, completes type codes, and its hover shows the type with its
+  interceptors; **Find References** there lists the type's other mappings. A type's
+  interceptors are the mappings of the type and of each supertype, `Item` first, those whose
+  interceptor's class implements the kind's interface (one class can be several kinds),
+  sorted by `order` (equal ones keep that order; without an `order` a mapping comes last), less
+  every interceptor a mapping lists in `replacedInterceptors`, which the hover names as not
+  run. A mapping bean that a later file replaces by name isn't a mapping any more;
+  `T(….ProductModel)._TYPECODE` counts as `Product`, and `Ordered.HIGHEST_PRECEDENCE` or
+  `LOWEST_PRECEDENCE` (with a number added or taken away) as an order. The kinds come from the
+  interceptor classes' sources and, once the project's jars are read in the background, their
+  class files.
+- **Converters and populators:** the hover of a converter or a populator list (on its `id`, a
+  `ref` to it, or a `@Resource` name in Java) lists its populators in the order they run, each
+  linked to its bean: its own `populators` list, with the parent's in front where the list has
+  `merge="true"` (one the list names twice runs once), then what list merge directives add to
+  its `populators` (when the converter is made, so first), then what the `modifyPopulatorList`
+  beans add and take out, in the order the context makes them. A change made to a converter
+  reaches the converters whose `parent` it is too, as the platform's post processor does it,
+  and `add` doesn't check whether the populator is there already: the hover says when one runs
+  twice. A configurable populator (`productConfiguredPopulator`) lists its populator per option,
+  with what the `configurablePopulatorModification` beans set or take out; which options run,
+  and in what order, the code that calls it decides. A populator's hover names the converters,
+  populator lists and configurable populators it's in, and where. A web context's own
+  converter of a name gets none of the core context's changes. A `modifyPopulatorList` bean in
+  a web context's Spring file isn't applied, and the hover says so: put it in your extension's
+  core `*-spring.xml`. Merge directives are different: a web context's directive is applied
+  where that context declares their post processor, as storefront and OCC contexts usually do,
+  and one whose `depends-on` names a bean of the core context changes that bean.
+- **Merge directives** (beans whose parent is `listMergeDirective` or `mapMergeDirective`): the
+  hover of a list or map they change (on its `id`, a `ref` to it, or a name in Java) shows what
+  it holds, in order, each item or entry with the extension it comes from or the directive that
+  added it (and what a directive put in place of what). A directive's hover, on its `id` or, for
+  one without, on the name in its `depends-on`, says what it adds to which bean and where that
+  ends up. The bean is the one `depends-on` names; the list or map is that bean (a
+  `<util:list>` or `<util:map>`), or its property in `listPropertyDescriptor` or
+  `mapPropertyDescriptor`, or its field in `fieldName`. A list directive appends `add`, then
+  moves it behind the last of its `afterBeanNames` (or `afterValues`, `afterClasses`) and in
+  front of the first of its `beforeBeanNames`; when none of the before ones is in the list,
+  the platform puts it first. A map directive puts `key` and `value`, or adds `value` to the
+  key's value when that is a list, or else puts its `sourceMap`. Directives that name the bean
+  by its own name are applied when the bean is made; those that name it by an alias come
+  after them, when the directive bean itself is made. OCC and storefront web contexts often
+  declare the post processors: a directive there that names a core bean changes that bean
+  when the web application starts, which the core bean's hover shows apart. Where what a list
+  held before isn't in the XML (a property the class fills itself), the hover lists only what
+  the directives add; for a `HashMap` it says the order shown isn't the map's.
+
+#### OCC field-level mappings
+
+These are beans of `FieldSetLevelMapping`, usually with `parent="fieldSetLevelMapping"`.
+
+- **Fields:** in a `levelMapping` value, a field goes to its property in `beans.xml` (also one a
+  superclass declares through `extends`, or another extension adds), and its hover shows its
+  type, where it's declared and how often mappings name it. In parentheses
   (`entries(product(code))`) the fields are those of the field's type: the element type of a
   list or set, the component type of an array. Completion offers the fields of the DTO at that
-  depth and its levels. A level name (`BASIC`, `DEFAULT`, `FULL`, or any other a mapping of that
-  DTO defines) goes to the mappings that define it; its hover lists them, as OCC joins the
-  values of every mapping of one DTO per level, or says how OCC makes the level when no mapping
-  defines it (BASIC and DEFAULT from the fields the DTO declares itself, FULL from all of them).
-  A level belongs to one class: a subclass of a DTO has its own. **Find References** on a field,
-  or on a property in `beans.xml`, lists the mappings that name it. A DTO that no `beans.xml`
-  declares is read from its class file in a jar, once the jars are read in the background. A
-  map's parentheses (the key's fields, then the value's), a type variable and a DTO that can't
-  be found aren't followed.
+  depth and its levels.
+- **Levels:** a level name (`BASIC`, `DEFAULT`, `FULL`, or any other a mapping of that DTO
+  defines) goes to the mappings that define it. Its hover lists them, as OCC joins the values of
+  every mapping of one DTO per level, or says how OCC makes the level when no mapping defines it
+  (BASIC and DEFAULT from the fields the DTO declares itself, FULL from all of them). A level
+  belongs to one class: a subclass of a DTO has its own.
+- **Find References** on a field, or on a property in `beans.xml`, lists the mappings that name
+  it.
+- A DTO that no `beans.xml` declares is read from its class file in a jar, once the jars are
+  read in the background. A map's parentheses (the key's fields, then the value's), a type
+  variable and a DTO that can't be found aren't followed.
 
-- Problems in the Spring files of your own extensions (SAP's aren't yours to fix), checked
-  whole, again as they change, once the project's jars are read in the background (about a
-  second on a large project); not while the platform isn't on disk:
-  - a `ref`, `parent`, `depends-on`, `factory-bean`, alias, `<ref bean>`, `<idref bean>`,
-    lookup method or `p:`/`c:` `…-ref` that names no bean or alias of the contexts that read
-    the file (an error; a warning for an alias, which Spring takes until it's used), or one that
-    only some of them have (a warning); the quick fixes offer the closest names of that
-    context. Names every context has without a definition (`messageSource`, `environment`, …)
-    count. A context that reads its XML through a placeholder isn't checked for names: what it
-    holds can't be seen;
-  - an `<import>` of a file that is neither in an extension nor in a jar;
-  - a bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or
-    DTO the build generates; the quick fixes offer classes of the same simple name;
-  - a name used twice in one `<beans>` element: an error for two `<bean>`s, where Spring stops;
-    a warning for `util:` elements, where the later one replaces the earlier. Nested
-    `<beans profile>` elements count on their own; across files, replacing a bean is how SAP's
-    extensions are customized and isn't reported;
-  - a `<property>` or `p:` attribute that no setter of the bean's class (or its parent's) or its
-    supertypes takes, a warning, when every class on the way up can be read: not through a JDK
-    class, Lombok, or a bean a factory makes;
-  - an interceptor mapping's `typeCode` that no loaded extension declares, a warning: the
-    platform only logs it when it starts, and the interceptor never runs. The quick fixes offer
-    the closest type codes.
-  - a field of an OCC field-level mapping that its DTO doesn't have, nor its superclasses (nor a
-    subclass a `SubclassMapping` registers), a warning: OCC reads the values only when a request
-    asks for that level, and then fails it with `Incorrect field:'…'` (a 400 with OCC's default
-    error settings). Checked only when the DTO and every class above it can be read
-    (`beans.xml` or class files); the quick fixes offer the DTO's closest fields. The setting is
-    `hybris.checks.springXml.unknownField`.
-  - a bean or alias of the core context that your file and an extension that isn't yours both
-    define, where neither extension requires the other, a warning. The core context is one
-    context of every loaded extension's files, in load order, and the later definition replaces
-    the earlier; the load order follows `requires-extension` only. So either yours replaces the
-    other one only because your extension happens to load later, or the other one replaces
-    yours and yours isn't used. Adding the other extension to your `extensioninfo.xml` makes
-    yours load later and win. Two of your own extensions defining one name, and web contexts
-    (where the web module's files come first and the addons' after them) aren't checked. The
-    setting is `hybris.checks.springXml.missingDependency`.
+#### Checks of your own Spring files
+
+The Spring files of your own extensions are checked (SAP's aren't yours to fix): whole, again
+as they change, once the project's jars are read in the background (about a second on a large
+project), and not while the platform isn't on disk.
+
+- a `ref`, `parent`, `depends-on`, `factory-bean`, alias, `<ref bean>`, `<idref bean>`,
+  lookup method or `p:`/`c:` `…-ref` that names no bean or alias of the contexts that read
+  the file (an error; a warning for an alias, which Spring takes until it's used), or one that
+  only some of them have (a warning); the quick fixes offer the closest names of that
+  context. Names every context has without a definition (`messageSource`, `environment`, …)
+  count. A context that reads its XML through a placeholder isn't checked for names: what it
+  holds can't be seen;
+- an `<import>` of a file that is neither in an extension nor in a jar;
+- a bean `class` that is in no source folder, jar or class folder, and isn't a Model, enum or
+  DTO the build generates; the quick fixes offer classes of the same simple name;
+- a name used twice in one `<beans>` element: an error for two `<bean>`s, where Spring stops;
+  a warning for `util:` elements, where the later one replaces the earlier. Nested
+  `<beans profile>` elements count on their own; across files, replacing a bean is how SAP's
+  extensions are customized and isn't reported;
+- a `<property>` or `p:` attribute that no setter of the bean's class (or its parent's) or its
+  supertypes takes, a warning, when every class on the way up can be read: not through a JDK
+  class, Lombok, or a bean a factory makes;
+- an interceptor mapping's `typeCode` that no loaded extension declares, a warning: the
+  platform only logs it when it starts, and the interceptor never runs. The quick fixes offer
+  the closest type codes;
+- a field of an OCC field-level mapping that its DTO doesn't have, nor its superclasses (nor a
+  subclass a `SubclassMapping` registers), a warning: OCC reads the values only when a request
+  asks for that level, and then fails it with `Incorrect field:'…'` (a 400 with OCC's default
+  error settings). Checked only when the DTO and every class above it can be read
+  (`beans.xml` or class files); the quick fixes offer the DTO's closest fields. The setting is
+  `hybris.checks.springXml.unknownField`;
+- a bean or alias of the core context that your file and an extension that isn't yours both
+  define, where neither extension requires the other, a warning. The core context is one
+  context of every loaded extension's files, in load order, and the later definition replaces
+  the earlier; the load order follows `requires-extension` only. So either yours replaces the
+  other one only because your extension happens to load later, or the other one replaces
+  yours and yours isn't used. Adding the other extension to your `extensioninfo.xml` makes
+  yours load later and win. Two of your own extensions defining one name, and web contexts
+  (where the web module's files come first and the addons' after them) aren't checked. The
+  setting is `hybris.checks.springXml.missingDependency`.
 
 ### Business processes
 
@@ -510,9 +554,10 @@ nothing, alters no existing column and moves no data.
   query that declares the same name has an alias of its own, which stays. In a file with several
   queries, only the query at the cursor changes. In Java and Groovy strings the query must be
   known whole: all its parts literals, Model constants or constants of the same file, and every
-  place of the alias written in a literal. A query with a variable, a method call, another class's constant or a `${…}` in it,
-  a string appended to or joined into another, and an alias inside a constant's value are
-  refused with the reason: a use of the alias may be in the part that isn't known. The new name
+  place of the alias written in a literal. A query with a variable, a method call, another
+  class's constant or a `${…}` in it, a string appended to or joined into another, and an alias
+  inside a constant's value are refused with the reason: a use of the alias may be in the part
+  that isn't known. The new name
   must be letters, digits and `_`, not a keyword, and not one that would change what a column
   means (another alias of the query, or an outer alias the inner query uses). F2 elsewhere in a
   query says that only an alias can be renamed there. A type used without an alias
@@ -523,9 +568,9 @@ nothing, alters no existing column and moves no data.
   (`"… WHERE {code} = '" + code + "'"`, `"… > " + years`, an IN list, a LIKE pattern, a Groovy
   `'${code}'`) is a hint (`joinedValue`): every value makes a new query text, which FlexibleSearch
   translates to SQL again and keeps in its cache of translations (`cache.flexiblesearchquery`,
-  10,000 texts in the platform's `advanced.properties`), pushing others out; and a value that comes from outside can
-  change the query. A `?parameter` keeps one text and can't. A joined part elsewhere (a type, a
-  whole condition, an ORDER BY), a Model constant, a constant of the same file and a name that
+  10,000 texts in the platform's `advanced.properties`), pushing others out; and a value that
+  comes from outside can change the query. A `?parameter` keeps one text and can't. A joined
+  part elsewhere (a type, a whole condition, an ORDER BY), a Model constant, a constant of the same file and a name that
   looks like another class's constant (`ShopConstants.DEFAULT_CODE`) aren't reported; for a
   PK (`product.getPk()`) the hint leaves out the part about changing the query. A string literal
   compared with an attribute (`{code} = 'abc'`, `IN ('A', 'B')`) is a hint too (`literalValue`),
@@ -709,6 +754,23 @@ published there at all.
 
 ### Checks
 
+There are 112 checks, in eleven kinds. `hybris-check --list-checks` prints each one with its
+default severity and its setting.
+
+| Kind | Checks | What it covers |
+|---|---|---|
+| `configuration` | 8 | `localextensions.xml` and `extensioninfo.xml` |
+| `itemsXml` | 21 | Types, attributes, deployments and relations in `items.xml` |
+| `beansXml` | 10 | Beans, enums and properties in `beans.xml` |
+| `springXml` | 9 | The Spring files of your own extensions |
+| `impex` | 17 | Headers, values, macros, document ids, classes and job beans in ImpEx |
+| `flexibleSearch` | 13 | FlexibleSearch and Polyglot queries, in files and in Java and Groovy strings |
+| `businessProcess` | 5 | Nodes and action beans of process definitions |
+| `backoffice` | 7 | Backoffice config and widgets files |
+| `properties` | 2 | Configuration properties |
+| `localization` | 6 | Type localization files |
+| `typeSystemChanges` | 14 | What the branch changes in `items.xml` against its base |
+
 `hybris.checks.scope`: `openFiles` (default) checks ImpEx, query, business process and Groovy
 files while they're open; `customExtensions` also checks every ImpEx, query, loaded process and
 Groovy file of your own extensions in the background, so the Problems view lists them, and again
@@ -824,8 +886,8 @@ node hybris-check.js path/to/repository
 
 ```text
 core-customize/hybris/bin/custom/shop/shopcore/resources/impex/products.impex:12:15: error: Unknown type "Prodcut" [impex.unknown-type]
-core-customize/hybris/bin/custom/shop/shopcore/resources/shopcore-spring.xml:40:18: warning: No Spring bean or alias "warrantyDao" in the core context [springXml.unknown-bean]
-1 error, 1 warning, 0 infos in 2 files; 184 extensions, 9.4 s
+core-customize/hybris/bin/custom/shop/shopcore/resources/shopcore/processes/warranty-process.xml:9:38: warning: No Spring bean or alias "checkWarantyAction" in the core context [businessProcess.unknown-bean]
+1 error, 1 warning, 0 infos in 2 files; 184 extensions, 5.1 s
 ```
 
 `hybris-check [folder] [options]`. The folder is the current one by default. The installation
@@ -867,7 +929,8 @@ What it reports, and how that differs from the Problems view:
   loaded process and Groovy file of your own extensions.
 - Also the queries in the strings of your own Java files (their source folders, not `gensrc`).
   The editor checks a Java file only while it's open; the command line checks them all, as if each
-  were open. `--no-java` leaves them out (on a project with 5,500 own Java files it saves 1.3 s).
+  were open. `--no-java` leaves them out, which saves little: a second thread checks them while
+  the rest is read (0.2 s on a project with 5,500 own Java files).
 - The review of type system changes against the base branch (the `typeSystemChanges` checks) only
   with `--changed`, since it needs git. The editor shows it in a trusted workspace.
 - Syntax errors of ImpEx and queries are reported as `<kind>.syntax`, as errors.
@@ -1066,8 +1129,8 @@ no resources, prompts or logging.
   icons), so `[xml]` settings and other extensions that work on `xml` only don't apply to them.
   To keep one as plain XML: `"files.associations": { "*-items.xml": "xml" }` (or
   `*-beans.xml`, `*-process.xml`, `*Process.xml`).
-- Not tried on Windows yet. Paths, drive letters and the ant command (`setantenv.bat`,
-  `ant.bat`) are handled, but haven't been run there.
+- Tried on macOS only. On Windows, paths, drive letters and the ant command (`setantenv.bat`,
+  `ant.bat`) are handled, but haven't been run there; Linux hasn't been tried either.
 - Ant's test targets don't compile; build first, or turn on `hybris.tests.buildFirst`.
 - Tests in a Backoffice extension's `backoffice/testsrc` aren't listed in the Test Explorer, so
   Run Tests of Changed Classes doesn't pick them. `@TestFactory` and `@TestTemplate` methods
@@ -1100,8 +1163,9 @@ no resources, prompts or logging.
   extensions change in SAP's files, or `ordered` (listed, not reported). Only `items.xml` files of
   extensions on disk are compared; a file renamed or moved counts as removed and added. In an
   untrusted workspace it's off.
-- The MCP server was tried with its own test client and a script, not yet with Claude Code or
-  VS Code's agent mode answering a person's question. VS Code asks the extension for the server;
-  starting it from VS Code's MCP list wasn't tried. It answers for one installation per call.
+- The MCP server was tried with its own test client on two real projects, and with Claude Code
+  on the test project (it answered two questions through the tools), not with VS Code's agent
+  mode. VS Code asks the extension for the server; starting it from VS Code's MCP list wasn't
+  tried. It answers for one installation per call.
 - On the first start (no cache yet), the components and configuration classes in SAP's jars
   are read after the project loads; beans from them resolve a moment later.

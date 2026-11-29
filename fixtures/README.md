@@ -204,3 +204,12 @@ persistence (`terms`, from dynamic) and `localized:` (`name`); changes `Warranty
 mandatory and `Warranty.code` unique; adds a unique index (`warrantyCodeIdx`); makes
 `Product2WarrantyRelation` one-to-many and renames both its ends; and renames
 `Product.guaranteeYears` to `warrantyYears`.
+
+## `compiled/`
+
+The sources of what `shop/` has only compiled, all our own: the classes of
+`commercefacadesserver.jar` and of `commerceservices/classes`, stand-ins for Spring's
+annotations (`stubs`, which don't go into the output), the Spring XML that goes into the jar
+(`commercefacades-resources`), and the widgets schema and widget definitions of the Backoffice
+stub's jar (`backoffice-resources`). `build.sh` compiles and packs them into `shop/` (it needs a
+JDK). Run it after changing them, and commit what it writes.

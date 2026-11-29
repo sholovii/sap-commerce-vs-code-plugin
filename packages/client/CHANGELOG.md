@@ -4,6 +4,12 @@ One minor version per phase of the plan.
 
 ## 0.18.0
 
+- Configuration properties, what Spring assembles from your beans, a review of a branch's type
+  system changes, a process flow view, and the checks without VS Code. The rest is below, by
+  area.
+
+### Type system
+
 - Review of type system changes against the base branch: **SAP Commerce: Review Type System
   Changes** lists per extension what the branch changes in items.xml (types, attributes,
   relations, enum values and indexes added, changed and removed, each a link), uncommitted
@@ -14,6 +20,15 @@ One minor version per phase of the plan.
   what removals leave in the database and an attribute made mandatory. The base comes from
   `origin/HEAD` (else main, master, develop) or `hybris.review.baseBranch`; git runs only in a
   trusted workspace.
+- Type hierarchy: VS Code's Type Hierarchy view for item types, relations and enums, from a
+  type's name in `items.xml`, ImpEx, a query file or Backoffice config: supertypes and subtypes
+  as the extensions merge them, one item per type with the extension that creates it and the
+  ones that extend it. In Java, where Red Hat Java keeps its own Type Hierarchy, **SAP
+  Commerce: Show Item Type Hierarchy** opens the view on the item type of a Model class or of a
+  type in a query string.
+
+### Configuration properties
+
 - Configuration properties: Go to Definition from `Config.getParameter("…")`,
   `getConfiguration().getString("…")`, `@Value("${…}")`, `${…}` in Spring XML and `$config-` in
   ImpEx to the value that wins, and a hover with every file that sets the key, in the order the
@@ -28,6 +43,9 @@ One minor version per phase of the plan.
   `NN-local.properties`, as the platform reads them.
 - Links in properties files work with Language Support for Java installed too (it gives them a
   language of its own).
+
+### Spring
+
 - Interceptors: the hover of a type in items.xml and of its Model class lists the interceptors
   that run for it, by kind and in the order they run, with those of its supertypes and what a
   mapping's `replacedInterceptors` takes out. An `InterceptorMapping`'s `typeCode` goes to the
@@ -51,6 +69,23 @@ One minor version per phase of the plan.
   context that declares the post processors change a core bean when the web application starts;
   the hover shows that apart, and says when a directive changes nothing. What a directive adds
   to a converter's `populators` is in the converter's populators too.
+- OCC field-level mappings (`FieldSetLevelMapping` beans): in a `levelMapping` value, a field goes
+  to its property in beans.xml (through `extends`; in parentheses, to the property type's DTO,
+  also a list's element type), has a hover and completes with the fields and levels of the DTO
+  at that depth; a level name goes to the mappings that define it, and its hover lists them.
+  Find References on a property in beans.xml lists the mappings that name it. A DTO only a jar
+  has is read from its class file.
+- Check `springXml.unknownField`: a mapping field the DTO and its superclasses don't have, which
+  makes OCC fail every request that reaches that level (`Incorrect field:'…'`), with the closest
+  fields as quick fixes.
+- A Spring check of definitions the load order decides (`springXml.missingDependency`, a
+  warning): a bean or alias of the core context that your file and an extension that isn't
+  yours both define, where neither requires the other. Yours wins only because your extension
+  happens to load later, or the other one wins and yours isn't used; requiring the other
+  extension makes yours win.
+
+### ImpEx
+
 - ImpEx document ids: Go to Definition from a `&name` use to the row that defines the id (also
   one further down), Find References, highlights, Rename (F2) of an id or a `&name` column in
   the file, and the ids in the outline. Checks: an id no row of the file defines, and one id
@@ -71,46 +106,9 @@ One minor version per phase of the plan.
   command palette. Values move with their header, quoted and multi-line values whole; a
   formatted block stays formatted; a block where it can't be done safely isn't changed, and a
   message says why.
-- Type localization files (`resources/localization/<extension>-locales_<language>.properties`):
-  in a key, Go to Definition to the type, attribute or enum value in items.xml, a hover with what
-  it names and its value in each language, Find References to the same key in the other files,
-  and completion of types, attributes, enum values and `name`/`description`. In items.xml, Find
-  References on a type, attribute or enum value lists its keys, and the hover shows its names.
-  Keys are matched in any case, and an attribute takes its supertype's key, as the platform reads
-  them.
-- Checks of localization files (kind `localization`): a key whose type or attribute (or enum
-  value) doesn't exist, a key twice in one file, a file whose name doesn't start with its
-  extension's name (never read), and an enum value's `.description` (information). Item types,
-  enums and attributes of your own items.xml without a name in any language (`missingName`):
-  off by default.
-- A check can be off by default: `default` leaves it off, a severity turns it on.
-- OCC field-level mappings (`FieldSetLevelMapping` beans): in a `levelMapping` value, a field goes
-  to its property in beans.xml (through `extends`; in parentheses, to the property type's DTO,
-  also a list's element type), has a hover and completes with the fields and levels of the DTO
-  at that depth; a level name goes to the mappings that define it, and its hover lists them.
-  Find References on a property in beans.xml lists the mappings that name it. A DTO only a jar
-  has is read from its class file.
-- Check `springXml.unknownField`: a mapping field the DTO and its superclasses don't have, which
-  makes OCC fail every request that reaches that level (`Incorrect field:'…'`), with the closest
-  fields as quick fixes.
-- Tests: JUnit 5 classes get their results (the platform's JUnit 5 launcher names methods
-  `name()`, which were missed), `@ParameterizedTest` and `@RepeatedTest` methods are listed, and a
-  JUnit 5 class without results says that `tests.runner.legacy=true` leaves it out. A method the
-  report doesn't have is an error with a message, not a test with no result.
-- Debug profiles for ant runs, one per test kind: the test JVM waits for a debugger on a free
-  port (a JDWP agent added to `standalone.javaoptions`, kept as the properties set it), and
-  Debugger for Java attaches when it listens. Integration tests can be debugged now.
-- **SAP Commerce: Run Tests of Changed Classes**: the tests of the Java files the branch changed
-  against its base (`hybris.review.baseBranch`, as the review uses it), uncommitted files
-  included: a changed test, and `FooTest`, `FooUnitTest` or `FooIntegrationTest` for a changed
-  `Foo` in its extension.
-- **SAP Commerce: Go to Test or Class**: from a class to its test by those names, and back.
-- Type hierarchy: VS Code's Type Hierarchy view for item types, relations and enums, from a
-  type's name in `items.xml`, ImpEx, a query file or Backoffice config: supertypes and subtypes
-  as the extensions merge them, one item per type with the extension that creates it and the
-  ones that extend it. In Java, where Red Hat Java keeps its own Type Hierarchy, **SAP
-  Commerce: Show Item Type Hierarchy** opens the view on the item type of a Model class or of a
-  type in a query string.
+
+### FlexibleSearch
+
 - Queries in Groovy scripts and tests: the checks, Go to Definition, Find References, hover,
   completion and the Type Hierarchy of queries in Java strings, in `.groovy` files: in single,
   double and triple-quoted strings and slashy ones, joined with `+` or appended to a
@@ -129,11 +127,25 @@ One minor version per phase of the plan.
   translate and cache for every value and, from outside, can change the query; and, off by
   default, a string literal compared with an attribute in Java (`literalValue`). Not in query
   files.
-- A Spring check of definitions the load order decides (`springXml.missingDependency`, a
-  warning): a bean or alias of the core context that your file and an extension that isn't
-  yours both define, where neither requires the other. Yours wins only because your extension
-  happens to load later, or the other one wins and yours isn't used; requiring the other
-  extension makes yours win.
+
+### Type localization files
+
+- Type localization files (`resources/localization/<extension>-locales_<language>.properties`):
+  in a key, Go to Definition to the type, attribute or enum value in items.xml, a hover with what
+  it names and its value in each language, Find References to the same key in the other files,
+  and completion of types, attributes, enum values and `name`/`description`. In items.xml, Find
+  References on a type, attribute or enum value lists its keys, and the hover shows its names.
+  Keys are matched in any case, and an attribute takes its supertype's key, as the platform reads
+  them.
+- Checks of localization files (kind `localization`): a key whose type or attribute (or enum
+  value) doesn't exist, a key twice in one file, a file whose name doesn't start with its
+  extension's name (never read), and an enum value's `.description` (information). Item types,
+  enums and attributes of your own items.xml without a name in any language (`missingName`):
+  off by default.
+- A check can be off by default: `default` leaves it off, a severity turns it on.
+
+### Business processes
+
 - **SAP Commerce: Show Process Flow**, also a button in the editor's title bar of a business
   process file: a picture of the process beside the editor, top to bottom from the start node.
   Boxes name their kind and have shapes of their own; actions show their bean, waits their
@@ -142,6 +154,8 @@ One minor version per phase of the plan.
   picture follows edits (it keeps the last one while the XML doesn't parse), zooms with the
   wheel and moves by dragging. Laid out by the extension itself; nothing is loaded from the
   network.
+
+### Backoffice
 
 - Backoffice widgets files (`<ext>-backoffice-widgets.xml`, the Backoffice's own
   `backoffice-widgets.xml` and the files they import): Go to Definition, Find References, hover and
@@ -153,6 +167,24 @@ One minor version per phase of the plan.
 - Checks `backoffice.unknownWidget` (a connection or extension naming a widget no widgets file
   declares, with quick fixes) and `backoffice.duplicateWidget` (an id twice in one file). The
   settings section is now **SAP Commerce: Backoffice config and widgets checks**.
+
+### Tests
+
+- Tests: JUnit 5 classes get their results (the platform's JUnit 5 launcher names methods
+  `name()`, which were missed), `@ParameterizedTest` and `@RepeatedTest` methods are listed, and a
+  JUnit 5 class without results says that `tests.runner.legacy=true` leaves it out. A method the
+  report doesn't have is an error with a message, not a test with no result.
+- Debug profiles for ant runs, one per test kind: the test JVM waits for a debugger on a free
+  port (a JDWP agent added to `standalone.javaoptions`, kept as the properties set it), and
+  Debugger for Java attaches when it listens. Integration tests can be debugged now.
+- **SAP Commerce: Run Tests of Changed Classes**: the tests of the Java files the branch changed
+  against its base (`hybris.review.baseBranch`, as the review uses it), uncommitted files
+  included: a changed test, and `FooTest`, `FooUnitTest` or `FooIntegrationTest` for a changed
+  `Foo` in its extension.
+- **SAP Commerce: Go to Test or Class**: from a class to its test by those names, and back.
+
+### Without VS Code
+
 - The checks on a command line: `hybris-check` (`dist/hybris-check.js` in the extension, run with
   `node`) loads the project as the language server does and reports what the Problems view shows
   with `hybris.checks.scope: customExtensions`, with the check settings of `.vscode/settings.json`

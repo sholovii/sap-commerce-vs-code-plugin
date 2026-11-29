@@ -3334,7 +3334,7 @@
           {
             "id": "navigate",
             "title": "Navigate the project",
-            "description": "Cmd+click and hover in items.xml, Spring XML, Java, ImpEx and business processes.\n[Find a Type](command:hybris.findType)",
+            "description": "Cmd+click and hover in items.xml, Spring XML, Java, ImpEx, queries, business processes, properties and Backoffice files.\n[Find a Type](command:hybris.findType)",
             "media": {
               "markdown": "walkthrough/navigate.md"
             },
@@ -3357,7 +3357,7 @@
           {
             "id": "tests",
             "title": "Run tests and ant",
-            "description": "Test Explorer runs your extensions' tests through ant; ant targets are tasks.\n[Open Test Explorer](command:workbench.view.testing.focus)",
+            "description": "Test Explorer runs and debugs your extensions' tests through ant; ant targets are tasks.\n[Open Test Explorer](command:workbench.view.testing.focus)",
             "media": {
               "markdown": "walkthrough/tests.md"
             },

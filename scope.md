@@ -1,7 +1,8 @@
 # VS Code extension for SAP Commerce: scope
 
-Status: agreed scope; the first plan (phases 0–18 in plan.md) is built, and a second round was
-agreed on 2026-11-27 (see "Second round" below). Last updated 2026-11-27.
+Status: agreed scope, all of it built: the first plan (phases 0–18 in plan.md) and the second
+round agreed on 2026-11-27 (phase 19; see "Second round" below). What wasn't tried is in
+plan.md's status line. Last updated 2026-11-29.
 
 ## Goal
 
@@ -17,6 +18,9 @@ Three pillars:
 1. **Navigation**: go to definition, Model and DTO classes, Spring beans to classes and back.
 2. **Language support and validation**: ImpEx, FlexibleSearch, Polyglot Query, XML config files.
 3. **Test running**: unit and integration tests from VS Code.
+
+The second round added a fourth: the same checks and indexes **without VS Code**, as a command
+line for pipelines and as MCP tools for agents.
 
 Guiding rule: everything except test running works from files on disk. No build,
 no running server, and no Java language server is required. That keeps the
@@ -37,13 +41,14 @@ editor, so it can be browsed but not changed by accident.
 - IntelliJ-only integrations: JRebel, Kotlin, Ant, Copyright, Angular, JSP, welcome screen.
   JSP and tag files were asked about again on 2026-11-27 and stay out for now, though one
   reference project has about 1,560 of them.
-- Publishing. The repository stays local for now; releases are local VSIX files.
+- Publishing to the Marketplace. Releases are local VSIX files. (The repository was local only
+  at first; it has a remote on GitHub since the second round.)
 
 ## Other extensions we build on
 
 | Extension | Dependency | What we use it for |
 |---|---|---|
-| Red Hat XML (`redhat.vscode-xml`) | Optional | Schema checks, completion and hover from the platform XSDs for `items.xml`, `beans.xml`, `extensioninfo.xml` and `localextensions.xml` (Backoffice config later) |
+| Red Hat XML (`redhat.vscode-xml`) | Optional | Schema checks, completion and hover from the platform XSDs for `items.xml`, `beans.xml`, `extensioninfo.xml` and `localextensions.xml`, and for Backoffice widgets files from the schema in the cockpit jar (Backoffice config isn't hooked up) |
 | Red Hat Java (`redhat.java`) | Optional | Java navigation, opening classes from jars, classpath, test detection, extra links in Java hovers (through its extension API) |
 | Test Runner for Java (`vscjava.vscode-java-test`) | Optional | Test Explorer UI, run and debug single methods. We supply `java.test.config` (`vmArgs`, `classPaths`, `workingDirectory`, `env`) |
 | Debugger for Java (`vscjava.vscode-java-debug`) | Optional, comes with Test Runner | Debugging tests and attaching to a running server |
@@ -151,8 +156,9 @@ Speed on a project with hundreds of extensions, Windows paths, docs, local VSIX 
 
 What was added between the first agreement and this round (business processes, more of Spring,
 checks for Spring XML, settings, VS Code's own features) is in plan.md, phases 8–18. This round
-is plan phase 19; nothing of it is built yet. The guiding rule holds: everything works from the
-files on disk.
+is plan phase 19, and it is built: each chunk's Outcome in plan.md says what was delivered and
+what wasn't tried. The guiding rule held: everything works from the files on disk. (The review
+of type system changes and the tests of changed classes also read git, locally.)
 
 | Feature | What's included | Days |
 |---|---|---|
