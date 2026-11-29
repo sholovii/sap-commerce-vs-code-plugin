@@ -5,6 +5,7 @@
 import * as vscode from 'vscode';
 import type { LanguageClient } from 'vscode-languageclient/node';
 import { GIT_CHANGED, REVIEW_CHANGED, TYPE_SYSTEM_REVIEW_REQUEST, WORKSPACE_TRUSTED } from '@vscode-hybris/server/protocol';
+import { previewLinks } from './reviewLinks';
 
 export const REVIEW_SCHEME = 'hybris-review';
 export const REVIEW_URI = vscode.Uri.from({ scheme: REVIEW_SCHEME, path: '/Type System Changes.md' });
@@ -67,7 +68,7 @@ export function registerTypeSystemReview(context: vscode.ExtensionContext, clien
   );
 
   const update = (markdown: string) => {
-    text = markdown;
+    text = previewLinks(markdown, vscode.workspace.workspaceFolders?.[0]?.uri.fsPath);
     changed.fire(REVIEW_URI);
   };
 
