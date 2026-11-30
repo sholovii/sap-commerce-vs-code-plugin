@@ -14,7 +14,7 @@
   "version": "0.18.0",
   "publisher": "local",
   "private": true,
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.101.0"
   },
