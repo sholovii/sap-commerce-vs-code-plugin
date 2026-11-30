@@ -314,6 +314,14 @@ describe('rename', () => {
     expect(prepareRename({ kind: 'impex', doc }, text.indexOf('Warranty'))).toBeNull();
   });
 
+  it('renames the $country part of $countryProductCatalog, which ImpEx reads as $country and text', () => {
+    const text = '$country=ch\n$productCatalogs=shop-$countryProductCatalog\n';
+    const doc = parseImpex(text);
+    const at = text.indexOf('$countryProductCatalog') + 2;
+    expect(prepareRename({ kind: 'impex', doc }, at)?.placeholder).toBe('country');
+    expect(applyEdits(text, rename({ kind: 'impex', doc }, at, 'nation')!)).toBe('$nation=ch\n$productCatalogs=shop-$nationProductCatalog\n');
+  });
+
   it('renames a process node and what leads to it', () => {
     const text = readFileSync(processFileName, 'utf8');
     const subject = { kind: 'process' as const, definition: parseProcessXml(text)!, text };

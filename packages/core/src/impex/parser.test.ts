@@ -223,6 +223,44 @@ describe('parseImpex variants found in real projects', () => {
     expect(doc.errors).toEqual([]);
   });
 
+  it('reads $countryProductCatalog as $country and text when only $country is defined, as ImpExReader replaces macros', () => {
+    const text = ['$country=ch', '$productCatalogs=shop-$countryProductCatalog', 'INSERT_UPDATE Product;code[unique=true];$countryX;name[$countryLang]'].join('\n');
+    const doc = parseImpex(text);
+    expect(doc.macroUsages.map((u) => `${text.slice(u.span.start, u.span.end)}->${u.name}->${u.definition?.value ?? 'undefined'}`)).toEqual([
+      '$country->country->ch',
+      '$country->country->ch',
+      '$country->country->ch',
+    ]);
+    const columns = doc.blocks[0]!.header.columns;
+    expect(shape(columns[1]!.attribute)).toBe('$countryX{chX}');
+    expect(columns[2]!.attribute!.modifiers.map((m) => `${m.key}=${m.value}<${m.fromMacro}`)).toEqual(['chLang=<country']);
+  });
+
+  it('takes the longest macro name defined above that a usage starts with', () => {
+    const text = ['$catalog=c', '$catalogVersion=cv', '$a=$catalogVersionStaged $catalogId', 'INSERT Product;code;$catalogVersion;$late', '$late=l', '$catalogVersionX=no'].join('\n');
+    const doc = parseImpex(text);
+    expect(doc.macroUsages.map((u) => `${text.slice(u.span.start, u.span.end)}->${u.definition?.value ?? 'undefined'}`)).toEqual([
+      '$catalogVersion->cv',
+      '$catalog->c',
+      '$catalogVersion->cv',
+      '$late->undefined',
+    ]);
+  });
+
+  it("reads a macro's own name in its value as the macro defined above it, as ImpExReader replaces before it defines", () => {
+    const text = ['$a=x', '$a=$a-y', '$ab=$abc'].join('\n');
+    const doc = parseImpex(text);
+    expect(doc.macroUsages.map((u) => `${text.slice(u.span.start, u.span.end)}->${u.definition ? doc.macros.indexOf(u.definition) : 'undefined'}`)).toEqual([
+      '$a->0',
+      '$a->1',
+    ]);
+  });
+
+  it('looks up $config- macros by their whole name', () => {
+    const doc = parseImpex(['$config=x', '$lang=$config-shop.language'].join('\n'));
+    expect(doc.macroUsages.map((u) => `${u.name}->${u.definition ? 'defined' : 'undefined'}`)).toEqual(['config-shop.language->undefined']);
+  });
+
   it('ignores rows and macro padding from spreadsheet exports', () => {
     const doc = parseImpex(['$catalog-id=testCatalog;;;;;;', ';;;;;;', 'INSERT_UPDATE Language;isocode[unique=true];active;;;;;;', ';de;true;;;;;'].join('\n'));
     expect(doc.macros[0]!.value).toBe('testCatalog');

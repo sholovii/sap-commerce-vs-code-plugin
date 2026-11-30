@@ -11,7 +11,8 @@
 //   with `"` is quoted: `""` is a quote, and it may span lines. Outside quotes, `\` at the end of
 //   a line continues the row.
 // Column descriptors: `qualifier(sub,sub(…))[key=value,…][…]`, `@special[…]`, `Type.qualifier`
-// inside references, and `$macro` anywhere, expanded from the macro defined above it.
+// inside references, and `$macro` anywhere, expanded from the macro defined above it (the longest
+// defined name it starts with, see macroDefinitionFor).
 import type { ProblemData } from '../checks';
 import { LineIndex } from '../text';
 
@@ -97,7 +98,9 @@ export interface ImpexMacro {
 }
 
 export interface ImpexMacroUsage {
+  /** The name of the macro it stands for: `country` in `$countryProductCatalog` when only `$country` is defined above. */
   name: string;
+  /** `$` and the name, without the text after it. */
   span: Span;
   /** The definition in effect at the usage, if any. */
   definition?: ImpexMacro;
@@ -289,10 +292,15 @@ export function parseImpex(text: string): ImpexDocument {
     doc.errors.sort((a, b) => a.span.start - b.span.start);
   }
 
-  // Each usage sees the latest definition above it.
+  // Each usage stands for a macro defined above it; `$countryProductCatalog` may be `$country` and text.
   for (const usage of doc.macroUsages) {
-    const definition = latestDefinition(doc, usage.name, usage.span.start);
-    if (definition) usage.definition = definition;
+    const definition = macroDefinitionFor(doc, usage.name, usage.span.start);
+    if (!definition) continue;
+    usage.definition = definition;
+    if (definition.name.length < usage.name.length) {
+      usage.name = definition.name;
+      usage.span = { start: usage.span.start, end: usage.span.start + 1 + definition.name.length };
+    }
   }
   for (const block of doc.blocks) {
     const header = block.header;
@@ -350,11 +358,12 @@ function expandModifierMacros(doc: ImpexDocument, modifiers: ImpexModifier[], of
   return modifiers.flatMap((modifier) => {
     const name = /^\$([A-Za-z_][\w-]*)$/.exec(modifier.key)?.[1];
     if (!name || modifier.valueSpan.end > modifier.valueSpan.start || name.startsWith('config-')) return [modifier];
-    const definition = latestDefinition(doc, name, offset);
+    const definition = macroDefinitionFor(doc, name, offset);
     if (!definition) return [modifier];
-    const value = definition.value.startsWith('[') ? definition.value : `[${definition.value}]`;
+    const text = macroText(definition, name);
+    const value = text.startsWith('[') ? text : `[${text}]`;
     const reader = new DescriptorReader({ ...doc, text: value, errors: [], macroUsages: [] }, value.length);
-    return reader.modifierGroups().map((m) => ({ ...m, keySpan: modifier.keySpan, valueSpan: modifier.keySpan, fromMacro: name }));
+    return reader.modifierGroups().map((m) => ({ ...m, keySpan: modifier.keySpan, valueSpan: modifier.keySpan, fromMacro: definition.name }));
   });
 }
 
@@ -635,22 +644,38 @@ function collectUsages(doc: ImpexDocument, start: number, end: number, where: Im
   }
 }
 
-function latestDefinition(doc: ImpexDocument, name: string, offset: number): ImpexMacro | undefined {
+/**
+ * The macro that `$name` at `offset` stands for, as ImpExReader reads it (impexserver.jar, 2211):
+ * it keeps the macros defined so far longest name first and replaces each one as plain text, so
+ * with only `$country` defined, `$countryProductCatalog` is `$country` followed by
+ * `ProductCatalog`. That's the latest definition of the longest defined name that `name` starts
+ * with. It replaces the macros in a definition's value before it adds the definition, so only
+ * definitions that end before `offset` count: `$a=$a-x` reads the `$a` defined above it.
+ * `$config-` names are looked up whole.
+ */
+export function macroDefinitionFor(doc: ImpexDocument, name: string, offset: number): ImpexMacro | undefined {
+  const whole = name.startsWith('config-');
   let found: ImpexMacro | undefined;
   for (const macro of doc.macros) {
-    if (macro.span.start >= offset) break;
-    if (macro.name === name) found = macro;
+    if (macro.span.end > offset) break;
+    const fits = whole ? macro.name === name : name.startsWith(macro.name);
+    if (fits && (!found || macro.name.length >= found.name.length)) found = macro;
   }
   return found;
+}
+
+/** What `$name` reads as: the value of the macro it stands for, then the rest of the name. */
+export function macroText(definition: ImpexMacro, name: string): string {
+  return definition.value + name.slice(definition.name.length);
 }
 
 /** Reads a macro reference's value as a descriptor; spans in the expansion point at the reference. */
 function expand(doc: ImpexDocument, attribute: ImpexAttribute, depth: number): void {
   for (const child of attribute.children) expand(doc, child, depth);
   if (attribute.kind !== 'macro' || depth >= MAX_EXPANSION_DEPTH || attribute.name.startsWith('config-')) return;
-  const definition = latestDefinition(doc, attribute.name, attribute.span.start);
+  const definition = macroDefinitionFor(doc, attribute.name, attribute.span.start);
   if (!definition) return;
-  const value = definition.value;
+  const value = macroText(definition, attribute.name);
   const scratch: ImpexDocument = { ...doc, text: value, errors: [], macroUsages: [] };
   const reader = new DescriptorReader(scratch, value.length);
   const parsed = reader.descriptor();

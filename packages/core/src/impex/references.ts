@@ -5,7 +5,7 @@
 // and a Trigger's `cronExpression`. Values given by a macro are read from the macro; an empty
 // value takes the column's `default=`.
 import type { TypeIndex } from '../typeSystem/typeIndex';
-import type { ImpexColumn, ImpexDocument, ImpexHeader, ImpexModifier, Span } from './parser';
+import { macroDefinitionFor, macroText, type ImpexColumn, type ImpexDocument, type ImpexHeader, type ImpexModifier, type Span } from './parser';
 import { effectiveModifiers, headerTypeCode } from './resolve';
 
 export interface ImpexClassReference {
@@ -36,13 +36,13 @@ const JAVA_CLASS = /^[A-Za-z_$][\w$]*(\.[A-Za-z_$][\w$]*)+$/;
 const classCache = new WeakMap<ImpexDocument, ImpexClassReference[]>();
 const valueCache = new WeakMap<ImpexDocument, { types: TypeIndex; refs: ImpexValueReference[] }>();
 
-/** The value of a modifier, or of the macro it names in full (`[translator=$translator]`). */
+/** The value of a modifier, or what the macro it consists of reads as (`[translator=$translator]`). */
 function modifierValue(doc: ImpexDocument, modifier: ImpexModifier, offset: number): { value: string; viaMacro: boolean } {
   const value = modifier.value.trim();
   const name = /^\$([A-Za-z_][\w-]*)$/.exec(value)?.[1];
   if (!name || name.startsWith('config-')) return { value, viaMacro: Boolean(modifier.fromMacro) };
-  const definition = doc.macros.filter((m) => m.name === name && m.span.start < offset).at(-1);
-  return { value: definition?.value.trim() ?? value, viaMacro: true };
+  const definition = macroDefinitionFor(doc, name, offset);
+  return { value: definition ? macroText(definition, name).trim() : value, viaMacro: true };
 }
 
 export function impexClassReferences(doc: ImpexDocument): ImpexClassReference[] {

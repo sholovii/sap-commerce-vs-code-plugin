@@ -1,7 +1,7 @@
 // What the parts of an ImpEx header mean in the type system: an attribute, the type a reference
 // points to, the modifiers that apply to a column, the header's type.
 import type { InheritedAttribute, TypeIndex, TypeInfo } from '../typeSystem/typeIndex';
-import type { ImpexAttribute, ImpexColumn, ImpexDocument, ImpexHeader, ImpexModifier } from './parser';
+import { macroDefinitionFor, macroText, type ImpexAttribute, type ImpexColumn, type ImpexDocument, type ImpexHeader, type ImpexModifier } from './parser';
 
 export interface ResolvedNode {
   node: ImpexAttribute;
@@ -77,8 +77,8 @@ export function effectiveModifiers(node: ImpexAttribute): ImpexModifier[] {
 export function headerTypeCode(doc: ImpexDocument, header: ImpexHeader): string | undefined {
   if (!header.typeCode.startsWith('$')) return header.typeCode;
   const name = header.typeCode.slice(1);
-  const definition = doc.macros.filter((m) => m.name === name && m.span.start < header.span.start).at(-1);
-  return definition?.value.trim() || undefined;
+  const definition = macroDefinitionFor(doc, name, header.span.start);
+  return (definition && macroText(definition, name).trim()) || undefined;
 }
 
 /** The header's type, read through a macro if needed. */

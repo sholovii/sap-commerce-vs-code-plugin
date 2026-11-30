@@ -91,6 +91,17 @@ describe('validateImpex', () => {
     expect(problems('UPDATE Warranty;code[$u];years')).toEqual(['warning unknown-macro $u']);
   });
 
+  it("doesn't report $countryProductCatalog when $country is defined above: ImpEx reads it as ch followed by ProductCatalog", () => {
+    expect(problems(['$country=ch', '$productCatalogs=shop-$countryProductCatalog', 'INSERT_UPDATE Warranty;code[unique=true];name[lang=$countryLang]'].join('\n'))).toEqual([
+      'hint unused-macro productCatalogs (unnecessary)',
+    ]);
+    expect(problems(['$productCatalogs=shop-$countryProductCatalog', '$country=ch'].join('\n'))).toEqual([
+      'warning unknown-macro $countryProductCatalog',
+      'hint unused-macro productCatalogs (unnecessary)',
+      'hint unused-macro country (unnecessary)',
+    ]);
+  });
+
   it('resolves a header type given as a macro', () => {
     const text = ['$type=Warranty', 'INSERT_UPDATE $type;code[unique=true];colour', 'INSERT_UPDATE $other;code[unique=true]'].join('\n');
     const doc = parseImpex(text);
