@@ -250,7 +250,7 @@ describe('requests by kind of file', () => {
     ]);
     expect(await symbols(await server.open(`${shopcore}/resources/shopcore/processes/warranty-process.xml`))).toEqual(['warranty-process']);
     const spring = await server.open(`${shopcore}/resources/shopcore-spring.xml`);
-    expect(await symbols(spring)).toHaveLength(29);
+    expect(await symbols(spring)).toHaveLength(34);
     await spring.close();
     expect(await symbols(await server.open(`${shopcore}/resources/queries/warranties-by-type.fxs`))).toBeNull();
     // Decided from the text alone: a Spring file outside every installation has an outline too.
@@ -451,7 +451,7 @@ describe('requests by kind of file', () => {
 
 describe('the lenses on injected beans', () => {
   const job = `${shopcore}/src/com/example/shop/core/warranty/impl/WarrantyReminderJob.java`;
-  const all = [
+  const byName = [
     'Spring bean: warrantyReminderJob',
     'Spring bean: defaultWarrantyService',
     'Spring bean: warrantyNotifier',
@@ -459,30 +459,55 @@ describe('the lenses on injected beans', () => {
     'Spring bean: defaultWarrantyChecks',
     'Spring bean: warrantyChannels',
   ];
+  // The two fields no bean name answers (one of them named after a bean of another class) get theirs by type.
+  const byType = [...byName.slice(0, 4), 'Spring bean: defaultWarrantyService', 'Spring bean: warrantyNotifier', ...byName.slice(4)];
 
   afterAll(async () => {
     await server?.stop();
   });
 
-  it('are left out when the setting is off at start, and come back when it is turned on', async () => {
+  it('are left out when the setting is off at start, come back when it is turned on, and by type once those are read', async () => {
     server = await startServer({ initializationOptions: { injectedBeanLens: false }, capabilities: { workspace: { codeLens: { refreshSupport: true } } } });
     let refreshes = 0;
     server.client.onRequest(CodeLensRefreshRequest.type, () => void refreshes++);
+    await server.settled();
     const document = await server.open(job);
     expect(await lenses(document)).toEqual(['Spring bean: warrantyReminderJob']);
     await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { java: { injectedBeanLens: true } } } });
     await server.settled();
-    // The project reads the classes' supertypes, so the field whose bean is of another class has none.
-    expect(await lenses(document)).toEqual(all);
     expect(refreshes).toBe(1);
+    // The beans by type aren't read yet: the lenses by name at once, and the beans by type read in the background.
+    expect(await lenses(document)).toEqual(byName);
+    await server.settled();
+    // Read: the client is asked again, and gets the lenses by type.
+    expect(refreshes).toBe(2);
+    expect(await lenses(document)).toEqual(byType);
+    await server.settled();
+    expect(refreshes).toBe(2);
     // Other settings changing ask for nothing.
     await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: {}, java: { injectedBeanLens: true } } } });
     await server.settled();
-    expect(refreshes).toBe(1);
+    expect(refreshes).toBe(2);
     await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { java: { injectedBeanLens: false } } } });
     await server.settled();
     expect(await lenses(document)).toEqual(['Spring bean: warrantyReminderJob']);
-    expect(refreshes).toBe(2);
+    expect(refreshes).toBe(3);
+  });
+
+  it('are read by type again after the Spring index changes, and the client asked again', async () => {
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { java: { injectedBeanLens: true } } } });
+    await server.settled();
+    let refreshes = 0;
+    server.client.onRequest(CodeLensRefreshRequest.type, () => void refreshes++);
+    const document = await server.open(job);
+    expect(await lenses(document)).toEqual(byType);
+    // A Spring file saved: a new Spring index, so the beans by type are read again.
+    await server.filesChanged([{ file: `${shopcore}/resources/shopcore-spring.xml`, type: FileChangeType.Changed }]);
+    await server.settled();
+    expect(await lenses(document)).toEqual(byName);
+    await server.settled();
+    expect(refreshes).toBe(1);
+    expect(await lenses(document)).toEqual(byType);
   });
 });
 

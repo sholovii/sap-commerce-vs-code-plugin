@@ -10,6 +10,7 @@ import {
   CONFIGURATION,
   defaultBeanName,
   IMPORT,
+  PRIMARY,
   IMPORT_RESOURCE,
   STEREOTYPES,
   type JavaBeanMethod,
@@ -308,9 +309,11 @@ export function parseClassFile(data: Buffer): JavaClassInfo | null {
       u2();
       const name = utf8[u2()] ?? '';
       const descriptor = utf8[u2()] ?? '';
-      const bean = attributes().find((a) => a.type === BEAN);
+      const methodAnnotations = attributes();
+      const bean = methodAnnotations.find((a) => a.type === BEAN);
       if (!bean) continue;
       const method: JavaBeanMethod = { method: name, names: strings(bean.values.get('name') ?? bean.values.get('value')) };
+      if (methodAnnotations.some((a) => a.type === PRIMARY)) method.primary = true;
       const returnType = descriptorType(descriptor.slice(descriptor.indexOf(')') + 1));
       if (returnType) method.className = returnType;
       beanMethods.push(method);
@@ -349,6 +352,7 @@ export function parseClassFile(data: Buffer): JavaClassInfo | null {
       const isAdvice = stereotype.type === CONTROLLER_ADVICE || STEREOTYPES[stereotype.type]!.includes(CONTROLLER_ADVICE);
       const given = stereotype.values.get(isAdvice ? 'name' : 'value');
       info.name = typeof given === 'string' && given ? given : defaultBeanName(self.slice(self.lastIndexOf('.') + 1));
+      if (annotations.some((a) => a.type === PRIMARY)) info.primary = true;
     }
     if (isConfiguration) info.configuration = configuration;
     return info;

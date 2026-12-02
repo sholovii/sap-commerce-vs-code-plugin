@@ -9,8 +9,14 @@ One minor version per phase of the plan.
   the class runs in (a web module's web context, an addon's storefront, the Backoffice), aliases
   followed. `@Resource` takes its `name`, the field's name or the setter's property; `@Autowired`
   and `@Inject` the `@Qualifier`, or the field's or parameter's name when that bean may be of the
-  field's type. No bean of the name: no lens. The setting `hybris.java.injectedBeanLens` turns
-  them off.
+  field's type. The setting `hybris.java.injectedBeanLens` turns them off.
+- Where no bean of the name is taken (and for a bare `@Resource` whose name no bean has), the lens
+  goes by type: the one bean of the field's type in the context and its parents, the primary one
+  of several, or `Spring beans: N` to peek at them all. For `@Autowired`, a primary bean of the
+  type now beats the bean named as the field. Spring XML's `primary="true"` and
+  `autowire-candidate="false"` and `@Primary` on components and `@Bean` methods are read. The
+  beans by type are read in the background when a lens first needs them; the lenses go by name
+  until then. The caches are written anew once.
 
 ## 0.18.0
 

@@ -128,4 +128,11 @@
 	<bean id="warrantyClaimProcessDefinitionResource" class="de.hybris.platform.processengine.definition.ProcessDefinitionResource">
 		<property name="resource" value="classpath:/shopcore/processes/warranty-claim-process.xml"/>
 	</bean>
+
+	<!-- Found by type for WarrantyClaimService's fields: one of a type, two of a type, one primary of two. -->
+	<bean id="defaultWarrantyClaimHandler" class="com.example.shop.core.warranty.impl.DefaultWarrantyClaimHandler"/>
+	<bean id="csvWarrantyExporter" class="com.example.shop.core.warranty.impl.FileWarrantyExporter" p:format="csv"/>
+	<bean id="xmlWarrantyExporter" class="com.example.shop.core.warranty.impl.FileWarrantyExporter" p:format="xml"/>
+	<bean id="plainWarrantyLabeler" class="com.example.shop.core.warranty.impl.PlainWarrantyLabeler"/>
+	<bean id="shopWarrantyLabeler" class="com.example.shop.core.warranty.impl.ShopWarrantyLabeler" primary="true"/>
 </beans>

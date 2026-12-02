@@ -224,7 +224,7 @@
           "hybris.java.injectedBeanLens": {
             "type": "boolean",
             "default": true,
-            "markdownDescription": "A code lens `Spring bean: <id>` above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`), to the bean of the name Spring looks up in the context the class runs in. The lenses on classes stay when this is off."
+            "markdownDescription": "A code lens `Spring bean: <id>` above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`), to the bean Spring injects there in the context the class runs in: by name, else by type. The lenses on classes stay when this is off."
           },
           "hybris.java.sourcesRepository": {
             "type": "string",

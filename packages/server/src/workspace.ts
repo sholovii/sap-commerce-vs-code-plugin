@@ -34,6 +34,8 @@ import {
   interceptorKinds,
   PopulatorIndex,
   MergeDirectiveIndex,
+  buildBeanTypeIndex,
+  type BeanTypeIndex,
   FieldMappingIndex,
   type InterceptorKinds,
   type BeansFile,
@@ -60,7 +62,7 @@ import { PropertyUseIndex } from './propertyUses';
 const OPTIONAL_PROPERTIES_FILE = /^\d{2}-local\.properties$/;
 
 /** Bump when what the parsers produce changes, so caches written by an older build are dropped. */
-const CACHE_FORMAT = 15;
+const CACHE_FORMAT = 16;
 
 /** Text of files open in the editor, which may differ from what's on disk. */
 export type OpenDocumentText = (file: string) => string | undefined;
@@ -177,6 +179,14 @@ export class ProjectState {
   private interceptorIndex: InterceptorIndex | undefined;
   /** The converters and populators of the Spring index it was made from. */
   private populatorIndex: PopulatorIndex | undefined;
+  /**
+   * The beans of each context by type, for the lenses on injected fields: built in the background
+   * (buildBeanTypesInBackground) once a lens asks for it, current while the Spring index, the jars'
+   * classes and every class it read are the ones it was made from.
+   */
+  private beanTypeIndex: { index: BeanTypeIndex; members: ClassMembersIndex; jars: JarContents } | undefined;
+  /** A lens asked for the beans by type while there was no current index. */
+  private beanTypesAsked = false;
   /** OCC's field-level mappings, with what they were made from (the DTOs come from beans.xml and the jars' classes). */
   private fieldMappingIndex: { index: FieldMappingIndex; jars: JarContents | undefined; members: ClassMembersIndex } | undefined;
   /** The classes of every source folder: read in the background after the jars (or when first asked for), kept up to date as Java files come and go. */
@@ -345,6 +355,8 @@ export class ProjectState {
       if (file.endsWith('.java')) {
         // A component scan may find a new class, lose one, or see a bean renamed.
         if (this.javaFileChanged(file, change)) indexes.add('spring');
+        // A class the beans by type were read from: its supertypes may be others now.
+        this.javaClassChanged(file);
         // A property read or no longer read.
         if (this.propertyUses.changed(file, change)) problems = true;
         continue;
@@ -417,6 +429,12 @@ export class ProjectState {
     if (indexes.has('types')) this.rebuildTypes();
     if (indexes.has('beans')) this.rebuildBeans();
     if (indexes.has('spring')) this.rebuildSpring();
+  }
+
+  /** Drops the beans by type when they were read from the class of a Java file. */
+  javaClassChanged(file: string): void {
+    const className = this.beanTypeIndex && this.java.qualifiedNameOf(file);
+    if (className && this.beanTypeIndex!.index.classes.has(className)) this.beanTypeIndex = undefined;
   }
 
   /** Whether a Java file is in a package a component scan looks at. */
@@ -618,6 +636,41 @@ export class ProjectState {
   /** A class's direct superclass and interfaces; undefined when it can't be read. */
   supertypesOf(className: string): readonly string[] | undefined {
     return this.classMembers.supertypesOf(className);
+  }
+
+  /** The beans by type when the index is current; else undefined, and noted for takeBeanTypesAsked. */
+  beanTypes(): BeanTypeIndex | undefined {
+    const known = this.beanTypeIndex;
+    if (known && known.index.spring === this.spring && known.members === this.classMembers && known.jars === this.jarContents) return known.index;
+    this.beanTypesAsked = true;
+    return undefined;
+  }
+
+  /** Whether a lens asked for the beans by type since the last call, and the jars are read so that it can be built. */
+  takeBeanTypesAsked(): boolean {
+    const asked = this.beanTypesAsked && this.jarContents !== undefined;
+    if (asked) this.beanTypesAsked = false;
+    return asked;
+  }
+
+  /**
+   * Builds the beans by type for the current Spring index, a few classes per turn of the event loop.
+   * Returns false when the Spring index, the project or the jars changed meanwhile (the next lens
+   * request asks again), or the jars aren't read yet.
+   */
+  async buildBeanTypesInBackground(): Promise<boolean> {
+    const { spring, classMembers: members, jarContents: jars } = this;
+    if (!jars) return false;
+    const steps = buildBeanTypeIndex(spring, members.supertypesReader());
+    for (;;) {
+      const step = steps.next();
+      if (step.done) {
+        this.beanTypeIndex = { index: step.value, members, jars };
+        return true;
+      }
+      await new Promise((resolve) => setImmediate(resolve));
+      if (this.spring !== spring || this.classMembers !== members || this.jarContents !== jars) return false;
+    }
   }
 
   rebuildSpringIndex(): void {

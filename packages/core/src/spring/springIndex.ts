@@ -631,6 +631,32 @@ export class SpringIndex {
     return undefined;
   }
 
+  /**
+   * Every bean definition a context registers itself (not its parents'), as Spring's
+   * getBeanNamesForType goes through them: for each bean name the definition that wins it
+   * (`definitionIn`), XML beans, scanned components and @Bean methods alike, and the top-level XML
+   * beans without a name, which Spring registers under a generated one. Abstract definitions and
+   * implicit ones are left out.
+   */
+  ownBeans(contextId: string): readonly SpringBean[] {
+    const found = new Set<SpringBean>();
+    for (const name of this.registrations.get(contextId)?.keys() ?? []) {
+      const bean = this.definitionIn(contextId, name);
+      if (bean && !bean.abstract && !bean.implicit) found.add(bean);
+    }
+    for (const file of this.context(contextId)?.files ?? []) {
+      for (const bean of this.files.get(file)?.beans ?? []) {
+        if (bean.topLevel && !bean.names.length && !bean.abstract && !bean.implicit) found.add(bean);
+      }
+    }
+    return [...found];
+  }
+
+  /** Whether a context itself registers the name, as a bean or an alias (Spring's containsLocalBean, near enough). */
+  hasOwnName(contextId: string, name: string): boolean {
+    return Boolean(this.registrations.get(contextId)?.get(name)?.length);
+  }
+
   /** A bean's class: its own, or the nearest parent's (up a few levels); undefined for a bean a factory makes. */
   classOf(bean: SpringBean, contextId: string): string | undefined {
     let current: SpringBean | undefined = bean;

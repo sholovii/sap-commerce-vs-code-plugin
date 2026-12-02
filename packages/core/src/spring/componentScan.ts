@@ -108,6 +108,7 @@ export class ComponentScanner implements SpringJava {
             location: { file, range: component.nameRange ?? START },
             scanned: true,
             supertypes: component.supertypes,
+            ...(component.primary ? { primary: true } : {}),
           });
         }
       }
@@ -130,6 +131,7 @@ export class ComponentScanner implements SpringJava {
           scanned: true,
           compiled: root.path,
           supertypes: info.supertypes,
+          ...(info.primary ? { primary: true } : {}),
         });
       }
     }
@@ -178,6 +180,7 @@ export class ComponentScanner implements SpringJava {
           declaringClass: className,
         };
         if (m.className) bean.className = m.className;
+        if (m.primary) bean.primary = true;
         if (compiled) bean.compiled = compiled;
         return bean;
       }),

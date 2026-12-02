@@ -13,6 +13,7 @@ export const BEAN = 'org.springframework.context.annotation.Bean';
 export const IMPORT_RESOURCE = 'org.springframework.context.annotation.ImportResource';
 export const COMPONENT_SCAN = 'org.springframework.context.annotation.ComponentScan';
 export const IMPORT = 'org.springframework.context.annotation.Import';
+export const PRIMARY = 'org.springframework.context.annotation.Primary';
 
 /** Stereotype annotations, each with the annotations it's meta-annotated with. */
 export const STEREOTYPES: Record<string, string[]> = {
@@ -25,8 +26,9 @@ export const STEREOTYPES: Record<string, string[]> = {
   [CONTROLLER_ADVICE]: [COMPONENT],
   'org.springframework.web.bind.annotation.RestControllerAdvice': [CONTROLLER_ADVICE, COMPONENT],
 };
-const KNOWN = new Set([...Object.keys(STEREOTYPES), BEAN, IMPORT_RESOURCE, COMPONENT_SCAN, IMPORT]);
-const QUICK_CHECK = new RegExp(`@\\s*(?:[\\w.]*\\.)?(?:${[...KNOWN].map((n) => n.slice(n.lastIndexOf('.') + 1)).join('|')})\\b`);
+const DECLARING = [...Object.keys(STEREOTYPES), BEAN, IMPORT_RESOURCE, COMPONENT_SCAN, IMPORT];
+const KNOWN = new Set([...DECLARING, PRIMARY]);
+const QUICK_CHECK = new RegExp(`@\\s*(?:[\\w.]*\\.)?(?:${DECLARING.map((n) => n.slice(n.lastIndexOf('.') + 1)).join('|')})\\b`);
 const JAVA_LANG = new Set(['String', 'Object', 'Boolean', 'Integer', 'Long', 'Double', 'Float', 'Short', 'Byte', 'Character', 'Number', 'Runnable', 'Thread', 'Class', 'Iterable']);
 const PRIMITIVES = new Set(['void', 'boolean', 'byte', 'char', 'short', 'int', 'long', 'float', 'double']);
 
@@ -39,6 +41,8 @@ export interface JavaBeanMethod {
   className?: string;
   /** Where the method name is written, in a source file. */
   nameRange?: Range;
+  /** Annotated @Primary. */
+  primary?: boolean;
 }
 
 /** What a configuration class adds to its context. */
@@ -67,6 +71,8 @@ export interface JavaClassInfo {
   nameRange?: Range;
   /** Set when it has @Bean methods or configuration annotations. */
   configuration?: JavaConfigurationInfo;
+  /** A component annotated @Primary. */
+  primary?: boolean;
 }
 
 /** A class component scanning registers: a concrete class with a stereotype and a known name. */
@@ -174,7 +180,7 @@ export function parseJavaClass(text: string): JavaClassInfo | null {
   const body = code.indexOf('{', nameStart);
 
   const configuration: JavaConfigurationInfo = {
-    beanMethods: body < 0 ? [] : beanMethods(code, withStrings, body, lines, (n) => annotationName(n) === BEAN, typeName),
+    beanMethods: body < 0 ? [] : beanMethods(code, withStrings, body, lines, (n) => annotationName(n) === BEAN, typeName, (n) => annotationName(n) === PRIMARY),
     importResources: args(IMPORT_RESOURCE).flatMap(literals),
     componentScans: args(COMPONENT_SCAN).map((a) => scanPackages(a, typeName, packageName)),
     imports: args(IMPORT).flatMap((a) => classLiterals(a).flatMap((c) => typeName(c) ?? [])),
@@ -197,6 +203,7 @@ export function parseJavaClass(text: string): JavaClassInfo | null {
     info.annotation = stereotype.name;
     const name = beanName(stereotype.name, stereotype.args, type.name);
     if (name !== undefined) info.name = name;
+    if (annotations.some((a) => a.name === PRIMARY)) info.primary = true;
   }
   if (isConfiguration) info.configuration = configuration;
   return info;
@@ -210,6 +217,7 @@ function beanMethods(
   lines: LineIndex,
   isBean: (name: string) => boolean,
   typeName: (name: string) => string | undefined,
+  isPrimary: (name: string) => boolean,
 ): JavaBeanMethod[] {
   if (!/@\s*[\w.]*Bean\b/.test(code)) return [];
   const methods: JavaBeanMethod[] = [];
@@ -221,6 +229,9 @@ function beanMethods(
     if (c !== '@' || depth !== 1) continue;
     const match = /^@\s*([\w.]+)\s*/.exec(code.slice(i, i + 200));
     if (!match || !isBean(match[1]!)) continue;
+    // The annotations before @Bean: from the end of the member before it.
+    const before = code.slice(Math.max(code.lastIndexOf(';', i), code.lastIndexOf('}', i), code.lastIndexOf('{', i)) + 1, i);
+    let isPrimaryMethod = [...before.matchAll(/@\s*([\w.]+)/g)].some((m) => isPrimary(m[1]!));
     let j = i + match[0].length;
     let args: string | undefined;
     if (code[j] === '(') {
@@ -232,8 +243,9 @@ function beanMethods(
     // Other annotations (@Scope, @Primary, …) may come before the declaration.
     for (;;) {
       while (/\s/.test(code[j] ?? '')) j++;
-      const other = code[j] === '@' ? /^@\s*[\w.]+\s*/.exec(code.slice(j, j + 200)) : null;
+      const other = code[j] === '@' ? /^@\s*([\w.]+)\s*/.exec(code.slice(j, j + 200)) : null;
       if (!other) break;
+      if (isPrimary(other[1]!)) isPrimaryMethod = true;
       j += other[0].length;
       if (code[j] === '(') j = closingParen(code, j) + 1;
     }
@@ -245,6 +257,7 @@ function beanMethods(
     const bean: JavaBeanMethod = { method, names: beanMethodNames(args), nameRange: lines.range({ start: methodStart, end: methodStart + method.length }) };
     const className = typeName(returnType);
     if (className) bean.className = className;
+    if (isPrimaryMethod) bean.primary = true;
     methods.push(bean);
   }
   return methods;

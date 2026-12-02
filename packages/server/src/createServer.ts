@@ -95,6 +95,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   let injectedBeanLens = true;
   /** Whether the client asks for the code lenses again when told to (workspace/codeLens/refresh). */
   let lensRefresh = false;
+  /** Projects whose beans by type are being read, for the lenses on injected fields. */
+  const readingBeanTypes = new Set<ProjectState>();
   // What dispose() stops and waits for; nothing is scheduled once it has been called.
   let disposed = false;
   let warmUp: ReturnType<typeof setTimeout> | undefined;
@@ -378,8 +380,38 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   connection.onCodeLens(async ({ textDocument }) => {
     const here = await locate(textDocument.uri, { line: 0, character: 0 });
-    return here?.kind.codeLenses?.(here, { injectedBeans: injectedBeanLens }) ?? null;
+    const lenses = here?.kind.codeLenses?.(here, { injectedBeans: injectedBeanLens }) ?? null;
+    // A lens wanted the beans by type, which aren't read yet: answered by name now, by type once they are.
+    if (here?.project.takeBeanTypesAsked()) readBeanTypes(here.project);
+    return lenses;
   });
+
+  /**
+   * Reads the beans by type of a project in the background (about a second on a large project, off
+   * the path of requests), then asks the client for the code lenses again.
+   */
+  function readBeanTypes(project: ProjectState): void {
+    if (disposed || readingBeanTypes.has(project)) return;
+    readingBeanTypes.add(project);
+    inBackground(`Reading the beans by type of ${project.layout.hybrisDir}`, async () => {
+      try {
+        // The Spring index may change meanwhile: then again, a few times at most.
+        for (let attempt = 0; attempt < 3 && !disposed; attempt++) {
+          const started = Date.now();
+          if (!(await project.buildBeanTypesInBackground())) {
+            if (!project.jarContents) return;
+            continue;
+          }
+          const stats = project.beanTypes()?.stats;
+          connection.console.info(`${project.layout.hybrisDir}: ${stats?.beans ?? 0} beans read by type in ${Date.now() - started} ms (${stats?.classesRead ?? 0} classes)`);
+          if (lensRefresh && injectedBeanLens) void guard('Asking for the code lenses again', () => connection.sendRequest(CodeLensRefreshRequest.type));
+          return;
+        }
+      } finally {
+        readingBeanTypes.delete(project);
+      }
+    });
+  }
 
   connection.onWorkspaceSymbol(async ({ query }) => {
     await ready;
@@ -996,6 +1028,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     const jarsStarted = Date.now();
     if (!(await project.readJarsInBackground())) return;
     connection.console.info(`${project.layout.hybrisDir}: the classes and XML files of the jars read in ${Date.now() - jarsStarted} ms (${project.jarContents?.classCount ?? 0} classes); Spring index rebuilt with the XML in jars`);
+    // A lens asked for the beans by type before the jars' classes were there.
+    if (project.takeBeanTypesAsked()) readBeanTypes(project);
     // The widget definitions in the jars, for STUB_ ids and sockets.
     const widgets = project.widgets;
     await widgets.warmInBackground();

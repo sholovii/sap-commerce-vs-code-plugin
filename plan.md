@@ -226,9 +226,9 @@ docs/        spike results, decisions, and scripts that print a started server's
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | done (an own layered layout, not Mermaid; the view not looked at in the Extension Development Host) |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | done (rules from SAP's classes and sources, not tried on a started Backoffice; socket names navigated, not checked) |
 | 19.12 | `hybris-check` faster on a large project | 0.5–1 | 19.6 | done (the same reports, byte for byte, on both reference projects; the same problems as the server) |
-| **20** | **Injected beans in Java** (asked for on 2026-12-02) | **2–3** | | planned |
+| **20** | **Injected beans in Java** (asked for on 2026-12-02) | **2–3** | | done (rules read in Spring 6.2.19's classes, not tried on a started server; not tried by hand in the Extension Development Host) |
 | 20.1 | A lens on injected fields and setters, by bean name | 1 | 2.5 | done (rules read in Spring 6.2.19's classes, not tried on a started server; not tried by hand in the Extension Development Host) |
-| 20.2 | The same lens by type, where no bean has the name | 1–2 | 20.1, 19.2 | planned |
+| 20.2 | The same lens by type, where no bean has the name | 1–2 | 20.1, 19.2 | done (rules read in Spring 6.2.19's classes, not tried on a started server; not tried by hand in the Extension Development Host) |
 | | **Total** | **about 200–269** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
@@ -3923,3 +3923,86 @@ gutter, inlay hints, links in the hover; a pushed refresh of the lenses when a S
   is in the web context, and a field of a collection; tested on the fixture and over the protocol;
   counted on the reference project: the fields 20.1 left, and of them one candidate, several,
   none.
+- Outcome: `core/spring/beanTypes.ts`: `buildBeanTypeIndex` (a generator that yields every 50
+  classes read) puts each bean definition a context registers itself (`SpringIndex.ownBeans`: the
+  definition that wins each bean name, XML beans, scanned components and `@Bean` methods by their
+  return type, and top-level XML beans without a name) under its class and every type above it,
+  read through `ClassMembersIndex.supertypesReader` (a class file read for this keeps only its
+  supertypes). `candidates(context, type)` walks the context and its parents, a parent's bean hidden
+  when a context below registers its name again. Left out: abstract beans, a bean a factory method
+  makes, one without a class, a `FactoryBean` (its bean is what `getObjectType` says; 50 and 96 of
+  them on the two projects) and `autowire-candidate="false"`. `noTypeLookup` says which injections
+  aren't looked up: `@Resource(name)`, a `@Qualifier`, an array, a collection, map, `Optional`,
+  `Stream`, `ObjectFactory`, `ObjectProvider` or `Provider`, a type with type arguments, and a type
+  `qualifiedTypes` can't qualify (no guess at a wildcard import's class). `injectedBeans` in
+  `features/java.ts`: `@Resource` keeps the bean of its name whatever its type, and goes by type
+  only for a default name no bean has; `@Autowired` and `@Inject` keep 20.1's bean of the name
+  unless another bean of the type is primary; else `chooseByType`: the one primary bean, else the
+  only one (`Spring bean: <id>`), else all of them, or all the primary ones (`Spring beans: N`, a
+  peek through `hybris.showLocations`); a bean of the class being injected counts only when no
+  other does. Read now: `primary="true"` and `autowire-candidate="false"` on XML beans (each
+  definition its own), `@Primary` on a component and on a `@Bean` method, in sources and class
+  files. That changes what the Spring, component and compiled caches hold: `CACHE_FORMAT` 16.
+  - The rules, read with `javap` in Spring 6.2.19 (spring-beans): `findAutowireCandidates` takes
+    `BeanFactoryUtils.beanNamesForTypeIncludingAncestors` (a parent's name only when the child
+    doesn't have it, `containsLocalBean`), drops what `isAutowireCandidate` refuses, and counts a
+    self reference only when nothing else is left. `determineAutowireCandidate`: the primary bean
+    (`determinePrimaryCandidate`), then the one named as the dependency or with that name as an
+    alias (`matchesBeanName`), then the qualifier's, then `@Priority`, then the only non-fallback
+    one. `doResolveDependency` takes the bean of the dependency's name first unless another bean
+    of the type is primary (`hasPrimaryConflict`). `AbstractBeanDefinition.overrideFrom` sets a
+    child definition's `primary` and `autowireCandidate` from the child, not the parent.
+    `CommonAnnotationBeanPostProcessor.autowireResource` goes by type only for a default name
+    `containsBean` doesn't know.
+  - Where it's built, from the numbers: on first need, not while loading. The first lens request
+    on a Java file with an injection to look up by type answers by name, notes that it wanted the
+    beans by type, and the server reads them with `inBackground` once the jars' classes are there
+    (`takeBeanTypesAsked`, also asked at the end of `readCompiledInBackground`), then asks the
+    client for the lenses again when it supports that. A lens request never waits for it. It is
+    current while the Spring index, the class cache and the jars are the ones it was made from;
+    a saved Java file of a class it read drops it; the next lens request reads it again. Not in the
+    caches: the first read takes about a second once a session, a later one 35–67 ms, and the
+    cache would have to follow every class file.
+  - Measured with `packages/server/smoke/injectedBeans.smoke.ts`, three runs a project, three
+    builds a run. The Gradle project: 9,427 bean definitions in 20 contexts, 9,576 classes read
+    (30 unreadable); read as the server does it the first time 0.87–1.18 s, at once from cold class
+    caches 0.85–0.92 s, again 34–44 ms; 27,026 entries, 2.1 MB on the heap, and 21.4 MB with what
+    the class cache keeps of the first read. The ant project: 14,008 definitions in 36 contexts,
+    12,796 classes (39 unreadable); 0.97–1.56 s the first time, 1.14–1.40 s at once from cold, 50–67
+    ms again; 43,809 entries, 3.1 MB, 31.5 MB with the class cache (it was 45–57 MB on the two
+    projects before the class cache kept only the supertypes of what it reads for this). The lens
+    request on the file with the most injections, by type: 0.4–0.6 ms and 1.0–2.2 ms.
+  - The Gradle project: of the 5 injections of its own code without a lens by name, 3 have several
+    candidates (two strategies of one interface; eight beans of a library's client class), 1 none
+    (the application context, which Spring gives without a bean), 1 isn't looked up (a converter
+    with type arguments): 370 lenses. The ant project: of 1,335 without a lens by name, 1,279 have
+    one candidate, 4 several, 20 none, 32 aren't looked up (14 `@Resource` names no bean has, 9
+    lists, 6 types not qualified, 2 with type arguments, 1 `@Qualifier` without a bean of its
+    name): 4,789 lenses, up from 3,506; its test folders 41 of 47. No lens by name changed for a
+    primary bean on either project. Looked at: about twenty of the single candidates, each a field
+    of one of the project's own interfaces or classes and the one bean of it under another name
+    (checked in the XML for three: one bean named as its class, one replacing a platform bean's
+    name with the project's class); the several (one field in four classes, two DAOs of its
+    interface); the none: objects Spring registers without a bean definition here (the servlet
+    request, the JMS listener registry, the application context, a namespace's handler adapter),
+    a clock a factory method makes, and 11 fields of Backoffice code whose package a storefront's
+    component scan covers: `contextOf` gives them that storefront's context instead of the
+    Backoffice's (a 20.1 rule; the lens is missing, not wrong). Left for later.
+  - Fixture: `WarrantyClaimService` and the beans of `WarrantyClaimHandler`, `WarrantyExporter`
+    and `WarrantyLabeler` in `shopcore-spring.xml`; an `@Autowired WarrantyController` in
+    `WarrantyPageController`; `WarrantyReminderJob`'s two fields without a lens by name have one
+    by type now. Tests: `beanTypes.test.ts` (10: the candidates, parents, hiding, what's left out,
+    the steps, the choice, a self reference, several primary, the primary conflict, `@Primary` in
+    sources, `noTypeLookup`); the lenses on the fixture (navigation.test.ts); over the protocol, a
+    request before the beans by type are read answering by name, the refresh asked once they are,
+    and again after a Spring file changes (serverFeatures.test.ts); the extension test waits for
+    the lenses by type.
+  - `npm run check` again after the chunk: typecheck, lint and the 1,046 unit tests pass; of the
+    extension tests one timed out, "items.xml is validated against the platform schema" (Red Hat
+    XML, in a run of that suite that took 50 s instead of 20–36), and the suite alone then passed
+    three times of three. The smoke once more on both projects: the same counts, the first read
+    1.05 and 1.09 s.
+  - Not tried: by hand in the Extension Development Host; the rules on a started server;
+    `@Primary` read from a class file (no fixture class has it); `<qualifier>` elements, a class's
+    own `@Qualifier`, `default-autowire-candidates`, `@Priority`, `@Fallback` and generic type
+    arguments aren't followed.

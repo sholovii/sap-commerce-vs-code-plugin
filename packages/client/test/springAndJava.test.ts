@@ -67,10 +67,19 @@ async function definitionFiles(uri: vscode.Uri, position: vscode.Position): Prom
       'Spring bean: defaultWarrantyService',
       'Spring bean: warrantyNotifier',
       'Spring bean: warrantyReminderSettings',
+      // By type: no bean has the field's name; the bean of the other field's name is of another class.
+      'Spring bean: defaultWarrantyService',
+      'Spring bean: warrantyNotifier',
       'Spring bean: defaultWarrantyChecks',
       'Spring bean: warrantyChannels',
     ];
-    assert.deepEqual(await titles(), all);
+    // The first answer may come by name only, while the beans by type are read: asked again until they are.
+    let first = await titles();
+    for (let i = 0; i < 20 && first.length < all.length; i++) {
+      await new Promise((r) => setTimeout(r, 100));
+      first = await titles();
+    }
+    assert.deepEqual(first, all);
     const key = 'hybris.java.injectedBeanLens';
     try {
       await vscode.workspace.getConfiguration().update(key, false, vscode.ConfigurationTarget.Global);

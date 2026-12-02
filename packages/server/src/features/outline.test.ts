@@ -112,6 +112,11 @@ describe('outlines', () => {
       'smsChannelDirective (parent listMergeDirective)',
       'warrantyReminderJob (com.example.shop.core.warranty.impl.WarrantyReminderJob)',
       'warrantyClaimProcessDefinitionResource (de.hybris.platform.processengine.definition.ProcessDefinitionResource)',
+      'defaultWarrantyClaimHandler (com.example.shop.core.warranty.impl.DefaultWarrantyClaimHandler)',
+      'csvWarrantyExporter (com.example.shop.core.warranty.impl.FileWarrantyExporter)',
+      'xmlWarrantyExporter (com.example.shop.core.warranty.impl.FileWarrantyExporter)',
+      'plainWarrantyLabeler (com.example.shop.core.warranty.impl.PlainWarrantyLabeler)',
+      'shopWarrantyLabeler (com.example.shop.core.warranty.impl.ShopWarrantyLabeler)',
     ]);
   });
 

@@ -63,6 +63,7 @@ export * from './java/jarContents';
 export * from './spring/springChecks';
 export * from './spring/interceptors';
 export * from './spring/populators';
+export * from './spring/beanTypes';
 export * from './spring/mergeDirectives';
 export * from './spring/fieldMappings';
 export * from './checks';

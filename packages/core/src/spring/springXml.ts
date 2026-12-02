@@ -47,6 +47,10 @@ export interface SpringBean {
   compiled?: string;
   /** For a class a scan found: its direct supertypes. */
   supertypes?: string[];
+  /** `primary="true"`, or `@Primary` on a component or a @Bean method: preferred among the beans of a type. */
+  primary?: boolean;
+  /** `autowire-candidate="false"`: never injected by type. */
+  autowireCandidate?: false;
 }
 
 export interface SpringProperty {
@@ -310,6 +314,9 @@ export function parseSpringXml(text: string, file: string, extension: string): S
     }
     const parent = attribute(element, 'parent');
     if (parent) bean.parent = parent;
+    // Each definition's own: a child bean doesn't take its parent's (AbstractBeanDefinition.overrideFrom).
+    if (attribute(element, 'primary') === 'true') bean.primary = true;
+    if (attribute(element, 'autowire-candidate') === 'false') bean.autowireCandidate = false;
     const dependsOn = attribute(element, 'depends-on');
     if (dependsOn && !dependsOn.includes('${')) bean.dependsOn = dependsOn.split(/[\s,;]+/).filter(Boolean);
     if (bean.className?.endsWith('.ProcessDefinitionResource')) {

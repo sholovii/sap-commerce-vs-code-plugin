@@ -324,10 +324,17 @@ nothing, alters no existing column and moves no data.
   - `@Resource`: the annotation's `name`, else the field's name, else the setter's property
     (`setWarrantyService` → `warrantyService`). The bean of that name is taken whatever its type.
   - `@Autowired` and `@Inject`: the `@Qualifier`'s value, else the field's name (or the setter's
-    parameter's), unless the bean's class is known not to be of the field's type.
+    parameter's), unless the bean's class is known not to be of the field's type, or another
+    bean of the type is primary (`primary="true"`, `@Primary`).
 
-  No bean has the name: no lens (Spring would then look by type, which this doesn't do yet; nor
-  does it know a bean of the type marked primary, which Spring prefers over the name).
+  Where no bean of the name is taken (and for a bare `@Resource` whose name no bean has), the lens
+  goes by type, as Spring does: the beans of that context and its parents whose class is the
+  field's type or extends or implements it. One: `Spring bean: <id>`; several: the primary one,
+  else `Spring beans: N`, all of them in a peek. None, a `FactoryBean` or a bean a factory method
+  makes (whose type its class doesn't tell), a list, map, `Optional` or provider, a type with type
+  arguments, or a type the file's imports don't tell: no lens by type. The beans by type are read
+  in the background the first time a lens needs them (about a second on a large project); until
+  then the lenses go by name, and VS Code is asked for them again once they are read.
   `hybris.java.injectedBeanLens` turns these lenses off; the class's lens stays.
 
 #### What the platform makes out of beans
@@ -823,7 +830,7 @@ published there at all.
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 | `hybris.review.baseBranch` | empty | The branch the review of type system changes and **Run Tests of Changed Classes** compare with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
-| `hybris.java.injectedBeanLens` | `true` | A code lens above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`) to the bean of the name Spring looks up. Off: only the lenses on classes. |
+| `hybris.java.injectedBeanLens` | `true` | A code lens above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`) to the bean Spring injects there, by name or by type. Off: only the lenses on classes. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
 | `hybris.mcp.enabled` | `false` | Offer the project's MCP server to VS Code's agent mode (see [MCP server](#mcp-server-the-project-for-an-agent)). Off by default: it reads the whole project once more, in a process of its own. Not in an untrusted workspace. |
 

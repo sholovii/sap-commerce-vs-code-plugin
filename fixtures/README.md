@@ -48,11 +48,17 @@ Cases it covers:
 - **Injected beans.** `WarrantyReminderJob` (shopcore) has a bare `@Resource` field named as an
   alias (`warrantyService`), an `@Autowired` field whose bean is of its type
   (`warrantyNotifier`), an `@Autowired` field with a `@Qualifier`, a `@Resource` field no bean
-  is named after (`extendedWarrantyService`), an `@Autowired` field named after a bean of
-  another class (`warrantyReminderSettings` of type `WarrantyNotifier`: no lens), an
-  `@Autowired` setter whose parameter is named as an alias of a `util:list` and a `@Resource`
-  setter of a `util:map`'s property. `WarrantyPageController` (shopocc's web code) has a bare
-  `@Resource` field, `warrantyFacade`, which the web context gives another bean.
+  is named after (`extendedWarrantyService`: by type, `defaultWarrantyService`), an `@Autowired`
+  field named after a bean of another class (`warrantyReminderSettings` of type
+  `WarrantyNotifier`: by type, `warrantyNotifier`), an `@Autowired` setter whose parameter is
+  named as an alias of a `util:list` and a `@Resource` setter of a `util:map`'s property.
+  `WarrantyClaimService` (no bean) injects by type: `WarrantyClaimHandler`, which one bean of
+  another name implements; `WarrantyExporter`, which two beans implement (`Spring beans: 2`);
+  `WarrantyLabeler`, of which `shopWarrantyLabeler` is `primary="true"`, also for a field named
+  after the other bean of the type (`plainWarrantyLabeler`); a `List<WarrantyExporter>` (no lens).
+  `WarrantyPageController` (shopocc's web code) has a bare `@Resource` field, `warrantyFacade`,
+  which the web context gives another bean, and an `@Autowired` `WarrantyController`, whose only
+  bean is in the web context.
 - **Compiled classes.** `commercefacades/bin/commercefacadesserver.jar` and
   `commerceservices/classes` hold components and a configuration class without sources,
   compiled from `fixtures/compiled` by its `build.sh` (stand-in Spring annotations, our own

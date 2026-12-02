@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseJavaMembers, parseSpringXml } from '@vscode-hybris/core';
+import { buildBeanIndex, buildBeanTypeIndexNow, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseJavaMembers, parseSpringXml } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { declarationLink } from '../protocol';
@@ -169,18 +169,20 @@ describe('Java', () => {
     expect(lenses(custom('shopcore/src/com/example/shop/core/price/impl/ShopCommercePriceService.java'))).toEqual(['Spring bean: shopCommercePriceService']);
   });
 
+  // The class's sources tell the supertypes, as the project's class members index does.
+  const supertypesOf = (className: string) => {
+    const file = project.java.find(className);
+    return file ? parseJavaMembers(read(file))?.supertypes : undefined;
+  };
+  const withTypes = { ...project, supertypesOf };
+  // And the beans by type, once built.
+  const beanTypes = buildBeanTypeIndexNow(project.spring, supertypesOf);
+  const byType = { ...withTypes, beanTypes: () => beanTypes };
+
   it('adds a lens to each injected field and setter, to the bean of the name Spring looks up', () => {
     const job = custom('shopcore/src/com/example/shop/core/warranty/impl/WarrantyReminderJob.java');
     const text = read(job);
     const lineOf = (needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length - 1;
-    // The class's sources tell the supertypes, as the project's class members index does.
-    const withTypes = {
-      ...project,
-      supertypesOf: (className: string) => {
-        const file = project.java.find(className);
-        return file ? parseJavaMembers(read(file))?.supertypes : undefined;
-      },
-    };
     const lenses = javaCodeLenses(withTypes, job, text);
     expect(lenses.map((l) => `${l.range.start.line} ${l.command?.title}`)).toEqual([
       `${lineOf('public class WarrantyReminderJob')} Spring bean: warrantyReminderJob`,
@@ -202,7 +204,39 @@ describe('Java', () => {
     expect(javaCodeLenses(project, job, text).filter((l) => l.command?.title === 'Spring bean: warrantyReminderSettings')).toHaveLength(2);
     // The setting off: the class's lens only.
     expect(javaCodeLenses(withTypes, job, text, { injectedBeans: false }).map((l) => l.command?.title)).toEqual(['Spring bean: warrantyReminderJob']);
+    // With the beans by type, the two fields without a bean of their name get theirs.
+    expect(javaCodeLenses(byType, job, text).map((l) => `${l.range.start.line} ${l.command?.title}`)).toEqual([
+      ...lenses.slice(0, 4).map((l) => `${l.range.start.line} ${l.command?.title}`),
+      `${lineOf('@Resource\n\tprivate WarrantyService extendedWarrantyService')} Spring bean: defaultWarrantyService`,
+      `${lineOf('@Autowired\n\tprivate WarrantyNotifier warrantyReminderSettings')} Spring bean: warrantyNotifier`,
+      ...lenses.slice(4).map((l) => `${l.range.start.line} ${l.command?.title}`),
+    ]);
   });
+
+  it('finds the bean by type where no bean has the name: the only one, the primary one, or all of several', () => {
+    const service = custom('shopcore/src/com/example/shop/core/warranty/impl/WarrantyClaimService.java');
+    const text = read(service);
+    const lineOf = (needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length - 1;
+    const lenses = javaCodeLenses(byType, service, text);
+    expect(lenses.map((l) => `${l.range.start.line} ${l.command?.title}`)).toEqual([
+      `${lineOf('@Autowired\n\tprivate WarrantyClaimHandler')} Spring bean: defaultWarrantyClaimHandler`,
+      `${lineOf('@Autowired\n\tprivate WarrantyExporter exporter')} Spring beans: 2`,
+      `${lineOf('@Autowired\n\tprivate WarrantyLabeler labeler')} Spring bean: shopWarrantyLabeler`,
+      // The bean of the field's name loses to the primary one.
+      `${lineOf('@Autowired\n\tprivate WarrantyLabeler plainWarrantyLabeler')} Spring bean: shopWarrantyLabeler`,
+      // The list: none.
+    ]);
+    // Both beans of the type, to peek at, from the field.
+    const several = lenses[1]!.command!;
+    expect(several.arguments![1]).toEqual({ line: lineOf('private WarrantyExporter exporter'), character: text.split('\n')[lineOf('private WarrantyExporter exporter')]!.indexOf('exporter') });
+    expect((several.arguments![2] as { uri: string; range: { start: { line: number } } }[]).map((l) => relative(l.uri))).toEqual([
+      'bin/custom/shop/shopcore/resources/shopcore-spring.xml',
+      'bin/custom/shop/shopcore/resources/shopcore-spring.xml',
+    ]);
+    // Before the beans by type are built: by name only, so the field named as a bean keeps it.
+    expect(javaCodeLenses(withTypes, service, text).map((l) => l.command?.title)).toEqual(['Spring bean: plainWarrantyLabeler']);
+  });
+
 
   it('opens the bean a web module’s context gives the name of a bare @Resource field', () => {
     const controller = custom('shopocc/web/src/com/example/shop/occ/controllers/pages/WarrantyPageController.java');
@@ -210,6 +244,8 @@ describe('Java', () => {
     // The context's bean for warrantyFacade, not the core's.
     expect(lenses.map((l) => l.command?.title)).toEqual(['Spring bean: shopoccWarrantyFacade']);
     expect(relative((lenses[0]!.command!.arguments![2] as { uri: string }[])[0]!.uri)).toBe('bin/custom/shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml');
+    // By type: the only bean of the class is the web context's.
+    expect(javaCodeLenses(byType, controller, read(controller)).map((l) => l.command?.title)).toEqual(['Spring bean: shopoccWarrantyFacade', 'Spring bean: warrantyController']);
   });
 
   it('goes from a Model getter or attribute constant to items.xml', () => {

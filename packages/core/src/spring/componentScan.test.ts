@@ -121,7 +121,7 @@ public class AppConfig
     expect(info.configuration).toEqual({
       beanMethods: [
         { method: 'helper', names: [], className: 'com.example.web.Helper', nameRange: expect.anything() },
-        { method: 'helpers', names: ['first', 'second'], className: 'java.util.Map', nameRange: expect.anything() },
+        { method: 'helpers', names: ['first', 'second'], className: 'java.util.Map', nameRange: expect.anything(), primary: true },
         { method: 'port', names: [], nameRange: expect.anything() },
       ],
       importResources: ['classpath:/a-spring.xml', 'WEB-INF/b.xml'],

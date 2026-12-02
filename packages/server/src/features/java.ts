@@ -1,20 +1,28 @@
 // Java files: generated Model, enum and DTO classes link back to items.xml and beans.xml;
 // classes used by Spring beans link to those beans; @Resource/@Qualifier names go to the bean;
-// injected fields and setters have a lens to the bean of the name Spring looks up.
+// injected fields and setters have a lens to the bean Spring injects, by name or by type.
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
+  chooseByType,
+  FACTORY_BEAN,
+  hasPrimaryConflict,
   isInside,
   identifierAt,
   injectedBeanName,
   isClassOf,
+  noTypeLookup,
   javaCode,
   LineIndex,
   parseJavaInjections,
   parseJavaOutline,
   qualify,
+  type BeanCandidate,
   type BeanIndex,
+  type BeanTypeIndex,
   type JavaFiles,
+  type JavaInjection,
+  type SpringBean,
   type JavaOutline,
   type Location as CoreLocation,
   type Position,
@@ -60,6 +68,8 @@ export interface JavaProject {
   populators?(): PopulatorIndex;
   /** A class's direct supertypes, for whether an @Autowired field's bean is of its type. */
   supertypesOf?(className: string): readonly string[] | undefined;
+  /** The beans of each context by type, for the injections no bean name answers; undefined while it isn't built (the lenses go by name then). */
+  beanTypes?(): BeanTypeIndex | undefined;
 }
 
 /** A string literal at the position that names a loaded business process (`createProcess(code, "order-process")`). */
@@ -159,13 +169,13 @@ export function javaCodeLenses(project: JavaProject, file: string, text: string,
   return lenses;
 }
 
-const FACTORY_BEAN = 'org.springframework.beans.factory.FactoryBean';
-
 /**
- * `Spring bean: <id>` above each injected field and setter, to the bean that wins the name Spring
- * looks up (javaInjections.ts has the rules) in the context the class runs in, aliases followed.
- * For @Autowired and @Inject the bean of the name is taken only when its class may be of the
- * field's type: Spring takes another bean of the type otherwise (20.2). Nothing has the name: no lens.
+ * A lens above each injected field and setter, to the bean Spring injects there, in the context the
+ * class runs in (javaInjections.ts and core's beanTypes.ts have the rules):
+ * - by name: the bean that wins the name Spring looks up, aliases followed; for @Autowired and
+ *   @Inject only when its class may be of the field's type and no other bean of the type is primary;
+ * - else by type (once `beanTypes` is built): the one primary bean of the type, else the only one
+ *   (`Spring bean: <id>`), else all of them (`Spring beans: N`). Nothing: no lens.
  */
 function injectedBeanLenses(project: JavaProject, file: string, text: string, outline: JavaOutline, prepared: ReturnType<typeof javaCode>): CodeLens[] {
   const injections = parseJavaInjections(text, prepared);
@@ -174,25 +184,44 @@ function injectedBeanLenses(project: JavaProject, file: string, text: string, ou
   const typeOf = qualifiedTypes(file, outline);
   const lenses: CodeLens[] = [];
   for (const injection of injections) {
-    const name = injectedBeanName(injection);
-    // A placeholder (`${…}`) is resolved by Spring from the properties: not followed here.
-    if (!name || name.includes('${')) continue;
-    const bean = project.spring.resolve(context, name)?.bean;
-    const location = bean && !bean.abstract ? beanLocation(bean) : undefined;
-    if (!bean || !location) continue;
-    if (injection.annotation !== 'Resource' && !injection.array && project.supertypesOf) {
-      const type = typeOf(injection.type);
-      const beanClass = type && project.spring.classOf(bean, context);
-      if (type && beanClass) {
-        const supertypes = (c: string) => project.supertypesOf!(c);
-        // A FactoryBean's bean is what it makes, which its class doesn't say.
-        if (isClassOf(beanClass, FACTORY_BEAN, supertypes) === false && isClassOf(beanClass, type, supertypes) === false) continue;
-      }
-    }
-    const at: CoreLocation = { file, range: injection.memberRange };
-    lenses.push({ range: injection.annotationRange, command: showLocationsCommand(`Spring bean: ${bean.id ?? name}`, at, [location]) });
+    const beans = injectedBeans(project, context, injection, typeOf(injection.type), outline.qualifiedName);
+    const located = beans.flatMap((b) => beanLocation(b) ?? []);
+    if (!located.length) continue;
+    const title = beans.length === 1 ? `Spring bean: ${beans[0]!.id ?? beans[0]!.className ?? injectedBeanName(injection)}` : `Spring beans: ${beans.length}`;
+    lenses.push({ range: injection.annotationRange, command: showLocationsCommand(title, { file, range: injection.memberRange }, located) });
   }
   return lenses;
+}
+
+/** The bean (or the beans Spring can't choose between) an injection gets; none when it can't be told. */
+function injectedBeans(project: JavaProject, context: string, injection: JavaInjection, type: string | undefined, ownClass?: string): SpringBean[] {
+  const name = injectedBeanName(injection);
+  // A placeholder (`${…}`) is resolved by Spring from the properties: not followed here.
+  if (!name || name.includes('${')) return [];
+  const resolved = project.spring.resolve(context, name)?.bean;
+  const byName = resolved && !resolved.abstract ? resolved : undefined;
+  const lookup = noTypeLookup(injection, type);
+  // @Resource takes the bean of its name whatever its type; by type only when its default name has none.
+  if (injection.annotation === 'Resource' && (resolved || lookup)) return byName ? [byName] : [];
+  const index = lookup ? undefined : project.beanTypes?.();
+  const candidates = index && type ? index.candidates(context, type) : undefined;
+  if (injection.annotation !== 'Resource') {
+    const named = byName && mayBeOfType(project, context, injection, byName, type) ? byName : undefined;
+    if (named && !(candidates && hasPrimaryConflict(candidates, named))) return [named];
+  }
+  if (!candidates) return [];
+  // A bean of the class being injected counts only when no other does (a self reference).
+  const self = (c: BeanCandidate) => Boolean(ownClass) && c.className === ownClass;
+  return chooseByType(candidates, self)?.beans.map((c) => c.bean) ?? [];
+}
+
+/** Whether a bean may be of an @Autowired field's type: false only when its class is known not to be (and is no FactoryBean, whose bean its class doesn't tell). */
+function mayBeOfType(project: JavaProject, context: string, injection: JavaInjection, bean: SpringBean, type: string | undefined): boolean {
+  if (injection.array || !project.supertypesOf || !type) return true;
+  const beanClass = project.spring.classOf(bean, context);
+  if (!beanClass) return true;
+  const supertypes = (c: string) => project.supertypesOf!(c);
+  return isClassOf(beanClass, FACTORY_BEAN, supertypes) !== false || isClassOf(beanClass, type, supertypes) !== false;
 }
 
 /**
@@ -200,7 +229,7 @@ function injectedBeanLenses(project: JavaProject, file: string, text: string, ou
  * the same package next to the file. Undefined when that can't be told (a wildcard import, a
  * java.lang class, a primitive), and then the type isn't checked.
  */
-function qualifiedTypes(file: string, outline: JavaOutline): (type: string) => string | undefined {
+export function qualifiedTypes(file: string, outline: JavaOutline): (type: string) => string | undefined {
   const known = new Map<string, string | undefined>();
   return (type) => {
     if (known.has(type)) return known.get(type);
@@ -338,7 +367,7 @@ export function javaHoverLinks(project: JavaProject, file: string, text: string,
  * a class that only a web context has as a bean or scans (controllers of an OCC extension's
  * src), that web context; else core.
  */
-function contextOf(project: JavaProject, file: string): string {
+export function contextOf(project: JavaProject, file: string): string {
   const name = project.java.extensionOf(file);
   const extension = name ? project.model.extensions.find((e) => e.name === name) : undefined;
   if (!extension) return 'core';
