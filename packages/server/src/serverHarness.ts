@@ -20,6 +20,7 @@ import {
   ShowMessageRequest,
   ShutdownRequest,
   UnregistrationRequest,
+  type ClientCapabilities,
   type Diagnostic,
   type FileChangeType,
   type InitializeResult,
@@ -44,6 +45,8 @@ export interface StartOptions {
   initializationOptions?: Partial<InitializationOptions>;
   /** serverInfo's version; vitest has no __EXTENSION_VERSION__. */
   version?: string;
+  /** The client's capabilities; none by default. */
+  capabilities?: ClientCapabilities;
 }
 
 export interface TestDocument {
@@ -130,7 +133,7 @@ export async function startServer(options: StartOptions = {}): Promise<TestServe
   const initializeResult = await client.sendRequest(InitializeRequest.type, {
     processId: null,
     rootUri: null,
-    capabilities: {},
+    capabilities: options.capabilities ?? {},
     initializationOptions: {
       layouts: findLayoutsInFolder(path.dirname(HYBRIS_DIR)),
       workspaceFolders: [path.dirname(HYBRIS_DIR)],

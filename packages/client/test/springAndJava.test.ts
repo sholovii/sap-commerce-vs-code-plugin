@@ -59,6 +59,33 @@ async function definitionFiles(uri: vscode.Uri, position: vscode.Position): Prom
     assert.ok((await titles(custom('shopfacades/resources/shopfacades-beans.xml'))).includes('ProductData.java'));
   });
 
+  test('injected fields and setters have a lens to their bean, which the setting turns off', async () => {
+    const document = await vscode.workspace.openTextDocument(custom('shopcore/src/com/example/shop/core/warranty/impl/WarrantyReminderJob.java'));
+    const titles = async () => ((await vscode.commands.executeCommand<vscode.CodeLens[]>('vscode.executeCodeLensProvider', document.uri, 100)) ?? []).map((l) => l.command?.title ?? '');
+    const all = [
+      'Spring bean: warrantyReminderJob',
+      'Spring bean: defaultWarrantyService',
+      'Spring bean: warrantyNotifier',
+      'Spring bean: warrantyReminderSettings',
+      'Spring bean: defaultWarrantyChecks',
+      'Spring bean: warrantyChannels',
+    ];
+    assert.deepEqual(await titles(), all);
+    const key = 'hybris.java.injectedBeanLens';
+    try {
+      await vscode.workspace.getConfiguration().update(key, false, vscode.ConfigurationTarget.Global);
+      // The client sends the change on its own time: asked again until it has arrived.
+      let shown = await titles();
+      for (let i = 0; i < 20 && shown.length > 1; i++) {
+        await new Promise((r) => setTimeout(r, 100));
+        shown = await titles();
+      }
+      assert.deepEqual(shown, ['Spring bean: warrantyReminderJob']);
+    } finally {
+      await vscode.workspace.getConfiguration().update(key, undefined, vscode.ConfigurationTarget.Global);
+    }
+  });
+
   test('the location command opens a single target', async () => {
     const target = vscode.Uri.file(gensrc('com/example/shop/core/model/WarrantyModel.java'));
     const range = { start: { line: 5, character: 0 }, end: { line: 5, character: 0 } };

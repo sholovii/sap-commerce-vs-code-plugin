@@ -215,6 +215,7 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     workspaceFolders: (vscode.workspace.workspaceFolders ?? []).filter((f) => f.uri.scheme === 'file').map((f) => f.uri.fsPath),
     checks: vscode.workspace.getConfiguration('hybris').get('checks'),
     impexFormat: vscode.workspace.getConfiguration('hybris.impex').get('format'),
+    injectedBeanLens: vscode.workspace.getConfiguration('hybris.java').get<boolean>('injectedBeanLens') ?? true,
     // HYBRIS_OPT_CONFIG_DIR: the optional config folder's properties.
     testEnvironment: vscode.workspace.getConfiguration('hybris.tests').get('environment'),
     // git runs only in a trusted workspace (its config can name commands); trust granted later is sent then.
@@ -239,8 +240,10 @@ function createClient(context: vscode.ExtensionContext, layouts: HybrisLayout[])
     initializationOptions,
     synchronize: {
       // Changes of the check settings go to the server, which publishes the problems again; of the
-      // test environment too, for the optional config folder in HYBRIS_OPT_CONFIG_DIR.
-      configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests', 'hybris.review'],
+      // test environment too, for the optional config folder in HYBRIS_OPT_CONFIG_DIR; of the
+      // injected beans' lenses, which the server asks the editor to show again. A section, not
+      // the setting's key: the client leaves out a key whose value is false.
+      configurationSection: ['hybris.checks', 'hybris.impex.format', 'hybris.tests', 'hybris.review', 'hybris.java'],
       fileEvents: [
         vscode.workspace.createFileSystemWatcher('**/*.{xml,properties,impex,fxs,flexsearch,pgq,groovy}'),
         // Generated classes, and classes component scans find.

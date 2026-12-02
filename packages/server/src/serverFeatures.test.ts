@@ -6,6 +6,7 @@ import { findLayoutsInFolder } from '@vscode-hybris/core';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   CodeActionRequest,
+  CodeLensRefreshRequest,
   CodeLensRequest,
   CompletionRequest,
   DefinitionRequest,
@@ -198,7 +199,11 @@ describe('requests by kind of file', () => {
   it('code lenses: items.xml, beans.xml and Java; none elsewhere', async () => {
     expect(await lenses(await server.open(`${shopcore}/resources/shopcore-items.xml`))).toEqual(['WarrantyType.java', 'WarrantyModel.java', 'ProductModel.java', 'ShopProductModel.java']);
     expect(await lenses(await server.open('bin/custom/shop/shopfacades/resources/shopfacades-beans.xml'))).toEqual(['WarrantyData.java', 'ProductData.java', 'WarrantyBadge.java']);
-    expect(await lenses(await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`))).toEqual(['Spring bean: defaultWarrantyService']);
+    // The class's beans; the bean of an injected field's name.
+    expect(await lenses(await server.open(`${shopcore}/src/com/example/shop/core/warranty/impl/DefaultWarrantyService.java`))).toEqual([
+      'Spring bean: defaultWarrantyService',
+      'Spring bean: defaultFlexibleSearchService',
+    ]);
     expect(await lenses(await server.open(`${shopcore}/resources/shopcore/import/essentialdata-warranties.impex`))).toBeNull();
   });
 
@@ -441,6 +446,43 @@ describe('requests by kind of file', () => {
     expect(await completions(java, 'private FlexibleSearchService', 3)).toBeNull();
     const items = await server.open(`${shopcore}/resources/shopcore-items.xml`);
     expect(await completions(items, 'code="Warranty"', 7)).toBeNull();
+  });
+});
+
+describe('the lenses on injected beans', () => {
+  const job = `${shopcore}/src/com/example/shop/core/warranty/impl/WarrantyReminderJob.java`;
+  const all = [
+    'Spring bean: warrantyReminderJob',
+    'Spring bean: defaultWarrantyService',
+    'Spring bean: warrantyNotifier',
+    'Spring bean: warrantyReminderSettings',
+    'Spring bean: defaultWarrantyChecks',
+    'Spring bean: warrantyChannels',
+  ];
+
+  afterAll(async () => {
+    await server?.stop();
+  });
+
+  it('are left out when the setting is off at start, and come back when it is turned on', async () => {
+    server = await startServer({ initializationOptions: { injectedBeanLens: false }, capabilities: { workspace: { codeLens: { refreshSupport: true } } } });
+    let refreshes = 0;
+    server.client.onRequest(CodeLensRefreshRequest.type, () => void refreshes++);
+    const document = await server.open(job);
+    expect(await lenses(document)).toEqual(['Spring bean: warrantyReminderJob']);
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { java: { injectedBeanLens: true } } } });
+    await server.settled();
+    // The project reads the classes' supertypes, so the field whose bean is of another class has none.
+    expect(await lenses(document)).toEqual(all);
+    expect(refreshes).toBe(1);
+    // Other settings changing ask for nothing.
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { checks: {}, java: { injectedBeanLens: true } } } });
+    await server.settled();
+    expect(refreshes).toBe(1);
+    await server.client.sendNotification(DidChangeConfigurationNotification.type, { settings: { hybris: { java: { injectedBeanLens: false } } } });
+    await server.settled();
+    expect(await lenses(document)).toEqual(['Spring bean: warrantyReminderJob']);
+    expect(refreshes).toBe(2);
   });
 });
 

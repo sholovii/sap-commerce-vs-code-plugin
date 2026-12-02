@@ -51,6 +51,11 @@ export interface FormattingSettings {
   impex: Partial<ImpexFormatOptions>;
 }
 
+export interface LensSettings {
+  /** hybris.java.injectedBeanLens: the lenses on injected fields and setters. */
+  injectedBeans: boolean;
+}
+
 export interface FileKind {
   /** For tests and logs. */
   readonly name: string;
@@ -71,7 +76,7 @@ export interface FileKind {
   references?(here: Here, includeDeclaration: boolean): Location[] | null;
   hover?(here: Here): Hover | null;
   completion?(here: Here): CompletionItem[] | null;
-  codeLenses?(here: Here): CodeLens[] | null;
+  codeLenses?(here: Here, settings: LensSettings): CodeLens[] | null;
   highlights?: Answer<DocumentHighlight[] | null>;
   prepareRename?: Answer<{ range: Range; placeholder: string } | null>;
   rename?: Answer<TextEdit[] | null, [newName: string]>;

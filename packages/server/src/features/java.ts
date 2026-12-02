@@ -1,10 +1,16 @@
 // Java files: generated Model, enum and DTO classes link back to items.xml and beans.xml;
-// classes used by Spring beans link to those beans; @Resource/@Qualifier names go to the bean.
+// classes used by Spring beans link to those beans; @Resource/@Qualifier names go to the bean;
+// injected fields and setters have a lens to the bean of the name Spring looks up.
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import {
   isInside,
   identifierAt,
+  injectedBeanName,
+  isClassOf,
+  javaCode,
   LineIndex,
+  parseJavaInjections,
   parseJavaOutline,
   qualify,
   type BeanIndex,
@@ -29,7 +35,7 @@ import type { ProcessIndex, ProcessSummary } from '../processIndex';
 import type { JavaHoverLink } from '../protocol';
 import { beanMarkdown } from './beansXml';
 import { showLocationsCommand } from './commands';
-import type { FileKind, Here } from './fileKind';
+import type { FileKind, Here, LensSettings } from './fileKind';
 import { flexibleSearchFixes } from './flexibleSearch';
 import type { InterceptorSource } from './interceptors';
 import { withInterceptors } from './itemsXml';
@@ -52,6 +58,8 @@ export interface JavaProject {
   interceptorKinds?(className: string): InterceptorKinds;
   /** For the populators in a converter's hover. */
   populators?(): PopulatorIndex;
+  /** A class's direct supertypes, for whether an @Autowired field's bean is of its type. */
+  supertypesOf?(className: string): readonly string[] | undefined;
 }
 
 /** A string literal at the position that names a loaded business process (`createProcess(code, "order-process")`). */
@@ -126,8 +134,9 @@ export function javaRole(project: JavaProject, file: string, outline: JavaOutlin
   return { kind: 'source' };
 }
 
-export function javaCodeLenses(project: JavaProject, file: string, text: string): CodeLens[] {
-  const outline = parseJavaOutline(text);
+export function javaCodeLenses(project: JavaProject, file: string, text: string, settings: LensSettings = { injectedBeans: true }): CodeLens[] {
+  const prepared = javaCode(text);
+  const outline = parseJavaOutline(text, prepared);
   const declaration = outline.types[0];
   if (!declaration) return [];
   const at: CoreLocation = { file, range: declaration.nameRange };
@@ -146,7 +155,68 @@ export function javaCodeLenses(project: JavaProject, file: string, text: string)
     const title = beans.length === 1 && beans[0]!.id ? `Spring bean: ${beans[0]!.id}` : `Spring beans: ${beans.length}`;
     lenses.push({ range: declaration.nameRange, command: showLocationsCommand(title, at, beans.map((b) => toLocation(b.location))) });
   }
+  if (settings.injectedBeans) lenses.push(...injectedBeanLenses(project, file, text, outline, prepared));
   return lenses;
+}
+
+const FACTORY_BEAN = 'org.springframework.beans.factory.FactoryBean';
+
+/**
+ * `Spring bean: <id>` above each injected field and setter, to the bean that wins the name Spring
+ * looks up (javaInjections.ts has the rules) in the context the class runs in, aliases followed.
+ * For @Autowired and @Inject the bean of the name is taken only when its class may be of the
+ * field's type: Spring takes another bean of the type otherwise (20.2). Nothing has the name: no lens.
+ */
+function injectedBeanLenses(project: JavaProject, file: string, text: string, outline: JavaOutline, prepared: ReturnType<typeof javaCode>): CodeLens[] {
+  const injections = parseJavaInjections(text, prepared);
+  if (!injections.length) return [];
+  const context = contextOf(project, file);
+  const typeOf = qualifiedTypes(file, outline);
+  const lenses: CodeLens[] = [];
+  for (const injection of injections) {
+    const name = injectedBeanName(injection);
+    // A placeholder (`${…}`) is resolved by Spring from the properties: not followed here.
+    if (!name || name.includes('${')) continue;
+    const bean = project.spring.resolve(context, name)?.bean;
+    const location = bean && !bean.abstract ? beanLocation(bean) : undefined;
+    if (!bean || !location) continue;
+    if (injection.annotation !== 'Resource' && !injection.array && project.supertypesOf) {
+      const type = typeOf(injection.type);
+      const beanClass = type && project.spring.classOf(bean, context);
+      if (type && beanClass) {
+        const supertypes = (c: string) => project.supertypesOf!(c);
+        // A FactoryBean's bean is what it makes, which its class doesn't say.
+        if (isClassOf(beanClass, FACTORY_BEAN, supertypes) === false && isClassOf(beanClass, type, supertypes) === false) continue;
+      }
+    }
+    const at: CoreLocation = { file, range: injection.memberRange };
+    lenses.push({ range: injection.annotationRange, command: showLocationsCommand(`Spring bean: ${bean.id ?? name}`, at, [location]) });
+  }
+  return lenses;
+}
+
+/**
+ * The qualified name of a type as written in the file: written qualified, imported, or a class of
+ * the same package next to the file. Undefined when that can't be told (a wildcard import, a
+ * java.lang class, a primitive), and then the type isn't checked.
+ */
+function qualifiedTypes(file: string, outline: JavaOutline): (type: string) => string | undefined {
+  const known = new Map<string, string | undefined>();
+  return (type) => {
+    if (known.has(type)) return known.get(type);
+    let qualified: string | undefined;
+    // Written qualified: a nested class (`a.b.Outer.Inner`) is left unchecked.
+    if (/^[a-z_$][\w$]*\./.test(type)) qualified = type.split('.').filter((s) => /^[A-Z]/.test(s)).length === 1 ? type : undefined;
+    else if (/^[A-Z]/.test(type)) {
+      const [outer, ...inner] = type.split('.');
+      const imported = outline.imports.find((i) => i.endsWith(`.${outer}`));
+      const samePackage = !imported && existsSync(path.join(path.dirname(file), `${outer}.java`)) ? (outline.packageName ? `${outline.packageName}.${outer}` : outer) : undefined;
+      const base = imported ?? samePackage;
+      qualified = base && [base, ...inner].join('$');
+    }
+    known.set(type, qualified);
+    return qualified;
+  };
 }
 
 /** The bean a @Resource or @Qualifier name at the position resolves to. */
@@ -325,7 +395,7 @@ export const javaFile: FileKind = {
   hover: (here) => javaProperties.hover(here) ?? javaQueryHover(queriesHere(here)) ?? javaHover(here.project, here.file, here.text, here.position) ?? null,
   // In a Java string that holds a query, or is starting to.
   completion: (here) => javaQueryCompletions(queriesHere(here, true), { start: here.position, end: here.position }) ?? null,
-  codeLenses: (here) => javaCodeLenses(here.project, here.file, here.text),
+  codeLenses: (here, settings) => javaCodeLenses(here.project, here.file, here.text, settings),
   compiledBean: (here) => javaBeanAt(here.project, here.file, here.text, here.position),
   hoverLinks: (here) => javaHoverLinks(here.project, here.file, here.text, here.position),
   // Asked by Show Item Type Hierarchy only: the view's provider isn't registered for Java, where Red Hat Java has its own.

@@ -10,6 +10,7 @@ export * from './typeSystem/typeIndex';
 export * from './typeSystem/localization';
 export * from './xml';
 export * from './java/javaFiles';
+export * from './java/javaInjections';
 export * from './java/javaOutline';
 export * from './project/properties';
 export * from './project/propertyIndex';

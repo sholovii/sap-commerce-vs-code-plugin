@@ -32,6 +32,8 @@ export interface InitializationOptions {
   checks?: unknown;
   /** The hybris.impex.format settings at start. */
   impexFormat?: unknown;
+  /** The hybris.java.injectedBeanLens setting at start; changes come as configuration changes. */
+  injectedBeanLens?: boolean;
   /** The hybris.tests.environment setting at start, for HYBRIS_OPT_CONFIG_DIR; changes come as configuration changes. */
   testEnvironment?: unknown;
   /** For the review against the base branch: whether git may run (the workspace is trusted), and hybris.review.baseBranch. */

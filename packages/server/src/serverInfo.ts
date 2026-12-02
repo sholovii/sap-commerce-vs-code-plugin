@@ -11,6 +11,7 @@ export function readInitializationOptions(raw: unknown): InitializationOptions {
   }
   if (isRecord(raw) && isRecord(raw.checks)) options.checks = raw.checks;
   if (isRecord(raw) && isRecord(raw.impexFormat)) options.impexFormat = raw.impexFormat;
+  if (isRecord(raw) && typeof raw.injectedBeanLens === 'boolean') options.injectedBeanLens = raw.injectedBeanLens;
   if (isRecord(raw) && isRecord(raw.testEnvironment)) options.testEnvironment = raw.testEnvironment;
   if (isRecord(raw) && isRecord(raw.review)) {
     options.review = { trusted: raw.review.trusted === true };

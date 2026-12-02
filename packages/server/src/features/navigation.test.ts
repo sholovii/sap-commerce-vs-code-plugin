@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
-import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseSpringXml } from '@vscode-hybris/core';
+import { buildBeanIndex, buildSpringIndex, buildTypeIndex, discoverProject, findLayoutsInFolder, JavaFiles, LineIndex, parseJavaMembers, parseSpringXml } from '@vscode-hybris/core';
 import { describe, expect, it } from 'vitest';
 import { URI } from 'vscode-uri';
 import { declarationLink } from '../protocol';
@@ -167,6 +167,49 @@ describe('Java', () => {
     expect(lenses(path.join(gensrc, 'com/example/shop/core/model/WarrantyModel.java'))).toEqual(['items.xml: shopcore, shopextras']);
     expect(lenses(path.join(gensrc, 'de/hybris/platform/commercefacades/product/data/ProductData.java'))).toEqual(['beans.xml: commercefacades, shopfacades']);
     expect(lenses(custom('shopcore/src/com/example/shop/core/price/impl/ShopCommercePriceService.java'))).toEqual(['Spring bean: shopCommercePriceService']);
+  });
+
+  it('adds a lens to each injected field and setter, to the bean of the name Spring looks up', () => {
+    const job = custom('shopcore/src/com/example/shop/core/warranty/impl/WarrantyReminderJob.java');
+    const text = read(job);
+    const lineOf = (needle: string) => text.slice(0, text.indexOf(needle)).split('\n').length - 1;
+    // The class's sources tell the supertypes, as the project's class members index does.
+    const withTypes = {
+      ...project,
+      supertypesOf: (className: string) => {
+        const file = project.java.find(className);
+        return file ? parseJavaMembers(read(file))?.supertypes : undefined;
+      },
+    };
+    const lenses = javaCodeLenses(withTypes, job, text);
+    expect(lenses.map((l) => `${l.range.start.line} ${l.command?.title}`)).toEqual([
+      `${lineOf('public class WarrantyReminderJob')} Spring bean: warrantyReminderJob`,
+      // Above the annotation, not between it and the field. The alias is followed.
+      `${lineOf('@Resource\n\tprivate WarrantyService warrantyService')} Spring bean: defaultWarrantyService`,
+      `${lineOf('@Autowired\n\tprivate WarrantyNotifier warrantyNotifier')} Spring bean: warrantyNotifier`,
+      `${lineOf('@Autowired\n\t@Qualifier')} Spring bean: warrantyReminderSettings`,
+      // extendedWarrantyService: no bean has the name. warrantyReminderSettings: its bean is no WarrantyNotifier.
+      `${lineOf('@Autowired\n\tpublic void setChecks')} Spring bean: defaultWarrantyChecks`,
+      `${lineOf('@Resource\n\tpublic void setWarrantyChannels')} Spring bean: warrantyChannels`,
+    ]);
+    // It opens the bean's definition, from the field's name.
+    const command = lenses[1]!.command!;
+    const fieldLine = lineOf('private WarrantyService warrantyService');
+    expect(command.command).toBe('hybris.showLocations');
+    expect(command.arguments![1]).toEqual({ line: fieldLine, character: text.split('\n')[fieldLine]!.indexOf('warrantyService') });
+    expect(relative((command.arguments![2] as { uri: string }[])[0]!.uri)).toBe('bin/custom/shop/shopcore/resources/shopcore-spring.xml');
+    // Without the supertypes, the field whose bean is of another class has its lens: whether it's of the type isn't known.
+    expect(javaCodeLenses(project, job, text).filter((l) => l.command?.title === 'Spring bean: warrantyReminderSettings')).toHaveLength(2);
+    // The setting off: the class's lens only.
+    expect(javaCodeLenses(withTypes, job, text, { injectedBeans: false }).map((l) => l.command?.title)).toEqual(['Spring bean: warrantyReminderJob']);
+  });
+
+  it('opens the bean a web module’s context gives the name of a bare @Resource field', () => {
+    const controller = custom('shopocc/web/src/com/example/shop/occ/controllers/pages/WarrantyPageController.java');
+    const lenses = javaCodeLenses(project, controller, read(controller));
+    // The context's bean for warrantyFacade, not the core's.
+    expect(lenses.map((l) => l.command?.title)).toEqual(['Spring bean: shopoccWarrantyFacade']);
+    expect(relative((lenses[0]!.command!.arguments![2] as { uri: string }[])[0]!.uri)).toBe('bin/custom/shop/shopocc/web/webroot/WEB-INF/config/shopocc-web-app-config.xml');
   });
 
   it('goes from a Model getter or attribute constant to items.xml', () => {

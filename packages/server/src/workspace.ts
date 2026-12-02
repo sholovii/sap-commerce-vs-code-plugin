@@ -615,6 +615,11 @@ export class ProjectState {
     return interceptorKinds(className, (name) => this.classMembers.supertypesOf(name));
   }
 
+  /** A class's direct superclass and interfaces; undefined when it can't be read. */
+  supertypesOf(className: string): readonly string[] | undefined {
+    return this.classMembers.supertypesOf(className);
+  }
+
   rebuildSpringIndex(): void {
     this.rebuildSpring();
     this.saveCaches();

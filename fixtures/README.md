@@ -45,6 +45,14 @@ Cases it covers:
   `occ.v2`); `BaseShopController` is an abstract base in no scanned package.
   `WarrantyConfig` is a configuration class declared as an XML bean. A `classpath*:` import
   with a pattern loads `shopextras`' OCC-style web config.
+- **Injected beans.** `WarrantyReminderJob` (shopcore) has a bare `@Resource` field named as an
+  alias (`warrantyService`), an `@Autowired` field whose bean is of its type
+  (`warrantyNotifier`), an `@Autowired` field with a `@Qualifier`, a `@Resource` field no bean
+  is named after (`extendedWarrantyService`), an `@Autowired` field named after a bean of
+  another class (`warrantyReminderSettings` of type `WarrantyNotifier`: no lens), an
+  `@Autowired` setter whose parameter is named as an alias of a `util:list` and a `@Resource`
+  setter of a `util:map`'s property. `WarrantyPageController` (shopocc's web code) has a bare
+  `@Resource` field, `warrantyFacade`, which the web context gives another bean.
 - **Compiled classes.** `commercefacades/bin/commercefacadesserver.jar` and
   `commerceservices/classes` hold components and a configuration class without sources,
   compiled from `fixtures/compiled` by its `build.sh` (stand-in Spring annotations, our own

@@ -11,7 +11,7 @@
     "spring",
     "backoffice"
   ],
-  "version": "0.18.0",
+  "version": "0.19.0",
   "publisher": "local",
   "private": true,
   "license": "MIT",
@@ -220,6 +220,11 @@
             "type": "boolean",
             "default": false,
             "markdownDescription": "Run `ant build` before the tests. Ant's test targets don't compile, so without this, build yourself after changing code."
+          },
+          "hybris.java.injectedBeanLens": {
+            "type": "boolean",
+            "default": true,
+            "markdownDescription": "A code lens `Spring bean: <id>` above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`), to the bean of the name Spring looks up in the context the class runs in. The lenses on classes stay when this is off."
           },
           "hybris.java.sourcesRepository": {
             "type": "string",

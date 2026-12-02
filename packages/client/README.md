@@ -319,6 +319,16 @@ nothing, alters no existing column and moves no data.
   code, for an addon's web code (the context of the storefront it's installed in) and for a
   controller that only a web context scans or declares (an OCC extension's controllers). An
   abstract base class that's no bean resolves where the scanned classes extending it do.
+- A lens `Spring bean: <id>` above each injected field and each injected setter with one
+  parameter opens the bean Spring injects there by name, in that same context, aliases followed:
+  - `@Resource`: the annotation's `name`, else the field's name, else the setter's property
+    (`setWarrantyService` → `warrantyService`). The bean of that name is taken whatever its type.
+  - `@Autowired` and `@Inject`: the `@Qualifier`'s value, else the field's name (or the setter's
+    parameter's), unless the bean's class is known not to be of the field's type.
+
+  No bean has the name: no lens (Spring would then look by type, which this doesn't do yet; nor
+  does it know a bean of the type marked primary, which Spring prefers over the name).
+  `hybris.java.injectedBeanLens` turns these lenses off; the class's lens stays.
 
 #### What the platform makes out of beans
 
@@ -813,6 +823,7 @@ published there at all.
 | `hybris.tests.antArguments` | `[]` | Extra arguments for every ant test run, for example `-Dtestclasses.suppress.junit.tenant=true`. |
 | `hybris.tests.buildFirst` | `false` | Run `ant build` before the tests. Ant's test targets don't compile, so without it, build yourself after changing code. |
 | `hybris.review.baseBranch` | empty | The branch the review of type system changes and **Run Tests of Changed Classes** compare with, from where this branch left it, for example `develop` or `origin/release/2026.1`. Empty: `origin/HEAD`, else `main`, `master` or `develop`. Used only in a trusted workspace. |
+| `hybris.java.injectedBeanLens` | `true` | A code lens above each injected field and setter in Java (`@Resource`, `@Autowired`, `@Inject`) to the bean of the name Spring looks up. Off: only the lenses on classes. |
 | `hybris.java.sourcesRepository` | Maven Central | Maven repository that **Download Library Sources** looks libraries up in and downloads sources from: Maven Central, or a mirror of it in the same layout (Nexus, Artifactory). Maven Central's search, for your own extensions' libraries, is asked only with Maven Central. |
 | `hybris.mcp.enabled` | `false` | Offer the project's MCP server to VS Code's agent mode (see [MCP server](#mcp-server-the-project-for-an-agent)). Off by default: it reads the whole project once more, in a process of its own. Not in an untrusted workspace. |
 

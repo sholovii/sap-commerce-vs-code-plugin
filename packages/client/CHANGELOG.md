@@ -2,6 +2,16 @@
 
 One minor version per phase of the plan.
 
+## 0.19.0
+
+- Injected beans in Java: a code lens `Spring bean: <id>` above each field and setter with
+  `@Resource`, `@Autowired` or `@Inject` opens the bean Spring injects by name, in the context
+  the class runs in (a web module's web context, an addon's storefront, the Backoffice), aliases
+  followed. `@Resource` takes its `name`, the field's name or the setter's property; `@Autowired`
+  and `@Inject` the `@Qualifier`, or the field's or parameter's name when that bean may be of the
+  field's type. No bean of the name: no lens. The setting `hybris.java.injectedBeanLens` turns
+  them off.
+
 ## 0.18.0
 
 - Configuration properties, what Spring assembles from your beans, a review of a branch's type

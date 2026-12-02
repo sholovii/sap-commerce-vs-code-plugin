@@ -10,6 +10,7 @@ import org.springframework.stereotype.Controller;
 @Controller("warrantyPageController")
 public class WarrantyPageController
 {
-	@Resource(name = "warrantyFacade")
+	/** By the field's name, which the web context gives another bean. */
+	@Resource
 	private WarrantyFacade warrantyFacade;
 }

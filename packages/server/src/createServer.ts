@@ -3,6 +3,7 @@ import path from 'node:path';
 import { beansXmlPath, discoverTests, isInside, isWidgetsXml, itemsXmlPath, normalizeDrive, problemData, readText } from '@vscode-hybris/core';
 import {
   CodeActionKind,
+  CodeLensRefreshRequest,
   DocumentHighlightRequest,
   DocumentLinkRequest,
   FoldingRangeRequest,
@@ -90,6 +91,10 @@ export function createServer(connection: Connection, { version }: ServerOptions)
   const ready = new Promise<void>((resolve) => (markReady = resolve));
   const checks = new CheckSettings();
   let impexFormat = impexFormatOptions(undefined);
+  /** hybris.java.injectedBeanLens. */
+  let injectedBeanLens = true;
+  /** Whether the client asks for the code lenses again when told to (workspace/codeLens/refresh). */
+  let lensRefresh = false;
   // What dispose() stops and waits for; nothing is scheduled once it has been called.
   let disposed = false;
   let warmUp: ReturnType<typeof setTimeout> | undefined;
@@ -183,6 +188,8 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     options = readInitializationOptions(params.initializationOptions);
     checks.update({ hybris: { checks: options.checks } });
     impexFormat = impexFormatOptions(options.impexFormat);
+    injectedBeanLens = options.injectedBeanLens ?? true;
+    lensRefresh = params.capabilities.workspace?.codeLens?.refreshSupport === true;
     gitAllowed = options.review?.trusted ?? false;
     baseBranch = options.review?.baseBranch;
     return {
@@ -371,7 +378,7 @@ export function createServer(connection: Connection, { version }: ServerOptions)
 
   connection.onCodeLens(async ({ textDocument }) => {
     const here = await locate(textDocument.uri, { line: 0, character: 0 });
-    return here?.kind.codeLenses?.(here) ?? null;
+    return here?.kind.codeLenses?.(here, { injectedBeans: injectedBeanLens }) ?? null;
   });
 
   connection.onWorkspaceSymbol(async ({ query }) => {
@@ -596,7 +603,13 @@ export function createServer(connection: Connection, { version }: ServerOptions)
     guard('Applying the changed settings', async () => {
       checks.update(settings);
       scheduleProjectChecks(0);
-      const hybris = (settings as { hybris?: { impex?: { format?: unknown }; tests?: { environment?: unknown }; review?: { baseBranch?: unknown } } } | undefined)?.hybris;
+      const hybris = (
+        settings as { hybris?: { impex?: { format?: unknown }; tests?: { environment?: unknown }; review?: { baseBranch?: unknown }; java?: { injectedBeanLens?: unknown } } } | undefined
+      )?.hybris;
+      if (hybris?.java && typeof hybris.java.injectedBeanLens === 'boolean' && hybris.java.injectedBeanLens !== injectedBeanLens) {
+        injectedBeanLens = hybris.java.injectedBeanLens;
+        if (lensRefresh) void guard('Asking for the code lenses again', () => connection.sendRequest(CodeLensRefreshRequest.type));
+      }
       if (hybris?.review) {
         const configured = typeof hybris.review.baseBranch === 'string' ? hybris.review.baseBranch : undefined;
         if (configured !== baseBranch) {

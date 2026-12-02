@@ -226,7 +226,10 @@ docs/        spike results, decisions, and scripts that print a started server's
 | 19.10 | Business process flow preview | 1.5–2 | 8.1 | done (an own layered layout, not Mermaid; the view not looked at in the Extension Development Host) |
 | 19.11 | Backoffice widgets.xml | 2–3 | 6.6, 16.1 | done (rules from SAP's classes and sources, not tried on a started Backoffice; socket names navigated, not checked) |
 | 19.12 | `hybris-check` faster on a large project | 0.5–1 | 19.6 | done (the same reports, byte for byte, on both reference projects; the same problems as the server) |
-| | **Total** | **about 198–266** | | |
+| **20** | **Injected beans in Java** (asked for on 2026-12-02) | **2–3** | | planned |
+| 20.1 | A lens on injected fields and setters, by bean name | 1 | 2.5 | done (rules read in Spring 6.2.19's classes, not tried on a started server; not tried by hand in the Extension Development Host) |
+| 20.2 | The same lens by type, where no bean has the name | 1–2 | 20.1, 19.2 | planned |
+| | **Total** | **about 200–269** | | |
 
 Phase 3 counts one route only (3.B or 3.A, picked by the spike in 0.4). The other one
 is chunk 6.8.
@@ -3773,3 +3776,150 @@ Each piece stands alone; take them in any order, one commit each.
   cache entry, after the listings; 1.2 s in all); the ImpEx check needs the jars and the Spring
   index, so it stays in the main thread; the jars' listings aren't kept between runs. Each needs a
   change in how the server loads a project.
+
+### Phase 20: Injected beans in Java
+
+Asked for on 2026-12-02: IntelliJ marks an injected field in the gutter and goes to its bean from
+there. VS Code gives an extension no gutter icon that can be clicked (only breakpoints, tests,
+comments and Git's changes have one), so it's a code lens, as the class has one already.
+
+How the own Java of the 11 projects on disk gets its beans (regular expressions over the files,
+one run, every Spring XML counted whatever its context, so approximate; ten of them have the
+platform on disk):
+
+- `@Resource` without a name on a field: the main style of 8 projects, 213–4,438 fields a
+  project. A bean has the field's name for 93–99% of them on 8 of the 10 projects with the
+  platform, for 78 and 80% on the other two.
+- `@Autowired` on a field: the main style of 3 projects. On the 5 projects with the platform and
+  50 or more such fields without a `@Qualifier`, a bean has the field's name for 64–92% of them;
+  for 16% of 2,650 on the project without the platform.
+- `@Resource` or `@Autowired` on a setter: up to 158 a project. `@Inject`: 1 field in all. A
+  constructor Lombok writes: none.
+
+So the name answers nearly every `@Resource` field and about three quarters of the `@Autowired`
+ones (20.1); the type answers the rest, and costs more (20.2).
+
+Looked at and left out: constructor parameters, `@Named`, `@Value`; setters an XML
+`<property ref>` fills (another lookup, from each definition of the class's beans); icons in the
+gutter, inlay hints, links in the hover; a pushed refresh of the lenses when a Spring file changes
+(VS Code asks again when the editor is shown or edited).
+
+**20.1 A lens on injected fields and setters, by bean name** (1 day). Needs: 2.5.
+- Why: `@Resource(name = …)` and `@Qualifier` go to the bean from the name in the string; a field
+  without one, the common case, has nothing to go from.
+- The rules, to confirm first in Spring's classes (`CommonAnnotationBeanPostProcessor`,
+  `DefaultListableBeanFactory`, of the Spring version 2211 ships):
+  - `@Resource`: the name is the annotation's, else the field's name, else the setter's property
+    (`setWarrantyService` → `warrantyService`). A bean of that name is taken, whatever its type.
+    Only when the name is the default one and no bean has it does the type decide (20.2).
+  - `@Autowired` and `@Inject`: the type decides; `@Qualifier("x")` names bean `x`; among several
+    beans of the type, the one named as the field (or the setter's parameter) wins. So here: the
+    bean of that name, unless its class is known not to be of the field's type
+    (`isClassOf` says false).
+- `Spring bean: <id>` above the annotation of each injected field and each injected setter with
+  one parameter, to the definition that wins for the name in the context the class runs in
+  (`contextOf`: a web module's web context, an addon's storefront, the Backoffice's), aliases
+  followed. Nothing has the name: no lens. It opens through `hybris.showLocations`, as the
+  class's lens does.
+- The injections are read by a function of their own (`packages/core/src/java/javaInjections.ts`),
+  not by `parseJavaOutline`, which reads every Java file when a project loads.
+- A setting, `hybris.java.injectedBeanLens`, on by default: a class with eight injected fields
+  gets eight more lines.
+- Done when: the reader has unit tests on strings (annotations on their own line and on the
+  field's, other annotations between, a generic type, a text that only looks like one in a comment
+  or a string, a local variable and a constructor that aren't taken); the fixture has a field
+  named as an alias, an `@Autowired` field, a `@Qualifier`, an injected setter, a field nothing is
+  named after, and in the web module a field whose bean the web context replaces; the lenses are
+  tested on the fixture and over the protocol, the setting too; counted on the reference project:
+  injections read and lenses shown, by annotation; the time of a lens request on the file with the
+  most injections, three runs.
+- Outcome: `core/java/javaInjections.ts`: `parseJavaInjections` reads, in the text with comments
+  and strings blanked, each `@Resource`, `@Autowired` and `@Inject` (simple or qualified with
+  Spring's, jakarta's or javax's package) directly in a class, interface, enum or record body,
+  the annotations and modifiers after it skipped, and keeps a non-static field, or a method with
+  one parameter (its name and type), with `@Resource`'s `name` and a `@Qualifier`'s value;
+  `injectedBeanName` gives the name Spring looks up. Constructors, locals, members of methods and
+  anonymous classes, static members and methods with none or several parameters aren't taken.
+  `javaCodeLenses` adds `Spring bean: <id>` above the annotation, opening the definition that wins
+  for the name in `contextOf`'s context through `hybris.showLocations`; nothing of the name, an
+  abstract bean or one with no place in a file (a compiled class): no lens. For `@Autowired` and
+  `@Inject` the bean is left out only when `isClassOf` says its class (`SpringIndex.classOf`, the
+  parent's for a child bean) is not of the field's type and not a `FactoryBean`; the field's type
+  is checked only when it's imported, written qualified or a class next to the file (a wildcard
+  import or `java.lang` leaves it unchecked), not for an array. The supertypes come from the
+  project's `ClassMembersIndex` (`supertypesOf`, a new optional member of `JavaProject`).
+  `hybris.java.injectedBeanLens` (default on) goes to the server in the initialization options
+  and as a configuration change; the server then asks the client for the lenses again
+  (`workspace/codeLens/refresh`) when it supports that. Nothing cached changed: no new
+  `CACHE_FORMAT`.
+  - The rules, read with `javap` in Spring 6.2.19 (spring-context and spring-beans, as 2211
+    ships them): `CommonAnnotationBeanPostProcessor.ResourceElement` (and `LegacyResourceElement`
+    for `javax.annotation.Resource`) takes the annotation's `name`; without one the member's
+    name, and for a method starting with `set` and longer than three letters the rest through
+    `StringUtils.uncapitalizeAsProperty` (`setURLResolver` stays `URLResolver`); any other
+    method its own name. `autowireResource` resolves that name with `resolveBeanByName`, whatever
+    the bean's type; only a default name no bean has goes by type. A static `@Resource` member or
+    a `@Resource` method without exactly one parameter is an error. `AutowiredAnnotationBeanPostProcessor`
+    handles `@Autowired` and jakarta's and javax's `@Inject`. `DefaultListableBeanFactory.doResolveDependency`
+    first takes the bean named as the dependency (`DependencyDescriptor.getDependencyName`: the
+    field's name, or the parameter's, which the platform's ant build keeps with `-parameters`)
+    when it is of the type, an autowire candidate (a `@Qualifier` must match), not a fallback, and
+    no other bean of the type is primary (`hasPrimaryConflict`); else the qualifier's value
+    (`QualifierAnnotationAutowireCandidateResolver.getSuggestedName`). Among several beans of the
+    type, `determineAutowireCandidate` takes the primary one first, then the one named as the
+    dependency (or one of its aliases), then the qualifier's. Not followed here: a primary bean of
+    the type that beats the name (needs 20.2's lookup), `<qualifier>` elements, `${…}` in a
+    `@Resource` name.
+  - Fixture: `WarrantyReminderJob` and `WarrantyPageController` (fixtures/README.md lists the
+    cases). Tests: the reader on strings (9), the lenses on the fixture (navigation.test.ts) and
+    over the protocol with the setting off at start, turned on and off again, and the refresh
+    asked once per change (serverFeatures.test.ts); the extension test opens the job's lenses and
+    turns the setting off.
+  - The reference project (`packages/server/smoke/injectedBeans.smoke.ts`): 372 injections in
+    154 files of its own code (src and web code), 367 lenses: bare `@Resource` fields 222 of 222,
+    `@Resource` setters 123 of 127, `@Resource(name)` fields 20 of 20 and setters 2 of 2,
+    `@Autowired` fields 0 of 1; the type check left none out. Its test folders: 56 of 56. The lens
+    request on the file with the most injections (18): 1.9–3.6 ms the first time and 0.4–0.5 ms
+    after, over three runs of five requests. The five without a lens look up by type (or name
+    the application context).
+  - The ant project, which injects with `@Autowired` (the same smoke, one run): 4,841 injections
+    in 1,739 files of its own code, 3,506 lenses: `@Autowired` fields 1,454 of 2,734, with a
+    `@Qualifier` 1,066 of 1,067, `@Resource(name)` fields 924 of 938, bare `@Resource` fields 58 of
+    98, the 4 setters all. The type check left out 164 `@Autowired` fields that have a bean of
+    their name; of 45 looked at, each was a field of one of the project's own interfaces named as a
+    bean of the platform, whose class isn't of that interface: Spring injects another bean there,
+    by type (20.2). The lens request on the file with the most injections (23): 6.3 ms the first
+    time, 1.0–1.1 ms after.
+  - `npm run check` again after the chunk: typecheck, lint and the 1,034 unit tests pass. Of four
+    runs of the extension tests one passed whole; the others failed in "moves, inserts and removes
+    a column" (ImpEx: its three `undo` change nothing) and once in "tags close as you type" (Red
+    Hat XML), tests that type into the test window, on a machine in use. Both fail the same way on
+    a copy of the commit before this chunk (one of three runs), so they aren't from it; the lens's
+    test passed in every run.
+  - Not tried: by hand in the Extension Development Host; the rules on a started server.
+
+**20.2 The same lens by type, where no bean has the name** (1–2 days). Needs: 20.1, 19.2.
+- Why: what 20.1 leaves: the `@Autowired` fields no bean is named after (a quarter of them on most
+  projects, most of them on one) and the few `@Resource` ones.
+- The candidates are the beans of the context and its parents that Spring would make (XML beans
+  that are top-level and not abstract, scanned components, `@Bean` methods) whose class is the
+  field's type or extends or implements it (`isClassOf` over `ClassMembersIndex.supertypesOf`).
+  One: `Spring bean: <id>`. Several: the primary one when exactly one is primary, else
+  `Spring beans: N`, all of them in a peek. None: no lens.
+- No lens by type for a collection, an array, a map, `Optional`, `ObjectProvider` or `Provider`
+  (Spring collects the beans of the element's type), nor for a type with type arguments: Spring
+  matches those too (`Converter<ProductModel, ProductData>`), and the raw type alone would list
+  every converter.
+- The cost comes first: it needs the supertypes of every bean class of a context, and the
+  projects have about 20,000 bean names. Reading the classes of the own beans alone took 0.96 s in
+  19.12's profile (0.7 s of it removed since). Measure the lookup on both reference projects
+  before deciding where it's built: not in the lens request and not while a project loads; in the
+  background (`inBackground`), with the lenses by name answered meanwhile and the client asked to
+  ask again once it's there (`workspace/codeLens/refresh`, when the client supports it). Whether
+  it goes into the caches (a new `CACHE_FORMAT` then) is decided by the numbers.
+- Done when: the lookup's time (three runs, a range) and its size are given for both reference
+  projects, and a lens request never waits for it; the fixture has an interface one bean of
+  another name implements, one that two implement, one with a primary bean, one whose only bean
+  is in the web context, and a field of a collection; tested on the fixture and over the protocol;
+  counted on the reference project: the fields 20.1 left, and of them one candidate, several,
+  none.
